@@ -4,7 +4,7 @@ Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, 
 
 ## Project
 
-FaberSEP Board is a standalone, provider-agnostic task board contract, CLI (`faber-board`), MCP server (`stdio` in `v0.1`; Streamable HTTP in `v0.2`), and built-in **Executive Assistant ("Scout")** for a single manager directing AI coding agents and autonomous runners. It connects any supported backend (Local SQLite, GitHub Issues/Projects, Vikunja, Trello, Jira, Linear) through one consistent, role-scoped, non-destructive interface with tiered board rule profiles (Level 0/1/2) and a two-way assistant engine. Status: draft specs, no code.
+FaberSEP Board is a standalone, open-source **personal AI-agent task board** contract, CLI (`faber-board`), MCP server (`stdio` in `v0.1`; Streamable HTTP in `v0.2b`), and built-in **Executive Assistant ("Scout")** for a single manager directing AI coding agents and autonomous runners. It runs locally or on the user's own server—starting with built-in **Local SQLite** (behind a pluggable storage interface for future SQL/NoSQL drivers) and self-hosted **Vikunja**, followed by MIT-licensed alternatives (**Kanboard**, **WeKan**)—through one consistent, role-scoped, non-destructive interface. Optional **External Sync Bridges** (Jira, GitHub Issues, Linear, Trello) are planned as a final phase so agents work freely on the personal board without touching shared company trackers. Status: draft specs, no code.
 
 ## Map
 

@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-11-29
+last_updated: 2026-12-16
 ---
 
 # Core Board Contract, Policy, Lease Claiming, CLI & `stdio` MCP — Acceptance Criteria (BDD)
@@ -260,7 +260,7 @@ last_updated: 2026-11-29
 - **THEN:** Exactly one runner receives the active lease and moves the card to `in_progress`, while the other receives a conflict error
 
 #### Scenario AC-34: Concurrent claim on a weak provider elects earliest server-ordered comment (nonce tiebreak)
-- **GIVEN:** An eligible card on a weak provider (such as GitHub Issues) and two allowlisted runners invoking `board_claim` concurrently
+- **GIVEN:** An eligible card on a comment-based provider without native compare-and-swap and two allowlisted runners invoking `board_claim` concurrently
 - **WHEN:** Both runners append claim comments and re-read server-ordered comments
 - **THEN:** Only the runner with the earliest server-ordered valid claim comment (tiebroken deterministically by `nonce`) wins the lease; the loser receives a conflict error and does not mutate stage
 

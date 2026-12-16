@@ -8,4 +8,4 @@ Every capability of `@fabersep/board` has a feature folder `docs/features/<NN>-<
 
 | ID | Feature | Scenario Prefix | Target Release | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| 01 | [Core Board Contract, Policy, CLI & `stdio` MCP](01-core-board-and-mcp/prd.md) | `AC-` | `v0.1` | `draft` (2026-11-29) |
+| 01 | [Core Board Contract, Policy, CLI & `stdio` MCP](01-core-board-and-mcp/prd.md) | `AC-` | `v0.1` | `draft` (2026-12-16) |

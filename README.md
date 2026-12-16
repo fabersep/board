@@ -1,6 +1,6 @@
 # FaberSEP Board (`@fabersep/board`)
 
-Standalone, open-source, provider-agnostic task board contract, CLI (`faber-board`), MCP server, and built-in **Executive Assistant ("Scout")** for a single manager directing AI coding agents and autonomous runners.
+Standalone, open-source **personal AI-agent task board** contract, CLI (`faber-board`), MCP server, and built-in **Executive Assistant ("Scout")** for a single manager directing AI coding agents and autonomous runners (Local SQLite + self-hosted Vikunja first; MIT alternatives like Kanboard/WeKan next; External Sync Bridges for Jira/GitHub Issues in the final phase).
 
 Status: **Draft specifications** (no implementation code yet).
 
