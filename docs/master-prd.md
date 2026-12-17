@@ -2,7 +2,7 @@
 id: project.master_prd
 type: master_prd
 status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Board (`@fabersep/board`) — Master Product Requirements Document (PRD)
@@ -92,7 +92,7 @@ High-level map of the product's major capabilities. Detailed requirements live u
 | Capability | Status | Feature Spec | Summary |
 | :--- | :--- | :--- | :--- |
 | **Core Personal Board Contract, Policy, CLI, Lease Claiming & `stdio` MCP** | `Planned (v0.1)` | [docs/features/01-core-board-and-mcp/prd.md](features/01-core-board-and-mcp/prd.md) | Canonical card model (`parent_id`, `external_ref`, `updated_since` included), stage mapping (`cancelled` included), pluggable storage interface (SQLite default), startup-bound role profiles, `board_arm` + `content_hash`, lease-based `claim`/`renew`/`release`, two-phase fail-closed audit log, CLI (`init`, `doctor`, CRUD), `stdio` MCP server, and initial personal-board adapter pair (`Local SQLite` + `Vikunja`) |
-| **Scout — Built-in Executive Assistant** | `Planned (v0.2–v0.3)` | Planned (`05-scout-assistant`) | Independent activity watcher (polling + optional webhooks), pluggable derived store (SQLite default, SQL/NoSQL via config later), deterministic-first (%0 LLM) + optional pluggable-model Card Evaluation Rubric, `faber-board brief` CLI + Scout MCP tools (`v0.2a`), two-way Manager decision relay (`v0.2b`), configurable `summary_language` (English core), and bounded low-risk routine automation (`v0.3`) |
+| **Scout — Built-in Executive Assistant** | `Planned (v0.2–v0.3)` | [docs/features/05-scout-assistant/prd.md](features/05-scout-assistant/prd.md) | Independent activity watcher (polling + optional webhooks), pluggable derived store (SQLite default, SQL/NoSQL via config later), deterministic-first (%0 LLM) + optional pluggable-model Card Evaluation Rubric, `faber-board brief` CLI + Scout MCP tools (`v0.2a`), two-way Manager decision relay (`v0.2b`), configurable `summary_language` (English core), and bounded opt-in comment-only routine automation (`v0.3`) |
 | **Remote Streamable HTTP MCP & Multi-Client Auth** | `Planned (v0.2b)` | Planned (`02-remote-http-mcp`) | Streamable HTTP server for personal server/LAN/mobile access, hashed per-caller bearer tokens, OAuth 2.1 compatibility strategy for mobile connectors, and `/health` endpoint |
 | **Additional Open-Source Self-Hosted Board Adapters** | `Planned (v0.2b–v0.3)` | Planned (`04-provider-adapters`) | License-safe, self-hostable personal board alternatives starting with **Kanboard** (MIT, JSON-RPC, lightweight CI/conformance diversity in `v0.2b`) and **WeKan** (MIT, REST, `v0.3`), all passing the shared conformance suite |
 | **Multi-Lane Runner Orchestration Helpers** | `Planned (v0.3)` | Planned (`03-runner-orchestration`) | `area` overlap avoidance across concurrent lanes and host-only context packet bundling (explicitly isolating untrusted non-allowlisted comments outside `content_hash`) |
@@ -147,6 +147,6 @@ High-level map of the product's major capabilities. Detailed requirements live u
 | **OQ-06** | Research doc publication | Keep sanitized architectural analysis public; keep internal origin history out of this repo |
 | **OQ-07** | Default `arm_requires` policy | `any_owner` (with visible arm comment + `content_hash`), with opt-in `cli_confirm` (TTY-only) |
 | **OQ-08** | Clean initial git history before first push | **Resolved (2026-12-16):** Replaced with one clean root commit under a GitHub noreply author |
-| **OQ-09** | Scout job description, routine authority bounds & evaluation rubric | Define in `05-scout-assistant` (next planning step): exact low-risk auto-actions vs. Manager-only escalations, deterministic-first + pluggable-model rubric, and failure fallbacks |
+| **OQ-09** | Scout job description, routine authority bounds & evaluation rubric | **Drafted (2026-12-17):** Specified in `docs/features/05-scout-assistant/` (comment-only `v0.3` opt-in routine automation, no auto-decision timeouts, smart selective Layer B model, two-way `scout_reply` with allowlisted non-terminal stage moves) |
 | **OQ-10** | Tiered board rule profiles (Level 0 / 1 / 2) | Default to Level 1 (lightweight conventions) on personal boards and Level 0 (passive) when attaching to an existing unstructured board; opt-in to Level 2 (full agent-native strict rules) via config |
 | **OQ-11** | Pluggable storage backend for Local board & Scout | Default to embedded SQLite (`node:sqlite`, zero setup); isolate behind a clean storage contract so SQL (PostgreSQL/MySQL) or NoSQL drivers can be switched via config later |
