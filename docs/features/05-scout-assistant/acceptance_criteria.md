@@ -3,7 +3,7 @@ id: feature.scout-assistant.acceptance_criteria
 type: acceptance_criteria
 feature: scout-assistant
 status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 ---
 
 # Scout — Built-in Executive Assistant — Acceptance Criteria (BDD)
@@ -17,7 +17,7 @@ last_updated: 2026-12-17
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `AC-01` | `FR-01` | Happy Path | Level 0 passive profile triages an unstructured board using native stages and timestamps | `Pending` |
-| `AC-02` | `FR-01` | Happy Path | Level 2 profile surfaces missing-parent orphan flags and project WIP limit breaches | `Pending` |
+| `AC-02` | `FR-01` | Happy Path | Level 2 profile reports a project WIP limit breach in triage | `Pending` |
 | `AC-03` | `FR-01` | Happy Path | Manager-facing brief outputs honor `summary_language` while logs and schemas stay English | `Pending` |
 | `AC-04` | `FR-02` | Happy Path | Valid agent status block is parsed case-insensitively (with optional bullet prefix) | `Pending` |
 | `AC-05` | `FR-02` | Edge Case | Only the newest valid status block on a card by server order takes effect | `Pending` |
@@ -29,21 +29,30 @@ last_updated: 2026-12-17
 | `AC-11` | `FR-04` | Security | Layer B model guess alone never promotes a card into the `decision` group | `Pending` |
 | `AC-12` | `FR-04` | Happy Path | Every ranked brief item includes a computed score, visible plain-language reasons, and source comment links | `Pending` |
 | `AC-13` | `FR-04` | Edge Case | Child cards roll up under their root card and surface individually only on `decision`, `review`, or `stuck` | `Pending` |
-| `AC-14` | `FR-04` | Edge Case | Smart selective Layer B skips `ready`/`backlog` cards and active cards with unchanged comments | `Pending` |
-| `AC-15` | `FR-04` | Happy Path | Active card with new comments invokes Layer B with delta-only input (previous summary + new comments) | `Pending` |
-| `AC-16` | `FR-04` | Error Handling | Unconfigured, offline, timed-out, or over-budget model falls back to Layer A with a degraded-mode notice | `Pending` |
+| `AC-14` | `FR-04` | Edge Case | Smart selective Layer B skips `ready`/`backlog` cards and in-flight cards with unchanged comments | `Pending` |
+| `AC-15` | `FR-04` | Happy Path | In-flight card with new comments invokes Layer B with delta-only input (previous summary + new comments) | `Pending` |
+| `AC-16` | `FR-04` | Error Handling | Timed-out model call falls back to Layer A with a degraded-mode notice | `Pending` |
 | `AC-17` | `FR-04` | Security | Prompt injection inside card title or comments cannot trigger tool calls or alter attention classification | `Pending` |
 | `AC-18` | `FR-05` | Happy Path | In `v0.2b`, triggered routine hygiene rules produce dry-run suggestions with zero board writes | `Pending` |
 | `AC-19` | `FR-05` | Happy Path | In `v0.3`, an opted-in hygiene rule posts one labeled advisory comment without changing card stage | `Pending` |
 | `AC-20` | `FR-05` | Edge Case | Repeated polling on an unchanged stuck card does not post duplicate advisory comments | `Pending` |
-| `AC-21` | `FR-05` | Security | Unanswered `needs_owner` card remains in `decision` indefinitely and is never auto-answered or auto-closed | `Pending` |
-| `AC-22` | `FR-06` | Happy Path | `faber-board brief` and `scout_brief` return grouped items capped by `max_items_per_group` and respect snooze/mute | `Pending` |
+| `AC-21` | `FR-04` | Security | Unanswered `needs_owner` card remains in `decision` indefinitely and is never auto-answered or auto-closed | `Pending` |
+| `AC-22` | `FR-06` | Happy Path | `faber-board brief` and `scout_brief` cap each group at `max_items_per_group` with an overflow count | `Pending` |
 | `AC-23` | `FR-06` | Happy Path | `faber-board ask` / `scout_ask` answers a card-scoped question using hierarchy and bounded docs without mutating the board | `Pending` |
 | `AC-24` | `FR-06` | Error Handling | `faber-board brief` serves cached derived state with a stale-sync warning when the board backend is unreachable | `Pending` |
 | `AC-25` | `FR-07` | Happy Path | `scout_reply` posts a structured Manager-decision comment, moves to an allowlisted stage, and logs two-phase audit entries | `Pending` |
-| `AC-26` | `FR-07` | Security | `scout_reply` rejects moves to `done` or `cancelled`, description edits, and forged `faber-board` markers with `denied` audit entries | `Pending` |
-| `AC-27` | `FR-07` | Error Handling | `scout_reply` fails closed on pre-write audit failure and rejects stale ETag/`updated_at` writes with zero backend mutation | `Pending` |
+| `AC-26` | `FR-07` | Security | `scout_reply` rejects a move to `done` or `cancelled` with a `denied` audit entry | `Pending` |
+| `AC-27` | `FR-07` | Error Handling | `scout_reply` fails closed with zero backend mutation when the pre-write audit entry cannot be written | `Pending` |
 | `AC-28` | `FR-08` | Happy Path | Local operational metrics track `waiting_human` wait times, suggestion rates, and Layer A/B token usage with zero external telemetry | `Pending` |
+| `AC-29` | `FR-07` | Security | `scout_reply` rejects a move to `in_progress` with a `denied` audit entry | `Pending` |
+| `AC-30` | `FR-07` | Security | `scout_reply` rejects moving an armed card to `ready` with a `denied` audit entry | `Pending` |
+| `AC-31` | `FR-07` | Security | `scout_reply` rejects a message containing a forged `faber-board` record marker with a `denied` audit entry | `Pending` |
+| `AC-32` | `FR-07` | Error Handling | `scout_reply` rejects a stale ETag/`updated_at` write with a conflict error and zero backend mutation | `Pending` |
+| `AC-33` | `FR-01` | Happy Path | Level 2 profile flags an agent card without a parent as a missing-parent hygiene suggestion | `Pending` |
+| `AC-34` | `FR-04` | Error Handling | Reached model budget cap falls back to Layer A with a degraded-mode notice | `Pending` |
+| `AC-35` | `FR-06` | Happy Path | `faber-board brief` hides snoozed and muted cards unless `--all` is passed | `Pending` |
+| `AC-36` | `FR-04` | Edge Case | On a Level 1 profile, a `done` card without `EVIDENCE:` is not placed in `stuck` | `Pending` |
+| `AC-37` | `FR-04` | Edge Case | A card matching several groups appears only in the highest-precedence group, with lower-group signals as reasons | `Pending` |
 
 ---
 
@@ -64,13 +73,13 @@ last_updated: 2026-12-17
 - **WHEN:** The Manager runs `faber-board brief --json` (or calls `scout_brief`)
 - **THEN:** The `waiting_human` card appears under `decision` and the idle `in_progress` card appears under `stuck` without requiring any card edits or agent status blocks
 
-#### Scenario AC-02: Level 2 profile surfaces missing-parent orphan flags and project WIP limit breaches
-- **GIVEN:** A personal board configured with rule profile `level_2` and a project WIP limit of `2` for `in_progress`, containing three `in_progress` cards and one newly created agent card with no `parent_id`
+#### Scenario AC-02: Level 2 profile reports a project WIP limit breach in triage
+- **GIVEN:** A personal board configured with rule profile `level_2` and a project WIP limit of `2` for `in_progress`, containing three `in_progress` cards in that project
 - **WHEN:** The Manager runs `faber-board triage --json` (or calls `scout_triage`)
-- **THEN:** The triage output reports a project WIP limit breach for that project and flags the orphan card with a missing-parent hygiene suggestion
+- **THEN:** The triage output reports a WIP limit breach for that project, and no card is commented on or moved
 
 #### Scenario AC-03: Manager-facing brief outputs honor `summary_language` while logs and schemas stay English
-- **GIVEN:** A Scout configuration with `summary_language` set to `"tr"` and an active card awaiting review
+- **GIVEN:** A Scout configuration with `summary_language` set to `"tr"` and a card awaiting review
 - **WHEN:** The Manager runs `faber-board brief`
 - **THEN:** The displayed brief summary and ranking reasons are rendered in Turkish, while JSON field names, internal stored schema keys, and audit log entries remain strictly in English
 
@@ -113,7 +122,7 @@ last_updated: 2026-12-17
 ### Group C: Two-Layer Card Evaluation Rubric
 
 #### Scenario AC-10: Layer A deterministic triage classifies cards into `decision`, `review`, `stuck`, `updates`, and `done_fyi` at zero LLM cost
-- **GIVEN:** No Layer B model configured, and synced cards representing: (a) `STATUS: needs_owner`, (b) `stage == in_review`, (c) `stale_claim = true`, (d) unread comment on an active card, and (e) a card moved to `done` since `last_visit_at`
+- **GIVEN:** No Layer B model configured, and synced cards representing: (a) `STATUS: needs_owner`, (b) `stage == in_review`, (c) `stale_claim = true`, (d) unread comment on an `in_progress` card, and (e) a card moved to `done` since the Manager's last brief visit
 - **WHEN:** Scout runs evaluation and produces a brief
 - **THEN:** Each card is placed in its corresponding group (`decision`, `review`, `stuck`, `updates`, `done_fyi`) with zero model invocations
 
@@ -132,18 +141,18 @@ last_updated: 2026-12-17
 - **WHEN:** The Manager runs `faber-board brief --json`
 - **THEN:** The root card shows rolled-up child progress counts, the two healthy children remain collapsed under the root, and only the `needs_owner` child surfaces individually under `decision` with its parent reference
 
-#### Scenario AC-14: Smart selective Layer B skips `ready`/`backlog` cards and active cards with unchanged comments
+#### Scenario AC-14: Smart selective Layer B skips `ready`/`backlog` cards and in-flight cards with unchanged comments
 - **GIVEN:** A configured Layer B model, one `ready` card, one `backlog` card, and one `in_progress` card already summarized at its latest comment ID
 - **WHEN:** Scout runs a scheduled sync and evaluation cycle
 - **THEN:** Layer B is invoked zero times for those three cards
 
-#### Scenario AC-15: Active card with new comments invokes Layer B with delta-only input (previous summary + new comments)
+#### Scenario AC-15: In-flight card with new comments invokes Layer B with delta-only input (previous summary + new comments)
 - **GIVEN:** An `in_progress` card with an existing stored Layer B summary at comment #4, unchanged title/description, and a new comment #5 without a `STATUS:` block
 - **WHEN:** Scout evaluates the synced delta
-- **THEN:** Layer B is invoked with the previous summary and comment #5 only (not comments #1–#4) and updates `summarized_comment_id` to #5
+- **THEN:** Layer B is invoked with the previous summary and comment #5 only (not comments #1–#4) and records comment #5 as the last summarized comment
 
-#### Scenario AC-16: Unconfigured, offline, timed-out, or over-budget model falls back to Layer A with a degraded-mode notice
-- **GIVEN:** A configured Layer B model whose endpoint times out (or whose daily budget cap has been reached)
+#### Scenario AC-16: Timed-out model call falls back to Layer A with a degraded-mode notice
+- **GIVEN:** A configured Layer B model whose endpoint times out
 - **WHEN:** The Manager runs `faber-board brief`
 - **THEN:** The command exits with status 0, returns complete Layer A deterministic triage results, and displays an explicit degraded-mode notice explaining why Layer B was skipped
 
@@ -157,12 +166,12 @@ last_updated: 2026-12-17
 ### Group D: Routine Authority Matrix & Earned Autonomy
 
 #### Scenario AC-18: In `v0.2b`, triggered routine hygiene rules produce dry-run suggestions with zero board writes
-- **GIVEN:** A `v0.2b` Scout instance observing a card moved to `done` with no `EVIDENCE:` and an `in_progress` card idle beyond `stuck_hours`
+- **GIVEN:** A `v0.2b` Scout instance on a `level_2` board observing a card moved to `done` with no `EVIDENCE:` and an `in_progress` card idle beyond `stuck_hours`
 - **WHEN:** Scout runs triage
 - **THEN:** Both conditions appear as structured dry-run suggestions in `faber-board triage` / `scout_triage` and zero comments or stage moves are written to the personal board
 
 #### Scenario AC-19: In `v0.3`, an opted-in hygiene rule posts one labeled advisory comment without changing card stage
-- **GIVEN:** A `v0.3` Scout instance configured with `missing_evidence` auto-comment enabled under the `scout` startup profile, and a card moved to `in_review` without `EVIDENCE:` or a PR link
+- **GIVEN:** A `v0.3` Scout instance on a `level_2` board, configured with `missing_evidence` auto-comment enabled under the `scout` startup profile, and a card moved to `in_review` without `EVIDENCE:` or a PR link
 - **WHEN:** Scout runs triage
 - **THEN:** Scout posts one clearly labeled advisory comment on the card via the two-phase fail-closed audit log and leaves the card's stage unchanged
 
@@ -180,10 +189,10 @@ last_updated: 2026-12-17
 
 ### Group E: Manager Surfaces & Two-Way Relay
 
-#### Scenario AC-22: `faber-board brief` and `scout_brief` return grouped items capped by `max_items_per_group` and respect snooze/mute
-- **GIVEN:** A Scout store with 15 `updates` items, `max_items_per_group = 10`, one snoozed card (`snoozed_until` in the future), and one muted card updated via `scout_ack`
+#### Scenario AC-22: `faber-board brief` and `scout_brief` cap each group at `max_items_per_group` with an overflow count
+- **GIVEN:** A Scout store with 15 `updates` items and `max_items_per_group = 10`
 - **WHEN:** The Manager runs `faber-board brief --json` (or calls `scout_brief`)
-- **THEN:** The `updates` group returns at most 10 items with a total overflow count, and neither the snoozed nor the muted card appears until unmuted, expired, or requested with `--all`
+- **THEN:** The `updates` group returns exactly 10 items and reports an overflow count of 5
 
 #### Scenario AC-23: `faber-board ask` / `scout_ask` answers a card-scoped question using hierarchy and bounded docs without mutating the board
 - **GIVEN:** A card linked to a parent card and referencing a local `docs/` file, with a configured Layer B model
@@ -196,21 +205,70 @@ last_updated: 2026-12-17
 - **THEN:** The command succeeds using the last cached state and prints a prominent warning showing the last successful sync timestamp
 
 #### Scenario AC-25: `scout_reply` posts a structured Manager-decision comment, moves to an allowlisted stage, and logs two-phase audit entries
-- **GIVEN:** A card in `waiting_human` and a Scout process running under the startup-bound `scout` role profile
+- **GIVEN:** An unarmed card in `waiting_human` and a Scout process running under the startup-bound `scout` role profile
 - **WHEN:** The Manager invokes `faber-board reply <card> "Proceed with option A" --move ready` (or calls `scout_reply`)
-- **THEN:** Scout records an `intent` audit line, posts a clearly attributed Manager-decision comment on the card, transitions the card to `ready`, records an `outcome: ok` audit line linked by `op_id`, and updates local `last_seen_at`
+- **THEN:** Scout records an `intent` audit line, posts a clearly attributed Manager-decision comment on the card, transitions the card to `ready`, records an `outcome: ok` audit line linked by `op_id`, and marks the card as seen in Scout's local store
 
-#### Scenario AC-26: `scout_reply` rejects moves to `done` or `cancelled`, description edits, and forged `faber-board` markers with `denied` audit entries
+#### Scenario AC-26: `scout_reply` rejects a move to `done` or `cancelled` with a `denied` audit entry
 - **GIVEN:** A Scout process running under the `scout` role profile
-- **WHEN:** A caller invokes `scout_reply` targeting `move_to: done` (or `cancelled`), or submits a message containing a forged `faber-board` structured record marker
-- **THEN:** The policy layer rejects the request with a structured permission/validation error, appends a `denied` audit line, and performs zero backend mutations
+- **WHEN:** A caller invokes `scout_reply` with `move_to: done` (or `move_to: cancelled`)
+- **THEN:** The request is rejected with a structured permission error, a `denied` audit line is appended, and the backend is not mutated
 
-#### Scenario AC-27: `scout_reply` fails closed on pre-write audit failure and rejects stale ETag/`updated_at` writes with zero backend mutation
-- **GIVEN:** A `scout_reply` call where either (a) the audit log path is unwritable before `intent`, or (b) the card was concurrently edited on the backend causing an ETag/`updated_at` mismatch
-- **WHEN:** The relay write executes
-- **THEN:** The call aborts with an explicit audit or conflict error and performs zero backend mutations
+#### Scenario AC-27: `scout_reply` fails closed with zero backend mutation when the pre-write audit entry cannot be written
+- **GIVEN:** A valid `scout_reply` call and an audit log path that is not writable
+- **WHEN:** The relay attempts to record its `intent` audit entry
+- **THEN:** The call aborts with an explicit audit error and the backend is not mutated
 
 #### Scenario AC-28: Local operational metrics track `waiting_human` wait times, suggestion rates, and Layer A/B token usage with zero external telemetry
 - **GIVEN:** Several completed sync, evaluation, dry-run suggestion, and `scout_reply` cycles
 - **WHEN:** The Manager inspects Scout operational metrics via `faber-board triage --json`
 - **THEN:** The output includes local-only metrics for average `waiting_human` duration, dry-run suggestion acceptance/dismissal counts, Layer A vs. Layer B counts, and model token usage, with zero outbound telemetry requests
+
+---
+
+### Group F: Relay Guards, Profile Boundaries & Brief Filters
+
+#### Scenario AC-29: `scout_reply` rejects a move to `in_progress` with a `denied` audit entry
+- **GIVEN:** A Scout process running under the `scout` role profile and a card in `waiting_human`
+- **WHEN:** A caller invokes `scout_reply` with `move_to: in_progress`
+- **THEN:** The request is rejected with a structured permission error, a `denied` audit line is appended, and the card stays in `waiting_human`
+
+#### Scenario AC-30: `scout_reply` rejects moving an armed card to `ready` with a `denied` audit entry
+- **GIVEN:** A Scout process running under the `scout` role profile and an armed card (unattended with a valid arm record) in `waiting_human`
+- **WHEN:** A caller invokes `scout_reply` with `move_to: ready`
+- **THEN:** The request is rejected with a structured permission error, a `denied` audit line is appended, and the card stays in `waiting_human`
+
+#### Scenario AC-31: `scout_reply` rejects a message containing a forged `faber-board` record marker with a `denied` audit entry
+- **GIVEN:** A Scout process running under the `scout` role profile
+- **WHEN:** A caller invokes `scout_reply` with a message body that the structured record parser recognizes as a `faber-board` record
+- **THEN:** The request is rejected with a structured validation error, a `denied` audit line is appended, and no comment is posted
+
+#### Scenario AC-32: `scout_reply` rejects a stale ETag/`updated_at` write with a conflict error and zero backend mutation
+- **GIVEN:** A valid `scout_reply` call for a card that was edited on the backend after Scout last read it
+- **WHEN:** The relay write executes
+- **THEN:** The call returns a conflict error, and the concurrent edit is preserved with no relay comment or stage move written
+
+#### Scenario AC-33: Level 2 profile flags an agent card without a parent as a missing-parent hygiene suggestion
+- **GIVEN:** A personal board configured with rule profile `level_2` and a newly created card assigned to an agent with no `parent_id`
+- **WHEN:** The Manager runs `faber-board triage --json` (or calls `scout_triage`)
+- **THEN:** The triage output contains a missing-parent hygiene suggestion for that card
+
+#### Scenario AC-34: Reached model budget cap falls back to Layer A with a degraded-mode notice
+- **GIVEN:** A configured Layer B model whose daily budget cap has been reached
+- **WHEN:** The Manager runs `faber-board brief`
+- **THEN:** The command exits with status 0, makes zero model calls, returns complete Layer A results, and displays a degraded-mode notice naming the budget cap as the reason
+
+#### Scenario AC-35: `faber-board brief` hides snoozed and muted cards unless `--all` is passed
+- **GIVEN:** One card snoozed until tomorrow and one card muted via `faber-board ack <card> --mute`, both with new comments
+- **WHEN:** The Manager runs `faber-board brief --json`, then `faber-board brief --json --all`
+- **THEN:** Neither card appears in the first output, and both cards appear in the second output
+
+#### Scenario AC-36: On a Level 1 profile, a `done` card without `EVIDENCE:` is not placed in `stuck`
+- **GIVEN:** A personal board configured with rule profile `level_1` and a card moved to `done` with no `EVIDENCE:` line
+- **WHEN:** The Manager runs `faber-board brief --json`
+- **THEN:** The card does not appear in the `stuck` group and no missing-evidence suggestion is produced
+
+#### Scenario AC-37: A card matching several groups appears only in the highest-precedence group, with lower-group signals as reasons
+- **GIVEN:** A personal board configured with rule profile `level_2` and a card in `in_review` with no `EVIDENCE:` line
+- **WHEN:** The Manager runs `faber-board brief --json`
+- **THEN:** The card appears only in the `review` group, and its entry lists a missing-evidence reason

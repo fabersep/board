@@ -2,7 +2,7 @@
 id: project.master_prd
 type: master_prd
 status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 ---
 
 # FaberSEP Board (`@fabersep/board`) — Master Product Requirements Document (PRD)
@@ -37,7 +37,7 @@ AI coding workflows break down at the coordination layer:
 - **Pillar 1 (Personal Self-Hosted Board First, Provider-Agnostic Contract):** One canonical card model (including optional `parent_id` and `external_ref`), stage lifecycle (`cancelled` included), and MCP tool set across personal self-hosted backends (Local SQLite, Vikunja, Kanboard, WeKan), paired with tiered rule profiles (Level 0/1/2) so boards can stay lightweight or enforce full agent-native discipline.
 - **Pillar 2 (Standalone Zero-Friction Setup & Pluggable Storage):** Works out of the box via `npx @fabersep/board init` using built-in Node.js SQLite (`node:sqlite`) with zero native addon compilation and zero dependency on other FaberSEP tools. Both the Local board and Scout's derived store sit behind a clean storage contract so SQL (PostgreSQL, MySQL) or NoSQL backends can be enabled later via configuration alone.
 - **Pillar 3 (Least-Privilege Safety by Default):** Startup-bound role profiles (`owner`, `scout`, `runner`, `reviewer`, `readonly`, defaulting to `readonly`), zero destructive delete tools over MCP, host-mediated access for containerized runners, content-hash integrity on armed cards, and two-phase fail-closed JSONL write audit logs.
-- **Pillar 4 (Two-Way Executive Assistant — Scout):** An independent monitoring and triage engine with deterministic-first (%0 LLM) scoring, an optional pluggable-model **Card Evaluation Rubric**, bounded low-risk routine automation, CLI/MCP brief surfaces (`v0.2`), and two-way relay from Manager decisions back to worker cards.
+- **Pillar 4 (Two-Way Executive Assistant — Scout):** An independent monitoring and triage engine with deterministic-first (0% LLM) scoring, an optional pluggable-model **Card Evaluation Rubric**, bounded low-risk routine automation, CLI/MCP brief surfaces (`v0.2`), and two-way relay from Manager decisions back to worker cards.
 - **Pillar 5 (Isolated External Sync Bridges — Later Phase):** Rather than exposing company trackers directly to AI agents, a final-phase bridge layer pulls the user's assigned tasks from Jira, GitHub Issues, Linear, or Trello into the personal board and optionally pushes clean summaries and status updates back when work closes.
 
 ---
@@ -92,7 +92,7 @@ High-level map of the product's major capabilities. Detailed requirements live u
 | Capability | Status | Feature Spec | Summary |
 | :--- | :--- | :--- | :--- |
 | **Core Personal Board Contract, Policy, CLI, Lease Claiming & `stdio` MCP** | `Planned (v0.1)` | [docs/features/01-core-board-and-mcp/prd.md](features/01-core-board-and-mcp/prd.md) | Canonical card model (`parent_id`, `external_ref`, `updated_since` included), stage mapping (`cancelled` included), pluggable storage interface (SQLite default), startup-bound role profiles, `board_arm` + `content_hash`, lease-based `claim`/`renew`/`release`, two-phase fail-closed audit log, CLI (`init`, `doctor`, CRUD), `stdio` MCP server, and initial personal-board adapter pair (`Local SQLite` + `Vikunja`) |
-| **Scout — Built-in Executive Assistant** | `Planned (v0.2–v0.3)` | [docs/features/05-scout-assistant/prd.md](features/05-scout-assistant/prd.md) | Independent activity watcher (polling + optional webhooks), pluggable derived store (SQLite default, SQL/NoSQL via config later), deterministic-first (%0 LLM) + optional pluggable-model Card Evaluation Rubric, `faber-board brief` CLI + Scout MCP tools (`v0.2a`), two-way Manager decision relay (`v0.2b`), configurable `summary_language` (English core), and bounded opt-in comment-only routine automation (`v0.3`) |
+| **Scout — Built-in Executive Assistant** | `Planned (v0.2–v0.3)` | [docs/features/05-scout-assistant/prd.md](features/05-scout-assistant/prd.md) | Independent activity watcher (polling + optional webhooks), pluggable derived store (SQLite default, SQL/NoSQL via config later), deterministic-first (0% LLM) + optional pluggable-model Card Evaluation Rubric, `faber-board brief` CLI + Scout MCP tools (`v0.2a`), two-way Manager decision relay (`v0.2b`), configurable `summary_language` (English core), and bounded opt-in comment-only routine automation (`v0.3`) |
 | **Remote Streamable HTTP MCP & Multi-Client Auth** | `Planned (v0.2b)` | Planned (`02-remote-http-mcp`) | Streamable HTTP server for personal server/LAN/mobile access, hashed per-caller bearer tokens, OAuth 2.1 compatibility strategy for mobile connectors, and `/health` endpoint |
 | **Additional Open-Source Self-Hosted Board Adapters** | `Planned (v0.2b–v0.3)` | Planned (`04-provider-adapters`) | License-safe, self-hostable personal board alternatives starting with **Kanboard** (MIT, JSON-RPC, lightweight CI/conformance diversity in `v0.2b`) and **WeKan** (MIT, REST, `v0.3`), all passing the shared conformance suite |
 | **Multi-Lane Runner Orchestration Helpers** | `Planned (v0.3)` | Planned (`03-runner-orchestration`) | `area` overlap avoidance across concurrent lanes and host-only context packet bundling (explicitly isolating untrusted non-allowlisted comments outside `content_hash`) |
