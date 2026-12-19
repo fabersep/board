@@ -1,0 +1,60 @@
+# Provider & Guard Interface Contract
+
+This document describes the TypeScript interfaces established by the bootstrap package (`@fabersep/board`) for subsequent implementation milestones (card lifecycle operations, local stdio MCP, and Vikunja provider integration).
+
+## 1. Module Boundaries
+
+| Module | Responsibility | Public Exports |
+| --- | --- | --- |
+| `src/domain/types.ts` | Provider-independent domain types (`CanonicalStage`, `AccessMode`, `AccessProfile`, `ProviderCapabilities`, `BoardConfig`, `CardRecord`, `DoctorReport`). | All types and `CANONICAL_STAGES` / `ACTIVE_STAGES` constants. |
+| `src/domain/errors.ts` | Consistent error contract (`BoardError`, `BoardErrorCode`) with preserved root causes (`cause`) and safe user messages. | `BoardError`, `isBoardError`, `getErrorMessage`. |
+| `src/domain/redact.ts` | Secret and token redaction for diagnostics, CLI errors, and audit metadata. | `redactText`, `collectEnvSecrets`. |
+| `src/config/paths.ts` | Centralized per-user storage path resolution (`FABER_BOARD_HOME`, XDG dirs on POSIX, `APPDATA`/`LOCALAPPDATA` on Windows). | `resolveBoardPaths`, `resolveContainedPath`. |
+| `src/config/permissions.ts` | User-only storage helpers (`0700` dirs, `0600` atomic file writes, permission checks). | `ensurePrivateDir`, `ensurePrivateFile`, `writePrivateFileAtomic`, `checkPrivatePermissions`. |
+| `src/config/store.ts` | Runtime-validated `config.json` loader/saver with inline-credential rejection. | `loadBoardConfig`, `saveBoardConfig`, `parseBoardConfig`, `createSqliteProfile`. |
+| `src/audit/logger.ts` | Cross-process locked, metadata-only JSONL audit trail (`intent`, `outcome`, `denied`). | `JsonlAuditLogger`, `readAuditRecords`, `AuditLogger`. |
+| `src/guard/access.ts` | Shared read/write access guard enforcing default read-only profiles, provider effective access, intent-before-mutation, and non-replaying outcome warnings. | `resolveAccessProfile`, `AccessGuard`. |
+| `src/providers/contract.ts` | Storage/backend boundary implemented by Local SQLite and future providers. | `BoardProvider`. |
+| `src/providers/sqlite/provider.ts` | Node.js 24+ `node:sqlite` implementation with WAL mode, `busy_timeout`, and persistent starter project. | `LocalSqliteProvider`. |
+
+## 2. Extending `BoardProvider` for Card Operations
+
+Every backend implements `BoardProvider` (`src/providers/contract.ts`):
+
+- `getCapabilities(): ProviderCapabilities` — declares `native`, `fallback`, or `unsupported` support for dates, labels, links, parents, dependencies, checkpoints, assignment, `conflictCheck`, and `assignmentGuarantee`.
+- `getEffectiveAccess(): Promise<AccessMode>` — returns the effective access allowed by the backend or credential (`"read"` or `"write"`).
+- `ensureStarterProject(projectKey, projectName?)` — idempotently initializes storage and returns `{ project, created, databasePath? }`.
+- `getProject(projectKey)` / `listProjects(limit?)` — read-only project queries.
+- `checkHealth(stageMapping)` — non-mutating diagnostics used by `faber-board doctor`.
+- `close()` — releases database handles or network clients.
+
+Subsequent card-operation milestones should extend this contract with normalized methods (`listCards`, `showCard`, `addCard`, `editCard`, `moveCard`, `addComment`, `addLink`, `updateDependencies`) returning domain types (`CardRecord`, etc.) so neither CLI nor MCP imports provider-specific types.
+
+## 3. Enforcing Access & Audit on Every Write
+
+All state-mutating CLI and MCP handlers must execute provider writes through `AccessGuard.executeWrite(meta, mutate)`:
+
+1. Resolve startup access once via `resolveAccessProfile(config, startupOptions)` — defaults to `"read"` unless an explicit write profile is active.
+2. Call `guard.executeWrite({ operation, projectKey, cardKey }, () => provider.someMutation(...))`.
+3. `AccessGuard` guarantees:
+   - Read-only startup profiles are rejected with `ACCESS_DENIED` and recorded as `denied` without calling the provider.
+   - Read-only provider credentials/backends are rejected with `PROVIDER_READ_ONLY` and recorded as `denied` without mutating the provider.
+   - An `intent` JSONL record is written under a cross-process file lock before `mutate()` runs; if intent logging fails, `AUDIT_UNAVAILABLE` is thrown and `mutate()` is never called.
+   - On provider error, a linked `outcome` (`status: "error"`) is appended and the error is rethrown.
+   - On provider success, a linked `outcome` (`status: "ok"`) is appended; if outcome logging fails, the successful result is returned with warning `AUDIT_OUTCOME_FAILED` and `mutate()` is never replayed.
+   - Only compact allowlisted metadata (`caller`, `profile`, `provider`, `operation`, `projectKey`, `cardKey`, `errorCode`) is written to the audit log; card text, comments, checkpoints, and secrets are excluded.
+
+## 4. Pre-Provisioned SQLite Schema (`schema_version = 1`)
+
+`src/providers/sqlite/schema.ts` initializes the following tables in WAL mode with `foreign_keys = ON`:
+
+- `board_meta` (`key`, `value`)
+- `projects` (`key`, `name`, `description`, `next_card_seq`, `created_at`, `updated_at`)
+- `stage_columns` (`project_key`, `canonical_stage`, `native_column`, `sort_order`)
+- `cards` (`key`, `project_key`, `title`, `description`, `stage`, `native_column`, `type`, `assignee`, `priority`, `start_date`, `due_date`, `parent_key`, `model_hint`, `effort_hint`, `version`, `created_at`, `updated_at`)
+- `card_labels` (`card_key`, `label`)
+- `card_dependencies` (`card_key`, `depends_on_key`, `created_at`)
+- `card_links` (`id`, `card_key`, `kind`, `url`, `label`, `created_at`)
+- `card_comments` (`id`, `card_key`, `author`, `kind`, `body`, `checkpoint_json`, `created_at`)
+
+This layout allows subsequent milestones to add card CRUD, optimistic `version` checks, atomic `in_progress` ownership claims (`BEGIN IMMEDIATE`), epics, dependencies, links, and checkpoints without destructive migrations.

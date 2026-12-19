@@ -1,6 +1,9 @@
 node_modules/
 dist/
+dist-test/
+*.tgz
 .env
 .env.*
 *.log
+.faber-atlas/
 .DS_Store
