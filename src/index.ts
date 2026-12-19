@@ -1,6 +1,7 @@
 export * from "./domain/types.js";
 export * from "./domain/errors.js";
 export * from "./domain/redact.js";
+export * from "./domain/validation.js";
 export * from "./config/paths.js";
 export * from "./config/permissions.js";
 export * from "./config/store.js";
@@ -13,3 +14,4 @@ export * from "./providers/sqlite/provider.js";
 export * from "./providers/sqlite/schema.js";
 export * from "./commands/init.js";
 export * from "./commands/doctor.js";
+export * from "./commands/tasks.js";

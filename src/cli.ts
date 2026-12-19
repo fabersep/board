@@ -2,9 +2,32 @@
 import { parseArgs } from "node:util";
 import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
+import {
+  formatCardMutationHuman,
+  formatCommentHuman,
+  formatLinkHuman,
+  formatListHuman,
+  formatShowHuman,
+  formatTransferHuman,
+  runAddCommand,
+  runCommentCommand,
+  runEditCommand,
+  runLinkCommand,
+  runListCommand,
+  runMoveCommand,
+  runShowCommand,
+  runTransferCommand,
+} from "./commands/tasks.js";
 import { BoardError, getErrorMessage, isBoardError } from "./domain/errors.js";
 import { collectEnvSecrets, redactText } from "./domain/redact.js";
 import type { AccessMode, ProviderKind } from "./domain/types.js";
+import {
+  validateCardType,
+  validateLinkKind,
+  validatePositiveInt,
+  validatePriority,
+  validateStage,
+} from "./domain/validation.js";
 
 /**
  * Thin CLI entrypoint for `faber-board` (ARCH-02, ERR-04, SEC-05).
@@ -30,21 +53,19 @@ function usage(): string {
     "Usage:",
     "  faber-board init [options]",
     "  faber-board doctor [options]",
+    "  faber-board list [options]",
+    "  faber-board show <key> [options]",
+    "  faber-board add <title> [options]",
+    "  faber-board edit <key> [options]",
+    "  faber-board move <key> <stage> [options]",
+    "  faber-board comment <key> <body> [options]",
+    "  faber-board link <key> <url> --kind <kind> [options]",
+    "  faber-board transfer <key> --to <identity-or-profile> [options]",
     "",
-    "Init options:",
-    "  --preview              Show planned changes without writing files",
-    "  --provider <sqlite>    Provider to configure (default: sqlite)",
-    "  --profile <name>       Profile name (default: local-sqlite)",
-    "  --project <key>        Starter project key (default: PERSONAL)",
-    "  --identity <id>        Local profile identity (default: local-user)",
-    "  --access <read|write>  Profile access level (default: read)",
+    "Common options:",
+    "  --profile <name>       Select a configured profile",
+    "  --access <read|write>  Explicit startup access level",
     "  --json                 Output structured JSON",
-    "",
-    "Doctor options:",
-    "  --profile <name>       Inspect a specific profile",
-    "  --json                 Output structured JSON",
-    "",
-    "Global options:",
     "  -h, --help             Show this help message",
     "  -v, --version          Show CLI version",
   ].join("\n");
@@ -74,6 +95,43 @@ function parseAccess(value: string | undefined): AccessMode | undefined {
     code: "INVALID_ARGUMENT",
     message: `Invalid --access value "${value}". Expected "read" or "write".`,
   });
+}
+
+function parseIntFlag(value: string | undefined, flagName: string): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!/^-?\d+$/.test(value.trim())) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Invalid ${flagName} value "${value}". Expected an integer.`,
+    });
+  }
+  return Number.parseInt(value.trim(), 10);
+}
+
+function requirePositional(
+  positionals: readonly string[],
+  index: number,
+  name: string,
+  commandUsage: string,
+): string {
+  const value = positionals[index];
+  if (value === undefined || value.trim().length === 0) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Missing required argument <${name}>. Usage: ${commandUsage}`,
+    });
+  }
+  return value;
+}
+
+function writeOutput(json: boolean, payload: unknown, humanText: string): void {
+  if (json) {
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else {
+    process.stdout.write(`${humanText}\n`);
+  }
 }
 
 export async function runCli(argv: readonly string[]): Promise<number> {
@@ -124,11 +182,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ...(access !== undefined ? { access } : {}),
     });
 
-    if (parsed.values.json) {
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    } else {
-      process.stdout.write(`${formatInitHuman(result)}\n`);
-    }
+    writeOutput(parsed.values.json, result, formatInitHuman(result));
     return 0;
   }
 
@@ -153,12 +207,423 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
     });
 
-    if (parsed.values.json) {
-      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-    } else {
-      process.stdout.write(`${formatDoctorHuman(report)}\n`);
-    }
+    writeOutput(parsed.values.json, report, formatDoctorHuman(report));
     return report.ok ? 0 : 1;
+  }
+
+  if (command === "list") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        profile: { type: "string" },
+        project: { type: "string" },
+        stage: { type: "string" },
+        active: { type: "boolean", default: false },
+        parent: { type: "string" },
+        assignee: { type: "string" },
+        priority: { type: "string" },
+        label: { type: "string" },
+        "updated-since": { type: "string" },
+        limit: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const stage =
+      parsed.values.stage !== undefined ? validateStage(parsed.values.stage) : undefined;
+    const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
+    const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
+    const limit = parseIntFlag(parsed.values.limit, "--limit");
+
+    const result = await runListCommand({
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
+      ...(stage !== undefined ? { stage } : {}),
+      ...(parsed.values.active ? { active: true } : {}),
+      ...(parsed.values.parent !== undefined ? { parentKey: parsed.values.parent } : {}),
+      ...(parsed.values.assignee !== undefined ? { assignee: parsed.values.assignee } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(parsed.values.label !== undefined ? { label: parsed.values.label } : {}),
+      ...(parsed.values["updated-since"] !== undefined
+        ? { updatedSince: parsed.values["updated-since"] }
+        : {}),
+      ...(limit !== undefined ? { limit } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatListHuman(result));
+    return 0;
+  }
+
+  if (command === "show") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(parsed.positionals, 0, "key", "faber-board show <key>");
+    const result = await runShowCommand({
+      cardKey,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatShowHuman(result));
+    return 0;
+  }
+
+  if (command === "add") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        project: { type: "string" },
+        title: { type: "string" },
+        description: { type: "string" },
+        stage: { type: "string" },
+        type: { type: "string" },
+        priority: { type: "string" },
+        label: { type: "string", multiple: true },
+        "start-date": { type: "string" },
+        "due-date": { type: "string" },
+        parent: { type: "string" },
+        model: { type: "string" },
+        effort: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const title =
+      parsed.values.title ??
+      requirePositional(parsed.positionals, 0, "title", "faber-board add <title> [options]");
+    const access = parseAccess(parsed.values.access);
+    const stage =
+      parsed.values.stage !== undefined ? validateStage(parsed.values.stage) : undefined;
+    const cardType =
+      parsed.values.type !== undefined ? validateCardType(parsed.values.type) : undefined;
+    const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
+    const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
+
+    const result = await runAddCommand({
+      title,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
+      ...(parsed.values.description !== undefined
+        ? { description: parsed.values.description }
+        : {}),
+      ...(stage !== undefined ? { stage } : {}),
+      ...(cardType !== undefined ? { type: cardType } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(parsed.values.label !== undefined ? { labels: parsed.values.label } : {}),
+      ...(parsed.values["start-date"] !== undefined
+        ? { startDate: parsed.values["start-date"] }
+        : {}),
+      ...(parsed.values["due-date"] !== undefined ? { dueDate: parsed.values["due-date"] } : {}),
+      ...(parsed.values.parent !== undefined ? { parentKey: parsed.values.parent } : {}),
+      ...(parsed.values.model !== undefined ? { modelHint: parsed.values.model } : {}),
+      ...(parsed.values.effort !== undefined ? { effortHint: parsed.values.effort } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCardMutationHuman("Created", result));
+    return 0;
+  }
+
+  if (command === "edit") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        title: { type: "string" },
+        description: { type: "string" },
+        priority: { type: "string" },
+        label: { type: "string", multiple: true },
+        "add-label": { type: "string", multiple: true },
+        "remove-label": { type: "string", multiple: true },
+        "clear-labels": { type: "boolean", default: false },
+        "start-date": { type: "string" },
+        "clear-start-date": { type: "boolean", default: false },
+        "due-date": { type: "string" },
+        "clear-due-date": { type: "boolean", default: false },
+        model: { type: "string" },
+        "clear-model": { type: "boolean", default: false },
+        effort: { type: "string" },
+        "clear-effort": { type: "boolean", default: false },
+        version: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board edit <key> [options]",
+    );
+    const access = parseAccess(parsed.values.access);
+    const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
+    const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
+    const rawVersion = parseIntFlag(parsed.values.version, "--version");
+    const expectedVersion =
+      rawVersion !== undefined ? validatePositiveInt(rawVersion, "version") : undefined;
+
+    const labels = parsed.values["clear-labels"] ? [] : parsed.values.label;
+    const startDate = parsed.values["clear-start-date"] ? null : parsed.values["start-date"];
+    const dueDate = parsed.values["clear-due-date"] ? null : parsed.values["due-date"];
+    const modelHint = parsed.values["clear-model"] ? null : parsed.values.model;
+    const effortHint = parsed.values["clear-effort"] ? null : parsed.values.effort;
+
+    const result = await runEditCommand({
+      cardKey,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+      ...(parsed.values.title !== undefined ? { title: parsed.values.title } : {}),
+      ...(parsed.values.description !== undefined
+        ? { description: parsed.values.description }
+        : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(labels !== undefined ? { labels } : {}),
+      ...(parsed.values["add-label"] !== undefined
+        ? { addLabels: parsed.values["add-label"] }
+        : {}),
+      ...(parsed.values["remove-label"] !== undefined
+        ? { removeLabels: parsed.values["remove-label"] }
+        : {}),
+      ...(startDate !== undefined ? { startDate } : {}),
+      ...(dueDate !== undefined ? { dueDate } : {}),
+      ...(modelHint !== undefined ? { modelHint } : {}),
+      ...(effortHint !== undefined ? { effortHint } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCardMutationHuman("Updated", result));
+    return 0;
+  }
+
+  if (command === "move") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        stage: { type: "string" },
+        version: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board move <key> <stage>",
+    );
+    const rawStage =
+      parsed.values.stage ??
+      requirePositional(parsed.positionals, 1, "stage", "faber-board move <key> <stage>");
+    const toStage = validateStage(rawStage);
+    const access = parseAccess(parsed.values.access);
+    const rawVersion = parseIntFlag(parsed.values.version, "--version");
+    const expectedVersion =
+      rawVersion !== undefined ? validatePositiveInt(rawVersion, "version") : undefined;
+
+    const result = await runMoveCommand({
+      cardKey,
+      toStage,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCardMutationHuman("Moved", result));
+    return 0;
+  }
+
+  if (command === "comment") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        body: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board comment <key> <body>",
+    );
+    const body =
+      parsed.values.body ??
+      requirePositional(parsed.positionals, 1, "body", "faber-board comment <key> <body>");
+    const access = parseAccess(parsed.values.access);
+
+    const result = await runCommentCommand({
+      cardKey,
+      body,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCommentHuman(result));
+    return 0;
+  }
+
+  if (command === "link") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        kind: { type: "string" },
+        url: { type: "string" },
+        label: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board link <key> <url> --kind <kind>",
+    );
+    const url =
+      parsed.values.url ??
+      requirePositional(
+        parsed.positionals,
+        1,
+        "url",
+        "faber-board link <key> <url> --kind <kind>",
+      );
+    const rawKind = parsed.values.kind;
+    if (rawKind === undefined) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: "Missing required option --kind <pr|spec|issue|commit|doc|evidence|other>.",
+      });
+    }
+    const kind = validateLinkKind(rawKind);
+    const access = parseAccess(parsed.values.access);
+
+    const result = await runLinkCommand({
+      cardKey,
+      kind,
+      url,
+      ...(parsed.values.label !== undefined ? { label: parsed.values.label } : {}),
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatLinkHuman(result));
+    return 0;
+  }
+
+  if (command === "transfer") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        to: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board transfer <key> --to <identity-or-profile>",
+    );
+    const toTarget = parsed.values.to;
+    if (toTarget === undefined || toTarget.trim().length === 0) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: "Missing required option --to <identity-or-profile>.",
+      });
+    }
+    const access = parseAccess(parsed.values.access);
+
+    const result = await runTransferCommand({
+      cardKey,
+      toTarget,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatTransferHuman(result));
+    return 0;
   }
 
   throw new BoardError({

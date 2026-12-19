@@ -19,11 +19,16 @@ import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
  * `faber-board doctor` — non-mutating diagnostics (FR-03, AC-13, AC-102, AC-117).
  */
 
+export type DoctorProvider = Pick<
+  BoardProvider,
+  "kind" | "displayName" | "getCapabilities" | "getEffectiveAccess" | "checkHealth" | "close"
+>;
+
 export interface DoctorCommandOptions {
   readonly profileName?: string;
   readonly pathOptions?: PathResolverOptions;
   readonly knownSecrets?: readonly string[];
-  readonly providerFactory?: (profile: ConnectionProfile) => BoardProvider;
+  readonly providerFactory?: (profile: ConnectionProfile) => DoctorProvider;
 }
 
 const REQUIRED_CORE_STAGES = ["backlog", "in_progress", "done"] as const;
@@ -168,7 +173,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
   let databasePath: string | undefined = profile.databasePath;
 
   const factory = options.providerFactory ?? createDefaultProvider;
-  let provider: BoardProvider | null = null;
+  let provider: DoctorProvider | null = null;
   try {
     provider = factory(profile);
     capabilities = provider.getCapabilities();

@@ -5,9 +5,8 @@ import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
-import { runDoctorCommand } from "../src/commands/doctor.js";
+import { runDoctorCommand, type DoctorProvider } from "../src/commands/doctor.js";
 import { runInitCommand } from "../src/commands/init.js";
-import type { BoardProvider } from "../src/providers/contract.js";
 import { createDisposableHome } from "./helpers/disposable.js";
 
 const execFileAsync = promisify(execFile);
@@ -201,7 +200,7 @@ describe("CLI init, preview, and doctor (FR-03, FR-05)", () => {
         pathOptions: { env: home.env },
       });
 
-      const leakyProvider: BoardProvider = {
+      const leakyProvider: DoctorProvider = {
         kind: "sqlite",
         displayName: "Simulated Leaky Provider",
         getCapabilities() {
@@ -219,15 +218,6 @@ describe("CLI init, preview, and doctor (FR-03, FR-05)", () => {
         },
         async getEffectiveAccess() {
           return "read";
-        },
-        async ensureStarterProject() {
-          throw new Error("not used");
-        },
-        async getProject() {
-          return null;
-        },
-        async listProjects() {
-          return [];
         },
         async checkHealth() {
           throw new Error(`Auth failed with Bearer ${secretValue} and token=${secretValue}`);

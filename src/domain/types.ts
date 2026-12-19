@@ -155,6 +155,45 @@ export interface GuardedWriteResult<T> {
 
 export type CardType = "task" | "epic";
 
+export const LINK_KINDS = [
+  "pr",
+  "spec",
+  "issue",
+  "commit",
+  "doc",
+  "evidence",
+  "other",
+] as const;
+
+export type LinkKind = (typeof LINK_KINDS)[number];
+
+export type CommentKind = "comment" | "checkpoint";
+
+export interface BoardIdentity {
+  readonly profileName: string;
+  readonly provider: ProviderKind;
+  readonly projectKey: string;
+  readonly assignmentGuarantee: AssignmentGuarantee;
+}
+
+export interface CardLink {
+  readonly id: string;
+  readonly cardKey: string;
+  readonly kind: LinkKind;
+  readonly url: string;
+  readonly label: string;
+  readonly createdAt: string;
+}
+
+export interface CardComment {
+  readonly id: string;
+  readonly cardKey: string;
+  readonly author: string;
+  readonly kind: CommentKind;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
 export interface CardRecord {
   readonly key: string;
   readonly projectKey: string;
@@ -162,14 +201,140 @@ export interface CardRecord {
   readonly description: string;
   readonly stage: CanonicalStage | null;
   readonly nativeColumn: string;
+  readonly unmappedStage: boolean;
   readonly type: CardType;
   readonly assignee: string | null;
   readonly priority: number;
   readonly labels: readonly string[];
+  readonly dependencies: readonly string[];
   readonly startDate: string | null;
   readonly dueDate: string | null;
   readonly parentKey: string | null;
+  readonly modelHint: string | null;
+  readonly effortHint: string | null;
   readonly version: number;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export interface CardDetail extends CardRecord {
+  readonly comments: readonly CardComment[];
+  readonly links: readonly CardLink[];
+}
+
+export interface ListCardsFilter {
+  readonly projectKey: string;
+  readonly stage?: CanonicalStage;
+  readonly active?: boolean;
+  readonly parentKey?: string;
+  readonly assignee?: string;
+  readonly priority?: number;
+  readonly label?: string;
+  readonly updatedSince?: string;
+  readonly limit?: number;
+}
+
+export interface CreateCardInput {
+  readonly projectKey: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly stage?: CanonicalStage;
+  readonly type?: CardType;
+  readonly priority?: number;
+  readonly labels?: readonly string[];
+  readonly startDate?: string | null;
+  readonly dueDate?: string | null;
+  readonly parentKey?: string | null;
+  readonly modelHint?: string | null;
+  readonly effortHint?: string | null;
+}
+
+export interface EditCardInput {
+  readonly cardKey: string;
+  readonly actorIdentity: string;
+  readonly expectedVersion?: number;
+  readonly title?: string;
+  readonly description?: string;
+  readonly priority?: number;
+  readonly labels?: readonly string[];
+  readonly addLabels?: readonly string[];
+  readonly removeLabels?: readonly string[];
+  readonly startDate?: string | null;
+  readonly dueDate?: string | null;
+  readonly modelHint?: string | null;
+  readonly effortHint?: string | null;
+}
+
+export interface MoveCardInput {
+  readonly cardKey: string;
+  readonly toStage: CanonicalStage;
+  readonly stageMapping: StageMapping;
+  readonly actorIdentity: string;
+  readonly expectedVersion?: number;
+}
+
+export interface AddCommentInput {
+  readonly cardKey: string;
+  readonly author: string;
+  readonly actorIdentity: string;
+  readonly body: string;
+  readonly kind?: CommentKind;
+}
+
+export interface AddLinkInput {
+  readonly cardKey: string;
+  readonly actorIdentity: string;
+  readonly kind: LinkKind;
+  readonly url: string;
+  readonly label?: string;
+}
+
+export interface TransferCardInput {
+  readonly cardKey: string;
+  readonly expectedCurrentOwner: string;
+  readonly targetOwner: string;
+  readonly expectedVersion?: number;
+}
+
+export interface ListCardsResult {
+  readonly board: BoardIdentity;
+  readonly ownershipBoundary: string;
+  readonly cards: readonly CardRecord[];
+  readonly limit: number;
+}
+
+export interface ShowCardResult {
+  readonly board: BoardIdentity;
+  readonly ownershipBoundary: string;
+  readonly card: CardDetail;
+}
+
+export interface CardMutationResult {
+  readonly board: BoardIdentity;
+  readonly ownershipBoundary: string;
+  readonly card: CardRecord;
+  readonly warnings: readonly BoardWarning[];
+}
+
+export interface CommentMutationResult {
+  readonly board: BoardIdentity;
+  readonly cardKey: string;
+  readonly comment: CardComment;
+  readonly warnings: readonly BoardWarning[];
+}
+
+export interface LinkMutationResult {
+  readonly board: BoardIdentity;
+  readonly cardKey: string;
+  readonly link: CardLink;
+  readonly warnings: readonly BoardWarning[];
+}
+
+export interface TransferMutationResult {
+  readonly board: BoardIdentity;
+  readonly ownershipBoundary: string;
+  readonly card: CardRecord;
+  readonly previousOwner: string;
+  readonly newOwner: string;
+  readonly warnings: readonly BoardWarning[];
 }

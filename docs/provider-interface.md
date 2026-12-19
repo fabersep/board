@@ -25,10 +25,12 @@ Every backend implements `BoardProvider` (`src/providers/contract.ts`):
 - `getEffectiveAccess(): Promise<AccessMode>` — returns the effective access allowed by the backend or credential (`"read"` or `"write"`).
 - `ensureStarterProject(projectKey, projectName?)` — idempotently initializes storage and returns `{ project, created, databasePath? }`.
 - `getProject(projectKey)` / `listProjects(limit?)` — read-only project queries.
+- `listCards(filter, stageMapping)` / `showCard(cardKey, stageMapping)` — normalized read queries with SQL/backend filtering, canonical stages, and transparent unmapped-column surfacing.
+- `addCard(input, stageMapping)` / `editCard(input, stageMapping)` / `moveCard(input)` / `addComment(input)` / `addLink(input)` / `transferCard(input, stageMapping)` — provider-neutral task mutations enforcing validation, optimistic `version` checks, active ownership, dependency checks, and atomic `in_progress` start semantics.
 - `checkHealth(stageMapping)` — non-mutating diagnostics used by `faber-board doctor`.
 - `close()` — releases database handles or network clients.
 
-Subsequent card-operation milestones should extend this contract with normalized methods (`listCards`, `showCard`, `addCard`, `editCard`, `moveCard`, `addComment`, `addLink`, `updateDependencies`) returning domain types (`CardRecord`, etc.) so neither CLI nor MCP imports provider-specific types.
+Subsequent milestones extend this contract with epics, dependency management (`board_needs`), structured checkpoints, local stdio MCP, and Vikunja integration without leaking provider-specific types into CLI or MCP layers.
 
 ## 3. Enforcing Access & Audit on Every Write
 

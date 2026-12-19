@@ -1,11 +1,22 @@
 import type {
   AccessMode,
+  AddCommentInput,
+  AddLinkInput,
+  CardComment,
+  CardDetail,
+  CardLink,
+  CardRecord,
+  CreateCardInput,
+  EditCardInput,
+  ListCardsFilter,
+  MoveCardInput,
   ProviderCapabilities,
   ProviderHealthReport,
   ProviderKind,
   ProjectSummary,
   StageMapping,
   StarterProjectResult,
+  TransferCardInput,
 } from "../domain/types.js";
 
 /**
@@ -44,6 +55,46 @@ export interface BoardProvider {
    * List available projects (bounded by limit, DATA-03).
    */
   listProjects(limit?: number): Promise<readonly ProjectSummary[]>;
+
+  /**
+   * List cards matching provider-neutral filters, normalized into canonical stages and fields (FR-01, FR-04, AC-01).
+   */
+  listCards(filter: ListCardsFilter, stageMapping: StageMapping): Promise<readonly CardRecord[]>;
+
+  /**
+   * Read a single card by stable key including comments and typed links (FR-01, FR-04, AC-02).
+   */
+  showCard(cardKey: string, stageMapping: StageMapping): Promise<CardDetail | null>;
+
+  /**
+   * Create a new card and return the normalized record with its assigned stable key (FR-01, FR-04).
+   */
+  addCard(input: CreateCardInput, stageMapping: StageMapping): Promise<CardRecord>;
+
+  /**
+   * Update mutable descriptive/scheduling fields on a card with ownership and version checks (FR-04, FR-06, AC-10).
+   */
+  editCard(input: EditCardInput, stageMapping: StageMapping): Promise<CardRecord>;
+
+  /**
+   * Move a card to a mapped canonical stage, enforcing ownership, dependency, and start rules (FR-01, FR-06, AC-03, AC-04, AC-33).
+   */
+  moveCard(input: MoveCardInput): Promise<CardRecord>;
+
+  /**
+   * Append a comment to a card after verifying active ownership (FR-04, FR-06, AC-69, AC-120).
+   */
+  addComment(input: AddCommentInput): Promise<CardComment>;
+
+  /**
+   * Attach a typed link to a card after verifying active ownership (FR-04, FR-06).
+   */
+  addLink(input: AddLinkInput): Promise<CardLink>;
+
+  /**
+   * Transfer active ownership after rechecking current owner and optional version (FR-05, FR-06, AC-69, AC-123).
+   */
+  transferCard(input: TransferCardInput, stageMapping: StageMapping): Promise<CardRecord>;
 
   /**
    * Run non-mutating connectivity, credential, and readiness checks for `faber-board doctor` (AC-13).
