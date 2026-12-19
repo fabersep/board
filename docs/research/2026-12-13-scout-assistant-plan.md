@@ -1,5 +1,7 @@
 # FaberSEP Board + Scout (Executive Assistant) — Architecture Decisions & Phased Plan
 
+> **Historical design.** The unified Board, Scout and runner scope is superseded. Use the [Master PRD](../master-prd.md) and [provider assessment](2026-12-19-provider-selection.md) for current decisions.
+
 > Date: 2026-12-13 (Updated: 2026-12-16)
 > Status: Draft planning document (no implementation code yet)
 > Scope: Captures the architectural decisions for the personal AI-agent board contract, the built-in Scout Executive Assistant, self-hosted open-source board alternatives, pluggable storage, deferred External Sync Bridges, and the phased roadmap.
@@ -68,13 +70,13 @@ To keep `@fabersep/board` genuinely provider-agnostic and easy for any developer
 
 | Personal Board | License | API / Paradigm | Self-Host Footprint | Role in `@fabersep/board` |
 | :--- | :--- | :--- | :--- | :--- |
-| **Built-in Local SQLite** | Apache-2.0 (built-in) | Direct `node:sqlite` (pluggable storage) | Zero setup (no Docker/server) | **`v0.1` Default** — instant onboarding for any user |
+| **Built-in Local SQLite** | Public domain (SQLite) | Direct `node:sqlite` (pluggable storage) | Zero setup (no Docker/server) | **`v0.1` Default** — instant onboarding for any user |
 | **Vikunja** | **AGPL-3.0** (true OSS, no paywalled SSO) | Rich REST API + webhooks | Single Go binary / Docker + SQLite or Postgres | **`v0.1` First Self-Hosted Target** — primary real-world test board |
-| **Kanboard** | **MIT** (permissive OSS) | JSON-RPC API (full CRUD) | Ultra-lightweight Docker + SQLite (~30 MB RAM) | **`v0.2b` 2nd Self-Hosted Alternative** — proves contract across Direct DB + REST + JSON-RPC and provides fast CI/conformance testing |
+| **Kanboard** | **MIT** (permissive OSS) | JSON-RPC API (full CRUD) | Docker + SQLite | **`v0.2b` 2nd Self-Hosted Alternative** — proves contract across Direct DB + REST + JSON-RPC and provides fast CI/conformance testing |
 | **WeKan** | **MIT** (permissive OSS) | REST API + webhooks | Docker + MongoDB (classic Trello-style UI) | **`v0.3` Recommended OSS Alternative** — popular MIT Trello-style personal board |
 | **Plane (Community Ed.)** | **AGPL-3.0** (open-core) | Full REST API | Heavier stack (Postgres + Redis + services) | **User Recommendation / Future Community Adapter** — good for Jira-like self-hosted workflows |
 
-> **Why Planka is excluded from core recommendations:** Planka moved to a source-available Fair Use license (not OSI-approved open source) and lacks an officially supported public REST API.
+> **Why Planka is excluded from core recommendations:** Planka moved to a source-available Fair Use license (not OSI-approved open source) and is excluded on licensing grounds. [Official API documentation](https://docs.planka.cloud/docs/category/api-reference/) is available.
 
 ---
 

@@ -2,10 +2,12 @@
 id: board.research.architecture_and_landscape
 type: research
 status: draft
-last_updated: 2026-11-29
+last_updated: 2026-12-19
 ---
 
 # FaberSEP Board — Architectural Analysis & Provider Landscape
+
+> **Historical design.** The unified Board, Scout and runner scope is superseded. Use the [Master PRD](../master-prd.md) and [provider assessment](2026-12-19-provider-selection.md) for current decisions.
 
 > **Purpose:** Captures the architectural rationale, provider capability matrix, security threat model, and multi-client connectivity topology for `@fabersep/board`.
 
@@ -29,7 +31,7 @@ Regardless of the underlying board tool, agents interact with one normalized car
 
 | Group | Canonical Fields | Trust Class | Notes |
 | :--- | :--- | :--- | :--- |
-| **Identity** | `id`, `key`, `project` | Native | Human-readable key (e.g., `#42`, `PROJ-12`) + provider ID |
+| **Identity** | `id`, `key`, `project` | Native | Human-readable key (e.g., `PROJ-12`) + provider ID |
 | **Content** | `title`, `description`, `comments[]`, `links[]` | Untrusted user text | `links` typed by kind (`pr`, `spec`, `issue`, `url`) |
 | **Lifecycle** | `stage` | Trust-bearing | Mapped via config: `ideas`, `backlog`, `ready`, `in_progress`, `in_review`, `waiting_human`, `waiting_release`, `done`, `cancelled` |
 | **Scheduling & Ordering** | `priority` (1–5), `start_at`, `due_at`, `blocked_by[]` | Native / low-trust fallback | `start_at` triggers scheduled autonomous runs (only when card is also armed via trust-bearing `unattended`) |
