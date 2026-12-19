@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, local draft, not published yet).
+Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, private GitHub repository, not published to npm yet).
 
 ## Project
 
@@ -16,7 +16,7 @@ FaberSEP Board is a standalone, open-source **personal AI-agent task board** con
 
 - Specs first: nothing is built before the project owner approves the Master PRD and feature PRD/acceptance criteria by name.
 - Open-source hygiene: CI must include a denylist check scanning tracked files **and** git history (`git log` authors and commit messages) to ensure zero personal data, personal emails, private repo names, internal server names, or private card references appear before publishing.
-- No remote yet: do not push until explicitly instructed.
+- Private remote only: do not push, open pull requests, or make the repository public unless the project owner explicitly asks.
 
 ## Working here
 
