@@ -2,85 +2,301 @@
 id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
-status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-16
+status: in_review # draft | in_review | verified | stale | deprecated
+last_updated: 2026-12-19
 ---
 
-# Core Board Contract, Policy, Lease Claiming, CLI & `stdio` MCP — Acceptance Criteria (BDD)
-
-> **Purpose:** Defines the testable behavioral contract for Feature 01 using atomic **GIVEN / WHEN / THEN** scenarios. Serves as the shared verification truth for developers, reviewers, and AI coding agents.
-
----
+# Board setup, everyday tasks and handoff — Acceptance Criteria
 
 ## 1. Scenario Coverage & Traceability Matrix
 
-| Scenario ID | Requirement | Group | Summary | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| `AC-01` | `FR-01` | Happy Path | List cards normalized into canonical stages and fields | `Pending` |
-| `AC-02` | `FR-01` | Edge Case | Reading a card in an unmapped native column surfaces it transparently without crashing | `Pending` |
-| `AC-03` | `FR-01` | Error Handling | Reject moving a card to an unmapped canonical stage | `Pending` |
-| `AC-04` | `FR-01` | Edge Case | Blocker in `cancelled` does not unblock a dependent card | `Pending` |
-| `AC-05` | `FR-02` | Happy Path | Persist low-trust fallback fields in a visible fenced `faber-board` block | `Pending` |
-| `AC-06` | `FR-02` | Security | Untrusted description block cannot set trust-bearing `unattended` or `stage` | `Pending` |
-| `AC-07` | `FR-02` | Edge Case | Preserve human description text, links, and metadata when updating a card | `Pending` |
-| `AC-08` | `FR-02` | Edge Case | Reading a card with a malformed metadata block returns a warning and treats fields as absent | `Pending` |
-| `AC-09` | `FR-02` | Error Handling | Writing metadata to a card with a malformed block is rejected without `--repair` | `Pending` |
-| `AC-10` | `FR-02` | Error Handling | Stale optimistic-concurrency stamp rejects write instead of clobbering human edit | `Pending` |
-| `AC-11` | `FR-03` | Happy Path | Interactive setup creates config, named profiles, stage map, and MCP registrations | `Pending` |
-| `AC-12` | `FR-03` | Edge Case | Preview mode outputs planned setup changes without writing files | `Pending` |
-| `AC-13` | `FR-03` | Happy Path | Doctor validates config, connectivity, stage mappings, permissions, and audit log | `Pending` |
-| `AC-14` | `FR-03` | Security | Doctor warns when agent profiles share a provider identity with each other or `human_approvers` | `Pending` |
-| `AC-15` | `FR-04` | Happy Path | `stdio` MCP advertises expected tools and serves add, comment, and show on `stdout` | `Pending` |
-| `AC-16` | `FR-04` | Happy Path | Eligible queue filter honors `ready`, `unattended`, `start_at`, lease, and `blocked_by` | `Pending` |
-| `AC-17` | `FR-04` | Edge Case | Card with unset `start_at` is excluded from `eligible` | `Pending` |
-| `AC-18` | `FR-04` | Security | Editing an armed card's title or body excludes it from `eligible` and marks `needs_reapproval` | `Pending` |
-| `AC-19` | `FR-04` | Security | `board_claim` rejects a card whose `content_hash` does not match its current text | `Pending` |
-| `AC-20` | `FR-04` | Security | Content edited during review plus `board_send_back` still leaves the card `needs_reapproval` | `Pending` |
-| `AC-21` | `FR-04` | Error Handling | No destructive delete tool exists on the MCP server under any role | `Pending` |
-| `AC-22` | `FR-05` | Security | Missing startup role profile defaults to `readonly` and rejects writes | `Pending` |
-| `AC-23` | `FR-05` | Happy Path | `runner` claims, links a PR, comments, and atomically moves to `in_review` releasing its lease | `Pending` |
-| `AC-24` | `FR-05` | Error Handling | `runner` is blocked from moving a card to `done` | `Pending` |
-| `AC-25` | `FR-05` | Error Handling | `runner` is blocked from commenting on a card whose lease it does not hold | `Pending` |
-| `AC-26` | `FR-05` | Happy Path | `reviewer` atomically returns an `in_review` card to `ready` with `start_at = now` via `board_send_back` | `Pending` |
-| `AC-27` | `FR-05` | Error Handling | `reviewer` is blocked from moving an `in_review` card to `done` | `Pending` |
-| `AC-28` | `FR-05` | Error Handling | `reviewer` is blocked from commenting on a card outside `in_review` | `Pending` |
-| `AC-29` | `FR-05` | Happy Path | `board_arm` writes an `arm` audit entry, stores `content_hash`, and posts a visible arm comment | `Pending` |
-| `AC-30` | `FR-05` | Security | Under `cli_confirm`, `board_arm` over MCP creates only a pending request without arming | `Pending` |
-| `AC-31` | `FR-05` | Security | Non-TTY confirmation under `cli_confirm` is rejected and logs `arm_confirm` `denied` | `Pending` |
-| `AC-32` | `FR-05` | Security | Native-UI confirmation under `cli_confirm` counts only when authored by a `human_approvers` identity | `Pending` |
-| `AC-33` | `FR-06` | Edge Case | Concurrent claim on Local SQLite grants lease to exactly one runner via atomic transaction | `Pending` |
-| `AC-34` | `FR-06` | Edge Case | Concurrent claim on a weak provider elects earliest server-ordered comment (nonce tiebreak) | `Pending` |
-| `AC-35` | `FR-06` | Edge Case | `board_renew` edits the existing claim comment without posting new comments | `Pending` |
-| `AC-36` | `FR-06` | Edge Case | Expired lease surfaces `stale_claim` and does not silently auto-revert to `ready` | `Pending` |
-| `AC-37` | `FR-06` | Happy Path | Owner recovers a `stale_claim` card by moving it back to `ready` and clearing the expired lease | `Pending` |
-| `AC-38` | `FR-06` | Error Handling | Runner write returns `lease_lost` with zero mutation after native-UI drag out of `in_progress` | `Pending` |
-| `AC-39` | `FR-07` | Happy Path | Allowed write records `intent` and `outcome: ok` JSONL lines linked by `op_id` with zero secrets | `Pending` |
-| `AC-40` | `FR-07` | Error Handling | Failed backend write records `intent` followed by `outcome: error` linked by `op_id` | `Pending` |
-| `AC-41` | `FR-07` | Edge Case | Concurrent writes from multiple processes serialize cleanly without interleaved JSON lines | `Pending` |
-| `AC-42` | `FR-07` | Error Handling | Pre-write audit failure fails closed with zero backend mutation | `Pending` |
-| `AC-43` | `FR-07` | Error Handling | Post-write audit failure returns backend result with an explicit audit warning | `Pending` |
-| `AC-44` | `FR-08` | Happy Path | All `v0.1` adapters pass the shared conformance suite (including `content_hash` normalization) | `Pending` |
-| `AC-45` | `FR-08` | Error Handling | Transient backend error retries up to 3 total attempts; permanent failure returns secret-free error | `Pending` |
-| `AC-46` | `FR-02` | Security | Native `unattended` label without a valid `arm_record` is excluded from `eligible` | `Pending` |
-| `AC-47` | `FR-05` | Security | Free-text `board_comment` containing a forged `faber-board` record marker is rejected and logged `denied` | `Pending` |
-| `AC-48` | `FR-06` | Edge Case | Simulated crash between stage move and lease release on a weak provider does not block subsequent `board_send_back` | `Pending` |
-| `AC-49` | `FR-02` | Security | Re-adding the `unattended` label in the native UI after `board_disarm` does not re-arm the card | `Pending` |
-| `AC-50` | `FR-02` | Security | Removing and re-adding the `unattended` label in the native UI without `board_disarm` invalidates eligibility | `Pending` |
-| `AC-51` | `FR-02` | Security | An adapter that cannot observe `unattended` flag changes or verify recorded state/version yields no eligible cards | `Pending` |
+The active suite covers the approved Board-only scope. Historical IDs are reserved below.
 
----
+| Scenario ID | Requirement | Summary | Status |
+| --- | --- | --- | --- |
+| `AC-01` | `FR-01` | List cards normalized into canonical stages and fields | Pending |
+| `AC-02` | `FR-01` | Reading a card in an unmapped native column surfaces it transparently without crashing | Pending |
+| `AC-03` | `FR-01` | Reject moving a card to an unmapped canonical stage | Pending |
+| `AC-04` | `FR-01` | Cancellation leaves work blocked | Pending |
+| `AC-05` | `FR-02` | Preserve fallback hints | Pending |
+| `AC-06` | `FR-02` | Ignore stage directives in prose | Pending |
+| `AC-07` | `FR-02` | Preserve human description text, links, and metadata when updating a card | Pending |
+| `AC-08` | `FR-02` | Read malformed metadata | Pending |
+| `AC-09` | `FR-02` | Protect damaged metadata | Pending |
+| `AC-10` | `FR-02` | Reject a conditional update after a concurrent edit | Pending |
+| `AC-11` | `FR-03` | Register only selected clients | Pending |
+| `AC-12` | `FR-03` | Preview mode outputs planned setup changes without writing files | Pending |
+| `AC-13` | `FR-03` | Doctor validates config, connectivity, stage mappings, permissions, and audit log | Pending |
+| `AC-15` | `FR-04` | Keep stdio interoperable | Pending |
+| `AC-21` | `FR-04` | No destructive delete tool exists on the MCP server under any access profile | Pending |
+| `AC-22` | `FR-05` | Default to read-only | Pending |
+| `AC-33` | `FR-06` | Resolve concurrent local starts | Pending |
+| `AC-39` | `FR-07` | Record an authorized write | Pending |
+| `AC-40` | `FR-07` | Record a failed write | Pending |
+| `AC-41` | `FR-07` | Concurrent writes from multiple processes serialize cleanly without interleaved JSON lines | Pending |
+| `AC-42` | `FR-07` | Block unaudited writes | Pending |
+| `AC-43` | `FR-07` | Warn on an unrecorded outcome | Pending |
+| `AC-44` | `FR-08` | Conformance reflects verified capabilities | Pending |
+| `AC-45` | `FR-08` | Bound retries on transient reads | Pending |
+| `AC-52` | `FR-09` | Capture a standalone task | Pending |
+| `AC-53` | `FR-09` | Change effort independently | Pending |
+| `AC-54` | `FR-09` | Read the plan from a child | Pending |
+| `AC-55` | `FR-09` | Count cancelled tasks separately | Pending |
+| `AC-56` | `FR-09` | Reject a parent outside the project | Pending |
+| `AC-58` | `FR-10` | Resume from another client | Pending |
+| `AC-59` | `FR-10` | Keep local fixes visible beside a PR | Pending |
+| `AC-60` | `FR-10` | Preserve a checkpoint across ordinary comments | Pending |
+| `AC-61` | `FR-10` | Reject incomplete handoff | Pending |
+| `AC-63` | `FR-10` | Recover from an interruption | Pending |
+| `AC-64` | `FR-10` | Keep phase separate from stage | Pending |
+| `AC-69` | `FR-06` | Reassignment invalidates a previous owner | Pending |
+| `AC-71` | `FR-04` | Prevent dependency cycles | Pending |
+| `AC-75` | `FR-08` | Avoid duplicate writes | Pending |
+| `AC-79` | `FR-09` | Separate plan and task | Pending |
+| `AC-80` | `FR-10` | Reject imitation checkpoints | Pending |
+| `AC-82` | `FR-04` | Remove a dependency | Pending |
+| `AC-83` | `FR-02` | Distinguish best-effort checks | Pending |
+| `AC-89` | `FR-03` | Default to embedded storage | Pending |
+| `AC-90` | `FR-03` | Connect without provisioning | Pending |
+| `AC-91` | `FR-03` | Filter setup modes | Pending |
+| `AC-92` | `FR-03` | Preview service setup | Pending |
+| `AC-93` | `FR-12` | Missing container runtime | Pending |
+| `AC-94` | `FR-12` | Require a local runtime | Pending |
+| `AC-95` | `FR-12` | Protect occupied resources | Pending |
+| `AC-96` | `FR-12` | Require confirmation | Pending |
+| `AC-97` | `FR-12` | Bootstrap a usable local board | Pending |
+| `AC-98` | `FR-12` | Keep service private | Pending |
+| `AC-99` | `FR-12` | Keep a working connection on failure | Pending |
+| `AC-100` | `FR-12` | Reuse persistent data | Pending |
+| `AC-101` | `FR-12` | Resume interrupted setup | Pending |
+| `AC-102` | `FR-05` | Protect secrets | Pending |
+| `AC-103` | `FR-08` | Reject unsupported operations | Pending |
+| `AC-104` | `FR-04` | Finish the daily workflow | Pending |
+| `AC-105` | `FR-03` | Avoid accidental migration | Pending |
+| `AC-106` | `FR-06` | Report weak assignment guarantees | Pending |
+| `AC-107` | `FR-12` | Avoid taking over another service | Pending |
+| `AC-108` | `FR-12` | Reject an incomplete first login | Pending |
+| `AC-109` | `FR-05` | Respect provider permissions | Pending |
+| `AC-110` | `FR-03` | Preserve local work | Pending |
+| `AC-111` | `FR-12` | Keep public signup disabled | Pending |
+| `AC-112` | `FR-03` | Protect existing connections | Pending |
+| `AC-113` | `FR-03` | Initialize from any directory | Pending |
+| `AC-114` | `FR-12` | Offer native installation without Docker | Pending |
+| `AC-115` | `FR-12` | Reject an unverified native package | Pending |
+| `AC-116` | `FR-12` | Keep an unavailable installation intact | Pending |
+| `AC-117` | `FR-03` | Find the local data file | Pending |
+| `AC-118` | `FR-03` | Show the right backup procedure | Pending |
+| `AC-119` | `FR-12` | Verify native startup without elevation | Pending |
+| `AC-120` | `FR-06` | Resume under the same identity | Pending |
+| `AC-121` | `FR-06` | Disclose shared account ownership | Pending |
+| `AC-122` | `FR-06` | Protect a native assignment | Pending |
+| `AC-123` | `FR-05` | Require an interactive transfer | Pending |
+| `AC-124` | `FR-01` | Respect the selected view | Pending |
+| `AC-125` | `FR-01` | Do not trust conflicting completion | Pending |
+| `AC-126` | `FR-01` | Keep cancellation separate | Pending |
+| `AC-127` | `FR-12` | Refuse ambiguous process reuse | Pending |
+| `AC-128` | `FR-12` | Preserve the native service after setup | Pending |
+| `AC-129` | `FR-12` | Require private initial access | Pending |
+| `AC-130` | `FR-12` | Retrieve initial access privately | Pending |
+| `AC-131` | `FR-03` | Identify storage for managed Vikunja | Pending |
+| `AC-132` | `FR-08` | Qualify each installation independently | Pending |
+| `AC-133` | `FR-07` | Keep user content out of the audit trail | Pending |
+
+### Deprecated scenarios
+
+Earlier workflow-specific tests remain in revision history. The following IDs are retired and cannot be reused.
+
+- **Deprecated** · FR-02 · `AC-46`, `AC-49`, `AC-50`, `AC-51`, `AC-86`
+- **Deprecated** · FR-03 · `AC-14`
+- **Deprecated** · FR-04 · `AC-16`, `AC-17`, `AC-18`, `AC-19`, `AC-20`
+- **Deprecated** · FR-05 · `AC-23`, `AC-24`, `AC-25`, `AC-26`, `AC-27`, `AC-28`, `AC-29`, `AC-30`, `AC-31`, `AC-32`, `AC-47`, `AC-68`, `AC-70`, `AC-72`, `AC-81`, `AC-84`, `AC-85`
+- **Deprecated** · FR-06 · `AC-34`, `AC-35`, `AC-36`, `AC-37`, `AC-38`, `AC-48`, `AC-76`, `AC-77`, `AC-88`
+- **Deprecated** · FR-08 · `AC-73`, `AC-74`
+- **Deprecated** · FR-09 · `AC-57`, `AC-87`
+- **Deprecated** · FR-10 · `AC-62`, `AC-78`
+- **Deprecated** · FR-11 · `AC-65`, `AC-66`, `AC-67`
 
 ## 2. BDD Authoring Rules
 
-1. **Behavior Over Implementation:** Describe observable user, CLI, or MCP outcomes—never internal class names, variable names, or private function signatures. Public CLI commands and MCP tool names are permitted as user-facing touchpoints.
-2. **Atomic Scenarios:** Each scenario verifies **one** concrete observable outcome.
-3. **Observable Assertions:** Assertions specify exact exit codes, structured responses, state transitions, or audit log records.
-
----
+Each scenario checks one observable result through the public CLI, MCP or setup interface. Run shared card scenarios against both providers. Use isolated disposable instances for provisioning tests. A pending scenario describes intended behavior.
 
 ## 3. Detailed BDD Scenarios
 
-### Group A: Canonical Model, Stages & Trust-Separated Fallbacks
+### FR-03 — Selection and connection
+
+#### Scenario AC-11: Register only selected clients
+- **GIVEN:** Two supported clients exist
+- **WHEN:** The user selects one during setup
+- **THEN:** Only that client receives a Board entry
+
+#### Scenario AC-12: Preview mode outputs planned setup changes without writing files
+- **GIVEN:** A clean environment with no existing board configuration
+- **WHEN:** The user runs `faber-board init --preview`
+- **THEN:** The CLI prints the planned config and client registration changes and exits with status 0 without creating or modifying any files on disk
+
+#### Scenario AC-13: Doctor validates config, connectivity, stage mappings, permissions, and audit log
+- **GIVEN:** A configured `@fabersep/board` installation
+- **WHEN:** The user runs `faber-board doctor`
+- **THEN:** The CLI reports explicit pass/warn/fail checks for config syntax, backend reachability, credential validity, stage mapping completeness, user-only file permissions, and audit log writability
+
+#### Scenario AC-89: Default to embedded storage
+- **GIVEN:** No container runtime or external account exists
+- **WHEN:** The user accepts the default setup
+- **THEN:** A persistent SQLite project is ready for use
+
+#### Scenario AC-90: Connect without provisioning
+- **GIVEN:** A developer has access to an existing Vikunja project
+- **WHEN:** The developer connects and maps the existing columns
+- **THEN:** No server or project resources are created or modified
+
+#### Scenario AC-91: Filter setup modes
+- **GIVEN:** A tested provider supports connection only
+- **WHEN:** The installer lists its options
+- **THEN:** No installation action appears for that provider
+
+#### Scenario AC-92: Preview service setup
+- **GIVEN:** A new Vikunja installation is selected in preview mode
+- **WHEN:** Board displays the proposed resources
+- **THEN:** No installation artifact is downloaded and no service starts
+
+#### Scenario AC-105: Avoid accidental migration
+- **GIVEN:** Two connections exist
+- **WHEN:** The user switches the active connection
+- **THEN:** No card is copied between providers
+
+#### Scenario AC-110: Preserve local work
+- **GIVEN:** The default board contains a task
+- **WHEN:** The user repeats local initialization
+- **THEN:** The original task is available under the same key
+
+#### Scenario AC-112: Protect existing connections
+- **GIVEN:** A non-loopback address uses plain HTTP
+- **WHEN:** The user attempts to connect
+- **THEN:** Board refuses before sending credentials
+
+#### Scenario AC-113: Initialize from any directory
+- **GIVEN:** The CLI was installed with `npm install -g @fabersep/board` and a local task exists
+- **WHEN:** The user runs `faber-board init` in another project directory with the same defaults
+- **THEN:** The original task remains available under its original key
+
+#### Scenario AC-117: Find the local data file
+- **GIVEN:** Local SQLite is active
+- **WHEN:** The developer runs `faber-board doctor`
+- **THEN:** The report identifies the absolute path of the active database
+
+#### Scenario AC-118: Show the right backup procedure
+- **GIVEN:** Vikunja is active and uses SQLite internally
+- **WHEN:** Setup finishes
+- **THEN:** The backup link points to the Vikunja procedure covering the database and attachments
+
+#### Scenario AC-131: Identify storage for managed Vikunja
+- **GIVEN:** A managed Vikunja connection is selected
+- **WHEN:** The user runs `faber-board doctor`
+- **THEN:** The report identifies the managed database and attachment locations
+
+### FR-12 — Managed local installation
+
+#### Scenario AC-93: Missing container runtime
+- **GIVEN:** Docker Compose is unavailable and no qualified native build exists
+- **WHEN:** The developer requests local Vikunja
+- **THEN:** Board offers SQLite and existing-server connection without changing the selection
+
+#### Scenario AC-94: Require a local runtime
+- **GIVEN:** The active Docker context targets another machine
+- **WHEN:** The developer requests the Compose method
+- **THEN:** Board refuses remote provisioning
+
+#### Scenario AC-95: Protect occupied resources
+- **GIVEN:** The selected port is occupied by another service
+- **WHEN:** Setup checks the requested port
+- **THEN:** The conflict stops provisioning before any changes
+
+#### Scenario AC-96: Require confirmation
+- **GIVEN:** The proposed installation is displayed
+- **WHEN:** The user declines
+- **THEN:** No resources are created
+
+#### Scenario AC-97: Bootstrap a usable local board
+- **GIVEN:** A supported clean local runtime is available
+- **WHEN:** The developer confirms Vikunja setup
+- **THEN:** An authenticated starter project is usable without manual account or token creation
+
+#### Scenario AC-98: Keep service private
+- **GIVEN:** A managed installation has started
+- **WHEN:** The integration test inspects the service listeners and any published ports
+- **THEN:** Only loopback addresses are bound
+
+#### Scenario AC-99: Keep a working connection on failure
+- **GIVEN:** A working profile exists and a new service fails its readiness check
+- **WHEN:** Setup times out
+- **THEN:** The original connection remains active
+
+#### Scenario AC-100: Reuse persistent data
+- **GIVEN:** A stopped managed instance contains a saved card
+- **WHEN:** The user repeats setup for that instance
+- **THEN:** The original card is available under the same key
+
+#### Scenario AC-101: Resume interrupted setup
+- **GIVEN:** Setup stopped after creating the first project
+- **WHEN:** The user retries the same installation
+- **THEN:** Exactly one starter project exists
+
+#### Scenario AC-107: Avoid taking over another service
+- **GIVEN:** A matching service name exists without verifiable ownership
+- **WHEN:** The developer repeats setup
+- **THEN:** The unrelated service is untouched
+
+#### Scenario AC-108: Reject an incomplete first login
+- **GIVEN:** A provider version requires manual token creation
+- **WHEN:** The installation suite evaluates that version
+- **THEN:** The automatic mode is unavailable
+
+#### Scenario AC-111: Keep public signup disabled
+- **GIVEN:** A fresh private instance is ready
+- **WHEN:** An unauthenticated visitor tries to register
+- **THEN:** Registration is unavailable
+
+#### Scenario AC-114: Offer native installation without Docker
+- **GIVEN:** A verified native release is qualified for this machine and Docker is absent
+- **WHEN:** The developer selects a new Vikunja installation
+- **THEN:** Native installation is available without installing Docker
+
+#### Scenario AC-115: Reject an unverified native package
+- **GIVEN:** The downloaded archive fails verification
+- **WHEN:** The user proceeds with native setup
+- **THEN:** The installer refuses to run the executable
+
+#### Scenario AC-116: Keep an unavailable installation intact
+- **GIVEN:** A configured native installation cannot restart and Docker is available
+- **WHEN:** The user repeats setup for that profile
+- **THEN:** No replacement instance is created
+
+#### Scenario AC-119: Verify native startup without elevation
+- **GIVEN:** A supported clean user environment has no Docker or administrator privileges
+- **WHEN:** The user completes a verified native installation
+- **THEN:** The starter project is accessible through the local Vikunja service
+
+#### Scenario AC-127: Refuse ambiguous process reuse
+- **GIVEN:** A different process occupies a recorded service address after a crash
+- **WHEN:** The user repeats setup
+- **THEN:** Board refuses to reuse the process
+
+#### Scenario AC-128: Preserve the native service after setup
+- **GIVEN:** A qualified native installation finished
+- **WHEN:** The setup process exits
+- **THEN:** The managed service remains reachable on loopback
+
+#### Scenario AC-129: Require private initial access
+- **GIVEN:** The installer cannot verify user-only credential storage
+- **WHEN:** The user confirms provisioning
+- **THEN:** No account is created
+
+#### Scenario AC-130: Retrieve initial access privately
+- **GIVEN:** A managed installation completes successfully
+- **WHEN:** The developer follows the local setup instructions
+- **THEN:** Only the current user can read the initial credentials file
+
+### FR-01 — Card lifecycle
 
 #### Scenario AC-01: List cards normalized into canonical stages and fields
 - **GIVEN:** A configured board backend containing cards across native columns mapped to `ready`, `in_progress`, and `done`
@@ -94,257 +310,271 @@ last_updated: 2026-12-16
 
 #### Scenario AC-03: Reject moving a card to an unmapped canonical stage
 - **GIVEN:** A board configuration where `waiting_release` is not mapped to any backend column
-- **WHEN:** An `owner` caller invokes `board_move` targeting `waiting_release`
+- **WHEN:** A writer invokes `board_move` targeting `waiting_release`
 - **THEN:** The command fails with a validation error naming `waiting_release` and listing configured stages, and the card's backend state remains unchanged
 
-#### Scenario AC-04: Blocker in `cancelled` does not unblock a dependent card
-- **GIVEN:** Card A in `ready` (`unattended = true`, `start_at` in the past, valid `content_hash`) blocked by Card B, where Card B is moved to `cancelled`
-- **WHEN:** A caller invokes `board_list` with `eligible = true`
-- **THEN:** Card A is excluded from the eligible list because only `done` satisfies `blocked_by`
+#### Scenario AC-04: Cancellation leaves work blocked
+- **GIVEN:** A task depends on a cancelled task
+- **WHEN:** A writer tries to start the dependent task
+- **THEN:** Board reports the unresolved dependency
 
-#### Scenario AC-05: Persist low-trust fallback fields in a visible fenced `faber-board` block
-- **GIVEN:** A backend adapter whose declared capabilities do not include native `blocked_by` or `area`
-- **WHEN:** An `owner` caller adds a `blocked_by` dependency and sets `area` on a card
-- **THEN:** The fields are stored in a visible fenced `faber-board` block at the end of the description and returned identically by subsequent `board_show` and `board_list` calls
+#### Scenario AC-124: Respect the selected view
+- **GIVEN:** Two Kanban views have different buckets for the same project
+- **WHEN:** A client reads a task
+- **THEN:** Board resolves its stage using the configured view
 
-#### Scenario AC-06: Untrusted description block cannot set trust-bearing `unattended` or `stage`
-- **GIVEN:** A card whose native permission-gated storage does not mark it `unattended`, but whose description body contains `unattended: true` inside a `faber-board` block
-- **WHEN:** A caller invokes `board_show` or `board_list` with `eligible = true`
-- **THEN:** `unattended` resolves to `false` and the card is excluded from `eligible`
+#### Scenario AC-125: Do not trust conflicting completion
+- **GIVEN:** A prerequisite is in the done bucket with its native completion flag clear
+- **WHEN:** A writer starts a dependent task
+- **THEN:** Board reports the unresolved completion conflict
+
+#### Scenario AC-126: Keep cancellation separate
+- **GIVEN:** A completed task has a mapped cancelled destination
+- **WHEN:** A writer moves it to cancelled successfully
+- **THEN:** The native completion flag is clear
+
+### FR-02 — Provider behavior
+
+#### Scenario AC-05: Preserve fallback hints
+- **GIVEN:** A provider has no native effort field
+- **WHEN:** A writer saves an effort hint and reopens the task
+- **THEN:** The same value appears on the task
+
+#### Scenario AC-06: Ignore stage directives in prose
+- **GIVEN:** An open task description claims it is done
+- **WHEN:** A caller reads the card
+- **THEN:** The actual provider stage is returned
 
 #### Scenario AC-07: Preserve human description text, links, and metadata when updating a card
 - **GIVEN:** An existing card containing human-written prose, attached links, and a valid `faber-board` metadata block
-- **WHEN:** An `owner` caller edits the card's title or description text via `board_edit`
+- **WHEN:** A writer edits the card's title or description text via `board_edit`
 - **THEN:** Existing links and the `faber-board` metadata block remain intact alongside the updated human text
 
-#### Scenario AC-08: Reading a card with a malformed metadata block returns a warning and treats fields as absent
-- **GIVEN:** A card whose `faber-board` fenced block was corrupted by a manual edit
-- **WHEN:** A caller invokes `board_show`
-- **THEN:** The read succeeds with a structured warning and treats the fallback metadata fields as absent (making the card ineligible)
+#### Scenario AC-08: Read malformed metadata
+- **GIVEN:** A card has a damaged fallback block
+- **WHEN:** A caller opens it
+- **THEN:** Board warns that the fallback fields were ignored
 
-#### Scenario AC-09: Writing metadata to a card with a malformed block is rejected without `--repair`
-- **GIVEN:** A card whose `faber-board` fenced block is malformed
-- **WHEN:** An `owner` caller attempts a metadata-touching write without passing `--repair`
-- **THEN:** The write is rejected with a validation error and the card's description remains unmodified
+#### Scenario AC-09: Protect damaged metadata
+- **GIVEN:** A card has a damaged fallback block
+- **WHEN:** A writer attempts to update its metadata
+- **THEN:** Board refuses to overwrite the block
 
-#### Scenario AC-10: Stale optimistic-concurrency stamp rejects write instead of clobbering human edit
-- **GIVEN:** A backend adapter supporting optimistic concurrency (`updated_at` or ETag) where a human edits the card in the native UI after a caller read it
-- **WHEN:** The caller submits a description update carrying the stale concurrency stamp
-- **THEN:** The write fails with a conflict error and the human's native-UI edit remains untouched
+#### Scenario AC-10: Reject a conditional update after a concurrent edit
+- **GIVEN:** A provider supports conditional updates and the task changed after it was read
+- **WHEN:** The developer submits the old version with a description update
+- **THEN:** Board rejects the update as a conflict
 
----
+#### Scenario AC-83: Distinguish best-effort checks
+- **GIVEN:** Only timestamp prechecks are available
+- **WHEN:** A developer edits a description
+- **THEN:** The response warns that concurrent changes during the write cannot be ruled out
 
-### Group B: Setup, Diagnostics, MCP Surface & Eligibility
+### FR-04 — Public interfaces
 
-#### Scenario AC-11: Interactive setup creates config, named profiles, stage map, and MCP registrations
-- **GIVEN:** A clean environment with no existing board configuration
-- **WHEN:** The user completes `faber-board init`, selects a backend, confirms stage mappings, and chooses Antigravity and Claude Code
-- **THEN:** A valid board config with an explicit `owner` startup profile is created, credentials are stored only in a user-only local secret location outside git, and the `stdio` MCP entry referencing `--profile owner` is registered in both clients
+#### Scenario AC-15: Keep stdio interoperable
+- **GIVEN:** The local server emits diagnostics
+- **WHEN:** An MCP client lists tasks
+- **THEN:** Standard output contains only JSON-RPC messages
 
-#### Scenario AC-12: Preview mode outputs planned setup changes without writing files
-- **GIVEN:** A clean environment with no existing board configuration
-- **WHEN:** The user runs `faber-board init --preview`
-- **THEN:** The CLI prints the planned config and client registration changes and exits with status 0 without creating or modifying any files on disk
-
-#### Scenario AC-13: Doctor validates config, connectivity, stage mappings, permissions, and audit log
-- **GIVEN:** A configured `@fabersep/board` installation
-- **WHEN:** The user runs `faber-board doctor`
-- **THEN:** The CLI reports explicit pass/warn/fail checks for config syntax, backend reachability, credential validity, stage mapping completeness, user-only file permissions, and audit log writability
-
-#### Scenario AC-14: Doctor warns when agent profiles share a provider identity with each other or `human_approvers`
-- **GIVEN:** A configuration where `owner`, `reviewer`, or `runner` profiles resolve to the same provider identity (or match an identity listed in `human_approvers`)
-- **WHEN:** The user runs `faber-board doctor`
-- **THEN:** The CLI outputs a security warning identifying the overlapping profiles and explaining the reduced role separation
-
-#### Scenario AC-15: `stdio` MCP advertises expected tools and serves add, comment, and show on `stdout`
-- **GIVEN:** A configured `@fabersep/board` server started in `stdio` MCP mode with `--profile owner`
-- **WHEN:** An MCP client lists available tools and invokes `board_add`, `board_comment`, and `board_show`
-- **THEN:** The tool list includes all core read and non-destructive write tools, protocol messages appear exclusively on `stdout`, and the created card with its comment is returned canonically
-
-#### Scenario AC-16: Eligible queue filter honors `ready`, `unattended`, `start_at`, lease, and `blocked_by`
-- **GIVEN:** Four armed (`unattended = true`, valid `content_hash`) cards in `ready`: Card A (`start_at` in the past, unblocked, no lease), Card B (`start_at` in the future), Card C (blocked by an open card), and Card D (active unexpired lease)
-- **WHEN:** A caller invokes `board_list` with `eligible = true`
-- **THEN:** Only Card A is returned as eligible
-
-#### Scenario AC-17: Card with unset `start_at` is excluded from `eligible`
-- **GIVEN:** A card in `ready` with `unattended = true`, valid `content_hash`, no blockers, no lease, and no `start_at` timestamp
-- **WHEN:** A caller invokes `board_list` with `eligible = true`
-- **THEN:** The card is not returned as eligible until `start_at <= now` is explicitly set
-
-#### Scenario AC-18: Editing an armed card's title or body excludes it from `eligible` and marks `needs_reapproval`
-- **GIVEN:** An eligible card armed with a recorded `content_hash`
-- **WHEN:** Anyone modifies the card's title or human description body without re-arming it
-- **THEN:** `board_list` with `eligible = true` excludes the card and `board_show` reports `needs_reapproval = true`
-
-#### Scenario AC-19: `board_claim` rejects a card whose `content_hash` does not match its current text
-- **GIVEN:** A card in `ready` whose title or human description body was modified after arming
-- **WHEN:** A `runner` profile invokes `board_claim` on that card
-- **THEN:** `board_claim` rejects the call with a `needs_reapproval` error and leaves the card unclaimed
-
-#### Scenario AC-20: Content edited during review plus `board_send_back` still leaves the card `needs_reapproval`
-- **GIVEN:** An armed card in `in_review` whose description body is edited while awaiting review
-- **WHEN:** A `reviewer` profile invokes `board_send_back` (moving the card to `ready` with `start_at = now`)
-- **THEN:** `content_hash` is not recomputed, the card remains `needs_reapproval`, and `board_list` with `eligible = true` excludes it until `owner` re-arms via `board_arm`
-
-#### Scenario AC-21: No destructive delete tool exists on the MCP server under any role
-- **GIVEN:** A running `@fabersep/board` MCP server under any startup profile (including `owner`)
+#### Scenario AC-21: No destructive delete tool exists on the MCP server under any access profile
+- **GIVEN:** A running `@fabersep/board` MCP server under either read-only or write access
 - **WHEN:** An MCP client inspects the advertised tool list
 - **THEN:** No tool exists to delete cards, comments, labels, or projects
 
----
+#### Scenario AC-104: Finish the daily workflow
+- **GIVEN:** An assigned writer has resumed a task from a second session and recorded evidence
+- **WHEN:** The writer moves the task to done
+- **THEN:** A fresh CLI session shows the task as completed
 
-### Group C: Startup Roles, Policy Enforcement & Arming
+#### Scenario AC-71: Prevent dependency cycles
+- **GIVEN:** A task already depends on another
+- **WHEN:** The developer uses `board_needs` to add the reverse dependency
+- **THEN:** Board rejects the cycle
 
-#### Scenario AC-22: Missing startup role profile defaults to `readonly` and rejects writes
-- **GIVEN:** A `@fabersep/board` MCP server or CLI command started without an explicit role profile
-- **WHEN:** The caller invokes any write tool (such as `board_comment` or `board_move`)
-- **THEN:** The call is rejected with a permission error naming `readonly`, zero backend mutation occurs, and a `denied` audit entry is recorded
+#### Scenario AC-82: Remove a dependency
+- **GIVEN:** Two tasks in the same project are linked as a dependency
+- **WHEN:** The developer removes the blocker with `board_needs`
+- **THEN:** The blocker no longer appears in the dependent task
 
-#### Scenario AC-23: `runner` claims, links a PR, comments, and atomically moves to `in_review` releasing its lease
-- **GIVEN:** An eligible card in `ready` and a caller started with a `runner` profile
-- **WHEN:** The caller invokes `board_claim`, attaches a `pr` link via `board_link`, posts a summary via `board_comment`, and invokes `board_move` to `in_review`
-- **THEN:** Each operation succeeds in order, the atomic move releases the lease in the same operation, the card ends in `in_review` with no active lease, and every write is recorded in the audit log
+### FR-05 — Basic access
 
-#### Scenario AC-24: `runner` is blocked from moving a card to `done`
-- **GIVEN:** A card leased by a `runner` profile in `in_progress`
-- **WHEN:** The caller invokes `board_move` targeting `done`
-- **THEN:** The policy engine rejects the call with a permission error, leaves the backend unchanged, and logs a `denied` audit entry
+#### Scenario AC-22: Default to read-only
+- **GIVEN:** No explicit write profile is active
+- **WHEN:** A caller tries to add a task
+- **THEN:** Board denies the write
 
-#### Scenario AC-25: `runner` is blocked from commenting on a card whose lease it does not hold
-- **GIVEN:** An `unattended` card in `ready` (or leased by another runner) and a caller started with a `runner` profile
-- **WHEN:** The caller invokes `board_comment` on that card
-- **THEN:** The policy engine rejects the call with a permission error, leaves the backend unchanged, and logs a `denied` audit entry
+#### Scenario AC-102: Protect secrets
+- **GIVEN:** A diagnostic check fails with a credential in use
+- **WHEN:** The user inspects diagnostics and audit output
+- **THEN:** The credential value is absent
 
-#### Scenario AC-26: `reviewer` atomically returns an `in_review` card to `ready` with `start_at = now` via `board_send_back`
-- **GIVEN:** A card in `in_review` and a caller started with a `reviewer` profile
-- **WHEN:** The caller invokes `board_send_back` with a review comment
-- **THEN:** In one policy-checked operation, the comment is posted, the stage moves to `ready`, and `start_at` is set to `now` without recomputing `content_hash`
+#### Scenario AC-109: Respect provider permissions
+- **GIVEN:** A write profile uses a read-only provider credential
+- **WHEN:** A client tries to update a card
+- **THEN:** Board rejects the change
 
-#### Scenario AC-27: `reviewer` is blocked from moving an `in_review` card to `done`
-- **GIVEN:** A card in `in_review` and a caller started with a `reviewer` profile
-- **WHEN:** The caller invokes `board_move` targeting `done`
-- **THEN:** The policy engine rejects the call with a permission error, leaves the backend unchanged, and logs a `denied` audit entry
+#### Scenario AC-123: Require an interactive transfer
+- **GIVEN:** A write profile owns a task
+- **WHEN:** A noninteractive process invokes `faber-board transfer`
+- **THEN:** Board refuses the transfer
 
-#### Scenario AC-28: `reviewer` is blocked from commenting on a card outside `in_review`
-- **GIVEN:** A card in `in_progress` and a caller started with a `reviewer` profile
-- **WHEN:** The caller invokes `board_comment` on that card
-- **THEN:** The policy engine rejects the call with a permission error, leaves the backend unchanged, and logs a `denied` audit entry
+### FR-06 — Coordination
 
-#### Scenario AC-29: `board_arm` writes an `arm` audit entry, stores `content_hash`, and posts a visible arm comment
-- **GIVEN:** A card in `ready` on a board configured with `arm_requires: any_owner`
-- **WHEN:** An `owner` profile invokes `board_arm` on the card
-- **THEN:** `unattended` becomes `true`, `content_hash` is stored, a visible arm comment is posted on the card, and an `arm` event is recorded in the audit log
+#### Scenario AC-33: Resolve concurrent local starts
+- **GIVEN:** Two distinct SQLite write profiles in separate processes target one available task
+- **WHEN:** They start it simultaneously
+- **THEN:** Exactly one profile becomes the owner
 
-#### Scenario AC-30: Under `cli_confirm`, `board_arm` over MCP creates only a pending request without arming
-- **GIVEN:** A board configured with `arm_requires: cli_confirm` and an unarmed card in `ready`
-- **WHEN:** An `owner` MCP client invokes `board_arm`
-- **THEN:** Only a pending arm request is recorded, `unattended` remains `false`, and the card is excluded from `eligible`
+#### Scenario AC-69: Reassignment invalidates a previous owner
+- **GIVEN:** The developer confirmed a transfer between different ownership identities
+- **WHEN:** The former owner submits a checkpoint
+- **THEN:** Board refuses the write
 
-#### Scenario AC-31: Non-TTY confirmation under `cli_confirm` is rejected and logs `arm_confirm` `denied`
-- **GIVEN:** A board configured with `arm_requires: cli_confirm` and a card with a pending arm request
-- **WHEN:** A non-interactive process (no TTY) invokes the CLI arm-confirm command
-- **THEN:** The command exits non-zero without arming the card and appends an `arm_confirm` `denied` entry to the audit log
+#### Scenario AC-106: Report weak assignment guarantees
+- **GIVEN:** A provider cannot guarantee exclusive starts
+- **WHEN:** An MCP writer starts a task
+- **THEN:** The response explicitly reports best-effort assignment without an interactive prompt
 
-#### Scenario AC-32: Native-UI confirmation under `cli_confirm` counts only when authored by a `human_approvers` identity
-- **GIVEN:** A board configured with `arm_requires: cli_confirm` and a `human_approvers` list distinct from agent profiles
-- **WHEN:** An identity not in `human_approvers` applies the native arming label or confirmation action
-- **THEN:** The card is not treated as armed and remains excluded from `eligible`
+#### Scenario AC-120: Resume under the same identity
+- **GIVEN:** A profile owns an active task
+- **WHEN:** A fresh session under the same identity submits a valid checkpoint
+- **THEN:** Board accepts the checkpoint
 
----
+#### Scenario AC-121: Disclose shared account ownership
+- **GIVEN:** Two clients share one Vikunja account
+- **WHEN:** Either client reads the active task
+- **THEN:** The response explains that the account owns the task without a separate lock per client
 
-### Group D: Lease Claiming, Audit Log & Backend Resilience
+#### Scenario AC-122: Protect a native assignment
+- **GIVEN:** A Vikunja task is assigned to a different account
+- **WHEN:** A writer attempts to start the task
+- **THEN:** The existing assignment remains unchanged
 
-#### Scenario AC-33: Concurrent claim on Local SQLite grants lease to exactly one runner via atomic transaction
-- **GIVEN:** An eligible card in a Local SQLite board and two runners invoking `board_claim` concurrently
-- **WHEN:** Both transactions execute against the SQLite database
-- **THEN:** Exactly one runner receives the active lease and moves the card to `in_progress`, while the other receives a conflict error
+### FR-07 — Audit
 
-#### Scenario AC-34: Concurrent claim on a weak provider elects earliest server-ordered comment (nonce tiebreak)
-- **GIVEN:** An eligible card on a comment-based provider without native compare-and-swap and two allowlisted runners invoking `board_claim` concurrently
-- **WHEN:** Both runners append claim comments and re-read server-ordered comments
-- **THEN:** Only the runner with the earliest server-ordered valid claim comment (tiebroken deterministically by `nonce`) wins the lease; the loser receives a conflict error and does not mutate stage
+#### Scenario AC-39: Record an authorized write
+- **GIVEN:** An audit log is available
+- **WHEN:** A writer changes a card
+- **THEN:** The log contains a linked intent and successful outcome
 
-#### Scenario AC-35: `board_renew` edits the existing claim comment without posting new comments
-- **GIVEN:** A card currently leased by a runner on a weak provider
-- **WHEN:** The runner invokes `board_renew` before `lease_until`
-- **THEN:** The runner's existing claim comment is updated in place with the extended `lease_until`, and the total comment count on the card does not increase
-
-#### Scenario AC-36: Expired lease surfaces `stale_claim` and does not silently auto-revert to `ready`
-- **GIVEN:** A card in `in_progress` whose `lease_until` has passed according to provider server time (plus 60-second clock-skew allowance)
-- **WHEN:** A caller invokes `board_show` or `board_list`
-- **THEN:** The card remains in `in_progress` with `stale_claim = true` and `running = false`, awaiting owner recovery
-
-#### Scenario AC-37: Owner recovers a `stale_claim` card by moving it back to `ready` and clearing the expired lease
-- **GIVEN:** A card in `in_progress` marked `stale_claim = true`
-- **WHEN:** An `owner` profile invokes `board_move` targeting `ready`
-- **THEN:** The expired lease is cleared, the card moves to `ready`, and `stale_claim` becomes `false`
-
-#### Scenario AC-38: Runner write returns `lease_lost` with zero mutation after native-UI drag out of `in_progress`
-- **GIVEN:** A card claimed by a runner that a human subsequently moves to `waiting_human` in the provider's native UI
-- **WHEN:** The runner attempts to post a comment, attach a PR link, renew, release, or move the card
-- **THEN:** The pre-write verification returns a `lease_lost` conflict error and makes no backend mutation
-
-#### Scenario AC-39: Allowed write records `intent` and `outcome: ok` JSONL lines linked by `op_id` with zero secrets
-- **GIVEN:** A configured board with an active user-only audit log file and API credentials in the environment
-- **WHEN:** An allowed write succeeds via CLI or MCP
-- **THEN:** Two valid JSON lines linked by `op_id` (`intent` then `outcome: ok`) are appended with UTC timestamp, stable `caller_id`, role, tool/command name, and target key, containing zero credential values
-
-#### Scenario AC-40: Failed backend write records `intent` followed by `outcome: error` linked by `op_id`
-- **GIVEN:** A configured board where appending `intent` succeeds but the backend write fails with a provider error
-- **WHEN:** An allowed write fails at the backend
-- **THEN:** An `outcome: error` JSON line linked by the same `op_id` is appended to the audit log with zero credential values
+#### Scenario AC-40: Record a failed write
+- **GIVEN:** A provider rejects a write after intent was recorded
+- **WHEN:** The operation ends
+- **THEN:** The log contains a linked error outcome
 
 #### Scenario AC-41: Concurrent writes from multiple processes serialize cleanly without interleaved JSON lines
 - **GIVEN:** Two CLI or MCP processes executing allowed writes against the same audit log concurrently
 - **WHEN:** Both writes append their `intent` and `outcome` records
 - **THEN:** Every line in the JSONL audit log parses as valid JSON with no interleaved or truncated bytes
 
-#### Scenario AC-42: Pre-write audit failure fails closed with zero backend mutation
-- **GIVEN:** A configured board whose audit log path is unwritable
-- **WHEN:** An `owner` caller invokes `board_add` or `board_move`
-- **THEN:** Appending the `intent` line fails before calling the backend adapter, returns an explicit audit error, and leaves the backend unchanged
+#### Scenario AC-42: Block unaudited writes
+- **GIVEN:** The audit log is unwritable
+- **WHEN:** A writer tries to add a card
+- **THEN:** No provider mutation occurs
 
-#### Scenario AC-43: Post-write audit failure returns backend result with an explicit audit warning
-- **GIVEN:** A configured board where appending the pre-write `intent` line and executing the backend write both succeed, but appending the post-write `outcome` line fails
-- **WHEN:** The write completes
-- **THEN:** The caller receives the backend write result accompanied by an explicit audit-write failure warning
+#### Scenario AC-43: Warn on an unrecorded outcome
+- **GIVEN:** The provider accepted a change but outcome logging failed
+- **WHEN:** Board returns the result
+- **THEN:** The successful result includes an audit warning
 
-#### Scenario AC-44: All `v0.1` adapters pass the shared conformance suite (including `content_hash` normalization)
-- **GIVEN:** Every adapter included in the `v0.1` release
-- **WHEN:** The shared adapter conformance suite runs against each adapter (including line-ending and whitespace round-trip tests for `content_hash`)
-- **THEN:** Every adapter passes all required CRUD, stage mapping, trust-separated fallback, lease claiming, and error-handling checks
+#### Scenario AC-133: Keep user content out of the audit trail
+- **GIVEN:** A checkpoint contains a private note
+- **WHEN:** A writer records the checkpoint
+- **THEN:** The private note is absent from the audit log
 
-#### Scenario AC-45: Transient backend error retries up to 3 total attempts; permanent failure returns secret-free error
-- **GIVEN:** A remote backend returning transient rate-limit or 5xx responses, or remaining unreachable past the configured request timeout
-- **WHEN:** A caller invokes `board_list` or `board_move`
-- **THEN:** Transient errors are retried up to 3 total attempts with exponential backoff; if still failing or timed out, the tool returns a structured error naming the backend and reason with zero credential values and no partial state changes
+### FR-08 — Conformance
 
-#### Scenario AC-46: Native `unattended` label without a valid `arm_record` is excluded from `eligible`
-- **GIVEN:** A card in `ready` on a comment-based provider where a user applied the native `unattended` label directly in the web UI without invoking `board_arm` (no valid `arm_record` comment exists)
-- **WHEN:** A caller invokes `board_list` with `eligible = true`
-- **THEN:** The card is excluded from the eligible list because a label alone is never sufficient to arm a card
+#### Scenario AC-44: Conformance reflects verified capabilities
+- **GIVEN:** Local SQLite and a remote board with declared capabilities
+- **WHEN:** The shared adapter suite runs
+- **THEN:** Both pass all common behavior and the applicable capability or safe-refusal checks
 
-#### Scenario AC-47: Free-text `board_comment` containing a forged `faber-board` record marker is rejected and logged `denied`
-- **GIVEN:** A configured board and a caller under any role (`owner`, `runner`, or `reviewer`)
-- **WHEN:** The caller invokes `board_comment` (or `board_send_back`) with a body containing a `faber-board` arm or claim structured record marker
-- **THEN:** The call is rejected with a validation/permission error, no comment is posted to the backend, and a `denied` audit entry is recorded
+#### Scenario AC-45: Bound retries on transient reads
+- **GIVEN:** A provider consistently returns a transient error with default retry settings
+- **WHEN:** A caller lists tasks
+- **THEN:** The request stops after three attempts
 
-#### Scenario AC-48: Simulated crash between stage move and lease release on a weak provider does not block subsequent `board_send_back`
-- **GIVEN:** A leased card in `in_progress` on a weak provider where a simulated crash occurs right after hand-back moves the card to `in_review` and before the lease comment is cleared
-- **WHEN:** A `reviewer` invokes `board_send_back` on that card
-- **THEN:** The leftover lease on `in_review` is treated as inactive and cleared during send-back, leaving the card immediately eligible in `ready` without waiting for the 30-minute lease timeout
+#### Scenario AC-75: Avoid duplicate writes
+- **GIVEN:** The connection drops after a provider may have accepted a new comment
+- **WHEN:** The client reaches the request timeout
+- **THEN:** Only one comment submission has been sent
 
-#### Scenario AC-49: Re-adding the `unattended` label in the native UI after `board_disarm` does not re-arm the card
-- **GIVEN:** A previously armed card in `ready` that an `owner` disarms via `board_disarm` (recording a structured disarm record and removing `unattended`)
-- **WHEN:** A collaborator re-applies the native `unattended` label in the provider's web UI without calling `board_arm`
-- **THEN:** `board_list` with `eligible = true` excludes the card because the disarm record supersedes the earlier `arm_record`
+#### Scenario AC-103: Reject unsupported operations
+- **GIVEN:** A provider has no safe fallback for a requested field
+- **WHEN:** A client attempts to write that field
+- **THEN:** Board reports unsupported behavior without mutation
 
-#### Scenario AC-50: Removing and re-adding the `unattended` label in the native UI without `board_disarm` invalidates eligibility
-- **GIVEN:** An armed card in `ready` whose `unattended` label is removed directly in the provider's native UI
-- **WHEN:** The `unattended` label is later re-added in the native UI without a new `board_arm` call
-- **THEN:** `board_list` with `eligible = true` excludes the card because the label-removal event occurred after the `arm_record` was posted
+#### Scenario AC-132: Qualify each installation independently
+- **GIVEN:** A given platform passed Compose tests but lacks a verified native round trip
+- **WHEN:** The installer lists local methods
+- **THEN:** Native installation is not offered
 
-#### Scenario AC-51: An adapter that cannot observe `unattended` flag changes or verify recorded state/version yields no eligible cards
-- **GIVEN:** An adapter in the conformance suite that declares flag-change observability absent and cannot verify a recorded flag state or version on the `arm_record`
-- **WHEN:** `board_list` with `eligible = true` runs against a card carrying `unattended` and an `arm_record`
-- **THEN:** The adapter fails closed and returns zero eligible cards
+### FR-09 — Epic plans
+
+#### Scenario AC-52: Capture a standalone task
+- **GIVEN:** A developer selects a project
+- **WHEN:** The developer supplies only a title to create a task
+- **THEN:** The task appears in that project’s backlog
+
+#### Scenario AC-53: Change effort independently
+- **GIVEN:** A task has both a model and an effort hint
+- **WHEN:** The developer clears the effort through the CLI
+- **THEN:** The model returned by `board_show` is unchanged
+
+#### Scenario AC-54: Read the plan from a child
+- **GIVEN:** A task belongs to an epic with an objective, decisions and spec references
+- **WHEN:** A new session opens the task by key
+- **THEN:** The task includes the current epic plan and references
+
+#### Scenario AC-55: Count cancelled tasks separately
+- **GIVEN:** An epic has one completed task, one cancelled task and one open task
+- **WHEN:** The developer opens the epic
+- **THEN:** The progress reads one of two completed with one cancellation
+
+#### Scenario AC-56: Reject a parent outside the project
+- **GIVEN:** A task and an epic belong to different projects
+- **WHEN:** The developer tries to attach the task to the epic
+- **THEN:** Board rejects the association
+
+#### Scenario AC-79: Separate plan and task
+- **GIVEN:** An epic was updated
+- **WHEN:** An agent reads its child
+- **THEN:** The revised guidance appears separately from the task instructions
+
+### FR-10 — Handoff
+
+#### Scenario AC-58: Resume from another client
+- **GIVEN:** A writer saved a checkpoint through the CLI with completed work, checks, remaining work, a next action and a confirmed remote revision
+- **WHEN:** A fresh MCP session opens the task on the same board
+- **THEN:** The latest checkpoint shows the saved handoff including author, time, branch, remote reference and revision
+
+#### Scenario AC-59: Keep local fixes visible beside a PR
+- **GIVEN:** A PR exists and the worker reports newer local edits after a review
+- **WHEN:** Another session reads the latest checkpoint
+- **THEN:** The latest work is reported as local edits
+
+#### Scenario AC-60: Preserve a checkpoint across ordinary comments
+- **GIVEN:** A task has a checkpoint followed by a normal comment that resembles a checkpoint
+- **WHEN:** An agent reads the task
+- **THEN:** The original checkpoint remains the latest handoff
+
+#### Scenario AC-61: Reject incomplete handoff
+- **GIVEN:** A valid checkpoint exists
+- **WHEN:** A writer attempts to record a checkpoint without a next action
+- **THEN:** Board rejects the incomplete submission
+
+#### Scenario AC-63: Recover from an interruption
+- **GIVEN:** Two checkpoints were saved before the session crashed
+- **WHEN:** A new session reads the task by key
+- **THEN:** The second checkpoint is still the latest handoff
+
+#### Scenario AC-64: Keep phase separate from stage
+- **GIVEN:** An active task is in `in_progress`
+- **WHEN:** The writer records a testing checkpoint
+- **THEN:** The card remains in `in_progress`
+
+#### Scenario AC-80: Reject imitation checkpoints
+- **GIVEN:** A writer with comment access supplies a reserved checkpoint marker as ordinary text
+- **WHEN:** The writer submits the comment
+- **THEN:** Board rejects the attempted forgery

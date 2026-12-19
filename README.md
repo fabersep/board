@@ -1,11 +1,23 @@
 # FaberSEP Board (`@fabersep/board`)
 
-Standalone, open-source **personal AI-agent task board** contract, CLI (`faber-board`), MCP server, and built-in **Executive Assistant ("Scout")** for a single manager directing AI coding agents and autonomous runners (Local SQLite + self-hosted Vikunja first; MIT alternatives like Kanboard/WeKan next; External Sync Bridges for Jira/GitHub Issues in the final phase).
+A personal task board for developers and AI agents. Create a card in the terminal, continue from its key in an MCP client, and leave a checkpoint for the next session.
 
-Status: **Draft specifications** (no implementation code yet).
+**Approved specification.** Implementation is pending. The commands below describe the planned interface.
 
-- **Master PRD:** [docs/master-prd.md](docs/master-prd.md)
-- **Feature Index:** [docs/features/README.md](docs/features/README.md)
-- **Feature 01 Spec:** [docs/features/01-core-board-and-mcp/prd.md](docs/features/01-core-board-and-mcp/prd.md)
-- **Architecture & Provider Landscape:** [docs/research/2026-11-29-board-architecture-and-landscape.md](docs/research/2026-11-29-board-architecture-and-landscape.md)
-- **Scout Assistant Decisions & Phased Plan:** [docs/research/2026-12-13-scout-assistant-plan.md](docs/research/2026-12-13-scout-assistant-plan.md)
+## Planned quick start
+
+Install once with Node.js 24 or newer. Run setup from any directory.
+
+```sh
+npm install -g @fabersep/board
+faber-board init
+```
+
+Choose embedded SQLite, connect an existing Vikunja server, or start Vikunja locally. The installer offers the native executable and Docker Compose where each route has been tested. Only the Compose route needs Docker. Board can be used independently of Scout, Loop and other FaberSEP tools.
+
+- [Product and scope](docs/master-prd.md)
+- [Feature index](docs/features/README.md)
+- [Setup and task behavior](docs/features/01-core-board-and-mcp/prd.md)
+- [Acceptance criteria](docs/features/01-core-board-and-mcp/acceptance_criteria.md)
+- [Backup and recovery guidance](docs/backups.md)
+- [Provider comparison and selection criteria](docs/research/2026-12-19-provider-selection.md)

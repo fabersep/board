@@ -4,13 +4,13 @@ Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, 
 
 ## Project
 
-FaberSEP Board is a standalone, open-source **personal AI-agent task board** contract, CLI (`faber-board`), MCP server (`stdio` in `v0.1`; Streamable HTTP in `v0.2b`), and built-in **Executive Assistant ("Scout")** for a single manager directing AI coding agents and autonomous runners. It runs locally or on the user's own server—starting with built-in **Local SQLite** (behind a pluggable storage interface for future SQL/NoSQL drivers) and self-hosted **Vikunja**, followed by MIT-licensed alternatives (**Kanboard**, **WeKan**)—through one consistent, role-scoped, non-destructive interface. Optional **External Sync Bridges** (Jira, GitHub Issues, Linear, Trello) are planned as a final phase so agents work freely on the personal board without touching shared company trackers. Status: draft specs, no code.
+FaberSEP Board is a standalone personal task board for developers and their chosen agents. The v0.1 specification covers a CLI and local stdio MCP, built-in SQLite, an existing Vikunja connection and automatic local Vikunja setup via a verified native executable or Docker Compose. Scout and Loop are separate projects. Status: Board v0.1 specifications approved for implementation. Implementation is pending.
 
 ## Map
 
 - **Product:** [docs/master-prd.md](docs/master-prd.md)
 - **Specs:** [docs/features/README.md](docs/features/README.md)
-- **Research & Architecture Analysis:** [docs/research/](docs/research/) (including [2026-12-13-scout-assistant-plan.md](docs/research/2026-12-13-scout-assistant-plan.md))
+- **Provider selection:** [Current assessment](docs/research/2026-12-19-provider-selection.md). Earlier research describes a superseded combined scope.
 
 ## Gates
 

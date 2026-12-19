@@ -3,10 +3,12 @@ id: feature.scout-assistant.prd
 type: prd
 feature: scout-assistant
 status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-18
+last_updated: 2026-12-19
 ---
 
 # Scout — Built-in Executive Assistant — Product Requirements Document (PRD)
+
+> **Historical proposal.** Scout is a separate project. This document is outside the [approved Board scope](../../master-prd.md).
 
 > **Purpose:** Defines Scout's Job Description, Routine Authority Matrix, Card Evaluation Rubric, ingestion and pluggable storage contract, CLI/MCP surfaces, and two-way Manager-to-card relay (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md).
 

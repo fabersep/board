@@ -3,10 +3,12 @@ id: feature.scout-assistant.acceptance_criteria
 type: acceptance_criteria
 feature: scout-assistant
 status: draft # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-18
+last_updated: 2026-12-19
 ---
 
 # Scout — Built-in Executive Assistant — Acceptance Criteria (BDD)
+
+> **Historical proposal.** Scout is a separate project. This document is outside the [approved Board scope](../../master-prd.md).
 
 > **Purpose:** Defines the testable behavioral contract for Feature 05 (`scout-assistant`) using atomic **GIVEN / WHEN / THEN** scenarios. Serves as the shared verification truth for developers, reviewers, and AI coding agents.
 
