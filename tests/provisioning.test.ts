@@ -58,20 +58,24 @@ describe("Safe provider selection (FR-03, FR-12)", () => {
   it("AC-91 / AC-132: offers an installation action only where a method is qualified for this platform", async () => {
     const vikunja = getProviderCatalogEntry("vikunja");
     assert.ok(vikunja !== undefined);
-    const expected = ["connect", ...(QUALIFIED_PLATFORMS["install-native"].includes(currentPlatform()) ? ["install-native"] : [])];
+    const modes = ["install-native", "install-compose"] as const;
+    const qualified = modes.filter((m) => QUALIFIED_PLATFORMS[m].includes(currentPlatform()));
+    const hidden = modes.filter((m) => !qualified.includes(m));
+    const expected = ["connect", ...qualified];
     assert.deepEqual(vikunja.modes.filter((m) => m.qualified).map((m) => m.mode), expected);
 
     await withWorkingSqlite(async (home) => {
       const preview = await runCli(["init", "--preview"], home);
       assert.match(preview.stdout, new RegExp(`Vikunja \\(vikunja\\) \\[modes: ${expected.join(", ")}\\]`));
-      assert.doesNotMatch(preview.stdout, /install-compose/);
-
-      const res = await runCli(["init", "--provider", "vikunja", "--install", "compose", "--yes"], home);
-      assert.equal(res.exitCode, 1);
-      assert.match(res.stderr, /install-compose is not qualified|No local Vikunja installation method is qualified/);
-      assert.match(res.stderr, /Local SQLite/);
-      assert.match(res.stderr, /existing Vikunja server/);
-      await assertNothingCreated(home);
+      for (const mode of hidden) {
+        assert.doesNotMatch(preview.stdout, new RegExp(mode));
+        const res = await runCli(["init", "--provider", "vikunja", "--install", mode.replace("install-", ""), "--yes"], home);
+        assert.equal(res.exitCode, 1);
+        assert.match(res.stderr, new RegExp(`${mode} is not qualified|No local Vikunja installation method is qualified`));
+        assert.match(res.stderr, /Local SQLite/);
+        assert.match(res.stderr, /existing Vikunja server/);
+        await assertNothingCreated(home);
+      }
 
       // A platform with no qualified method offers nothing but the safe alternatives.
       await assert.rejects(

@@ -73,7 +73,9 @@ export const QUALIFIED_PLATFORMS: Readonly<Record<InstallMode, readonly string[]
   // darwin-arm64: full native round trip passed (fresh download, digest check, PTY account,
   // detached service, restart with data, identity checks). Other platforms stay hidden.
   "install-native": ["darwin-arm64"],
-  "install-compose": [],
+  // darwin-arm64 host with a local Linux engine: full Compose round trip passed (pinned
+  // image, first access, scoped token, restart with data, interruption, safe refusal).
+  "install-compose": ["darwin-arm64"],
 };
 
 export function shippedQualification(mode: InstallMode, platform: string): MethodQualification {

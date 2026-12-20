@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { BoardError, getErrorMessage } from "../domain/errors.js";
 import { shippedQualification, VIKUNJA_RELEASE, type NativeArtifact } from "./plans.js";
 import { pathExists } from "./preflight.js";
+import { answerPasswordPrompts } from "./pty.js";
 import type {
   IdentityStatus,
   InstallPlanDetails,
@@ -321,7 +322,7 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
     const binary = await this.verifyBinary(ctx);
     const f = this.files(ctx);
     const args = ["--config", f.config, "user", "create", "-u", login.username, "-e", `${login.username}@localhost.invalid`];
-    await feedPasswordOverPty(binary, args, login.password, ctx.instanceDir);
+    await answerPasswordPrompts(binary, args, login.password, { cwd: ctx.instanceDir, env: isolatedEnv(), timeoutMs: ACCOUNT_TIMEOUT_MS });
   }
 
   public async start(ctx: ProvisioningContext): Promise<ManagedIdentity> {
@@ -398,56 +399,4 @@ async function answersAsVikunja(baseUrl: string): Promise<boolean> {
     if (Date.now() > deadline) return false;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-}
-
-/**
- * Run `vikunja user create` under a pseudo-terminal from the base system
- * (`/usr/bin/script`) and answer its two password prompts. `cat` sits in front
- * because `script` needs a pipe, not a socket, as its input. The password travels
- * only through that pipe; tool output is never included in errors.
- */
-function feedPasswordOverPty(binary: string, args: readonly string[], password: string, cwd: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn("/bin/sh", ["-c", '/bin/cat | /usr/bin/script -q /dev/null "$0" "$@"', binary, ...args], {
-      cwd,
-      env: isolatedEnv(),
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    let output = "";
-    let stage = 0;
-    let settled = false;
-    const finish = (err?: Error): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (!child.stdin.destroyed) child.stdin.end();
-      output = "";
-      if (err === undefined) resolve();
-      else reject(err);
-    };
-    const timer = setTimeout(() => {
-      child.kill("SIGTERM");
-      finish(new BoardError({ code: "PROVIDER_ERROR", message: "Creating the first Vikunja account timed out." }));
-    }, ACCOUNT_TIMEOUT_MS);
-    child.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString("utf8");
-      if (stage === 0 && output.includes("Enter Password:")) {
-        stage = 1;
-        child.stdin.write(`${password}\n`);
-      } else if (stage === 1 && output.includes("Confirm Password:")) {
-        stage = 2;
-        child.stdin.write(`${password}\n`);
-      } else if (stage === 2 && output.includes("User was created successfully")) {
-        stage = 3;
-        // Closing input ends `cat`, then `script` and the shell.
-        child.stdin.end();
-      }
-    });
-    child.stderr.resume();
-    child.on("error", (err) => finish(new BoardError({ code: "PROVIDER_ERROR", message: "Could not run the account helper.", cause: err })));
-    child.on("close", () => {
-      if (stage === 3) finish();
-      else finish(new BoardError({ code: "PROVIDER_ERROR", message: "Vikunja did not confirm the first account. No password was printed." }));
-    });
-  });
 }
