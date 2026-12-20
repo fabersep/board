@@ -1,4 +1,7 @@
-import type { ProviderCatalogEntry, ProviderKind } from "../domain/types.js";
+import type { ProviderCatalogEntry, ProviderKind, ProviderModeQualification } from "../domain/types.js";
+import { getInstallMethods } from "../provisioning/methods.js";
+import { currentPlatform, shippedQualification } from "../provisioning/plans.js";
+import type { InstallMode } from "../provisioning/types.js";
 
 /**
  * Qualified provider catalog for `faber-board init` (FR-03, AC-89, AC-91).
@@ -6,6 +9,19 @@ import type { ProviderCatalogEntry, ProviderKind } from "../domain/types.js";
  */
 
 export const BACKUP_GUIDE_DOC_PATH = "docs/backups.md";
+
+/**
+ * An installation mode is offered only when its method ships in this release and is
+ * qualified on this platform with automatic first access (AC-108, AC-132).
+ */
+function installModeQualification(mode: InstallMode, platform = currentPlatform()): ProviderModeQualification {
+  const shipped = getInstallMethods().some((m) => m.mode === mode);
+  const q = shippedQualification(mode, platform);
+  const qualified = shipped && q.qualified && q.automaticFirstAccess;
+  return qualified
+    ? { mode, qualified: true }
+    : { mode, qualified: false, reason: q.reason ?? `${mode} is not available in this release.` };
+}
 
 export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
   {
@@ -41,16 +57,8 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
         mode: "connect",
         qualified: true,
       },
-      {
-        mode: "install-native",
-        qualified: false,
-        reason: "Automatic native Vikunja installation is not qualified in this milestone.",
-      },
-      {
-        mode: "install-compose",
-        qualified: false,
-        reason: "Automatic Docker Compose Vikunja installation is not qualified in this milestone.",
-      },
+      installModeQualification("install-native"),
+      installModeQualification("install-compose"),
     ],
     prerequisites: [
       "Existing Vikunja server over HTTPS (plain HTTP only on loopback)",

@@ -14,6 +14,7 @@ import {
 import type { BoardProvider } from "../providers/contract.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
+import { loadManagedRecord } from "../provisioning/state.js";
 import { createDefaultProvider as createTaskProvider } from "./tasks.js";
 
 /**
@@ -244,6 +245,31 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
   } finally {
     if (provider !== null) {
       await provider.close();
+    }
+  }
+
+  // Managed installs: report where the data lives and how to resume (AC-131).
+  if (profile.mode === "install-native" || profile.mode === "install-compose") {
+    try {
+      const record = await loadManagedRecord(paths.stateDir, profile.name);
+      checks.push(
+        record === null
+          ? {
+              id: "managed_storage",
+              label: "Managed storage",
+              status: "warn",
+              message: "No managed setup record found; repeat `faber-board init` for this profile to resume.",
+            }
+          : {
+              id: "managed_storage",
+              label: "Managed storage",
+              status: "pass",
+              message: `Managed ${record.mode} instance at ${record.baseUrl}. Database: ${record.storage.database}. Attachments: ${record.storage.attachments}. After a reboot or crash, repeat \`faber-board init\` for profile "${record.profileName}" to resume.`,
+              details: { ...record.storage, instanceDir: record.instanceDir },
+            },
+      );
+    } catch (err: unknown) {
+      checks.push({ id: "managed_storage", label: "Managed storage", status: "fail", message: getErrorMessage(err) });
     }
   }
 

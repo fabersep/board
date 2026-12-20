@@ -4,6 +4,9 @@ import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
 import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
 import { normalizeVikunjaBaseUrl } from "./providers/vikunja/http.js";
+import { formatProvisionHuman, runProvisionCommand, type ProvisionPlan } from "./provisioning/orchestrator.js";
+import type { InstallMode } from "./provisioning/types.js";
+import * as readline from "node:readline/promises";
 import {
   formatCardMutationHuman,
   formatCheckpointHuman,
@@ -61,6 +64,8 @@ function usage(): string {
     "  faber-board init --provider vikunja --url <address> --project <id-or-identifier>",
     "                   [--view <id>] [--map <stage>=<bucket>]... [--access read|write]",
     "                   (token from FABER_BOARD_VIKUNJA_TOKEN or a hidden prompt)",
+    "  faber-board init --provider vikunja --install <native|compose> [--port <n>] [--preview] [--yes]",
+    "                   (offered only where the method is qualified for this platform)",
     "  faber-board doctor [options]",
     "  faber-board list [options]",
     "  faber-board show <key> [options]",
@@ -148,6 +153,40 @@ function requirePositional(
     });
   }
   return value;
+}
+
+function parseInstallMode(raw: string): InstallMode {
+  if (raw === "native") return "install-native";
+  if (raw === "compose") return "install-compose";
+  throw new BoardError({ code: "INVALID_ARGUMENT", message: `Invalid --install value "${raw}". Expected "native" or "compose".` });
+}
+
+function validatePort(port: number): number {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new BoardError({ code: "INVALID_ARGUMENT", message: `Invalid --port ${port}. Use 1024–65535.` });
+  }
+  return port;
+}
+
+/** One explicit confirmation before downloading or creating anything (FR-12). */
+async function confirmInstall(plan: ProvisionPlan, yes: boolean, json: boolean): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: "Confirm the installation interactively, or pass --yes after reviewing `--preview`. Nothing was created.",
+    });
+  }
+  if (!json) {
+    process.stdout.write(`${formatProvisionHuman({ status: "preview", plan })}\n\n`);
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = (await rl.question("Download and set up this local Vikunja now? [y/N]: ")).trim().toLowerCase();
+    return answer === "y" || answer === "yes";
+  } finally {
+    rl.close();
+  }
 }
 
 /** Parse repeated `--map <stage>=<bucket id or title>` flags. */
@@ -263,6 +302,9 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         view: { type: "string" },
         "project-key": { type: "string" },
         map: { type: "string", multiple: true },
+        install: { type: "string" },
+        port: { type: "string" },
+        yes: { type: "boolean", default: false },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -275,6 +317,21 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
+
+    if (provider === "vikunja" && parsed.values.install !== undefined) {
+      const mode = parseInstallMode(parsed.values.install);
+      const rawPort = parseIntFlag(parsed.values.port, "--port");
+      const yes = parsed.values.yes;
+      const result = await runProvisionCommand({
+        mode,
+        preview: parsed.values.preview,
+        confirm: (plan) => confirmInstall(plan, yes, parsed.values.json),
+        ...(rawPort !== undefined ? { port: validatePort(rawPort) } : {}),
+        ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      });
+      writeOutput(parsed.values.json, result, formatProvisionHuman(result));
+      return result.status === "cancelled" ? 1 : 0;
+    }
 
     if (provider === "vikunja") {
       const url = parsed.values.url;

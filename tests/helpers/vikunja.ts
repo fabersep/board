@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { BOARD_WRITE_TOKEN_PERMISSIONS } from "../../src/provisioning/bootstrap.js";
 
 /**
  * Disposable, loopback-only Vikunja v2.9.1 for the shared card suite (FR-08, TEST-03).
@@ -14,7 +15,7 @@ import * as path from "node:path";
  * project, view and buckets; Board itself only connects.
  */
 
-const PINNED: Record<string, { asset: string; binary: string; sha256: string }> = {
+export const PINNED: Record<string, { asset: string; binary: string; sha256: string }> = {
   "darwin-arm64": {
     asset: "vikunja-v2.9.1-darwin-10.15-arm64-full.zip",
     binary: "vikunja-v2.9.1-darwin-10.15-arm64",
@@ -41,26 +42,7 @@ export interface DisposableVikunja {
   stop(): Promise<void>;
 }
 
-export const WRITE_PERMISSIONS: Record<string, readonly string[]> = {
-  other: ["user", "users"],
-  projects: [
-    "read_all",
-    "read_one",
-    "update",
-    "projectusers",
-    "views_buckets",
-    "views_buckets_tasks",
-    "views_buckets_tasks_update",
-  ],
-  projects_views: ["read_all", "read_one"],
-  projects_views_tasks: ["read_all"],
-  tasks: ["create", "read", "read_all", "read_one", "update", "position"],
-  tasks_assignees: ["create", "delete", "read_all"],
-  tasks_comments: ["create", "read_all", "read_one"],
-  labels: ["create", "read_all", "read_one"],
-  tasks_labels: ["create", "delete", "read_all"],
-  tasks_relations: ["create", "delete"],
-};
+export const WRITE_PERMISSIONS = BOARD_WRITE_TOKEN_PERMISSIONS;
 
 export const READ_PERMISSIONS: Record<string, readonly string[]> = {
   other: ["user"],
@@ -86,11 +68,11 @@ export function resolveVikunjaArchive(): string | null {
   return candidates.find((p) => fs.existsSync(p)) ?? null;
 }
 
-function sha256File(filePath: string): string {
+export function sha256File(filePath: string): string {
   return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.listen(0, "127.0.0.1", () => {
@@ -108,7 +90,7 @@ function freePort(): Promise<number> {
 }
 
 /** Feed the password prompt over a local PTY so it never appears in process arguments. */
-function createUserViaPty(binary: string, config: string, username: string, password: string): void {
+export function createUserViaPty(binary: string, config: string, username: string, password: string): void {
   const helper = [
     "import os, pty, select, sys, subprocess, time",
     "pw = sys.stdin.read().strip().encode('utf-8')",
@@ -146,7 +128,7 @@ function createUserViaPty(binary: string, config: string, username: string, pass
   }
 }
 
-async function stopProcess(proc: ChildProcess): Promise<void> {
+export async function stopProcess(proc: ChildProcess): Promise<void> {
   if (proc.exitCode !== null || proc.signalCode !== null) {
     return;
   }
@@ -155,6 +137,43 @@ async function stopProcess(proc: ChildProcess): Promise<void> {
   const timer = setTimeout(() => proc.kill("SIGKILL"), 5000);
   await exited;
   clearTimeout(timer);
+}
+
+export interface VikunjaConfigOptions {
+  readonly port: number;
+  readonly dataDir: string;
+  readonly filesDir: string;
+  readonly logsDir: string;
+  readonly enableRegistration?: boolean;
+}
+
+/** Isolated, loopback-only configuration with registration disabled by default. */
+export function writeVikunjaConfig(config: string, o: VikunjaConfigOptions): void {
+  const baseUrl = `http://127.0.0.1:${o.port}`;
+  fs.writeFileSync(
+    config,
+    [
+      "service:",
+      `  secret: "${crypto.randomBytes(32).toString("hex")}"`,
+      `  interface: "127.0.0.1:${o.port}"`,
+      `  publicurl: "${baseUrl}"`,
+      `  rootpath: "${o.dataDir}"`,
+      `  enableregistration: ${o.enableRegistration === true ? "true" : "false"}`,
+      "database:",
+      '  type: "sqlite"',
+      `  path: "${path.join(o.dataDir, "vikunja.db")}"`,
+      "files:",
+      `  basepath: "${o.filesDir}"`,
+      "log:",
+      `  path: "${o.logsDir}"`,
+      '  standard: "off"',
+      '  http: "off"',
+      '  database: "off"',
+      '  events: "off"',
+      "",
+    ].join("\n"),
+    { mode: 0o600 },
+  );
 }
 
 export async function startDisposableVikunja(archivePath: string): Promise<DisposableVikunja> {
@@ -181,30 +200,7 @@ export async function startDisposableVikunja(archivePath: string): Promise<Dispo
     const port = await freePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const config = path.join(root, "config.yml");
-    fs.writeFileSync(
-      config,
-      [
-        "service:",
-        `  secret: "${crypto.randomBytes(32).toString("hex")}"`,
-        `  interface: "127.0.0.1:${port}"`,
-        `  publicurl: "${baseUrl}"`,
-        `  rootpath: "${dataDir}"`,
-        "  enableregistration: false",
-        "database:",
-        '  type: "sqlite"',
-        `  path: "${path.join(dataDir, "vikunja.db")}"`,
-        "files:",
-        `  basepath: "${filesDir}"`,
-        "log:",
-        `  path: "${logsDir}"`,
-        '  standard: "off"',
-        '  http: "off"',
-        '  database: "off"',
-        '  events: "off"',
-        "",
-      ].join("\n"),
-      { mode: 0o600 },
-    );
+    writeVikunjaConfig(config, { port, dataDir, filesDir, logsDir });
 
     if (spawnSync(binary, ["--config", config, "migrate"], { timeout: 60_000 }).status !== 0) {
       throw new Error("vikunja migrate failed");

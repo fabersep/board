@@ -132,13 +132,27 @@ export interface RecordingProxy {
 }
 
 /** Loopback proxy recording every request Board sends to Vikunja (AC-90). */
-export async function startRecordingProxy(targetBaseUrl: string): Promise<RecordingProxy> {
+export interface ProxyOptions {
+  /** Listen on this loopback port instead of an ephemeral one. */
+  readonly port?: number;
+  /** Answer HTTP 500 once for the first request matching this predicate (fault injection). */
+  readonly failOnce?: (method: string, path: string) => boolean;
+}
+
+export async function startRecordingProxy(targetBaseUrl: string, options: ProxyOptions = {}): Promise<RecordingProxy> {
   const requests: { method: string; path: string }[] = [];
+  let failed = false;
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
       requests.push({ method: req.method ?? "", path: req.url ?? "" });
+      if (!failed && options.failOnce?.(req.method ?? "", req.url ?? "") === true) {
+        failed = true;
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end('{"message":"injected failure"}');
+        return;
+      }
       const headers: Record<string, string> = {};
       for (const name of ["authorization", "content-type", "accept"]) {
         const value = req.headers[name];
@@ -163,7 +177,10 @@ export async function startRecordingProxy(targetBaseUrl: string): Promise<Record
         });
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 0, "127.0.0.1", resolve);
+  });
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
