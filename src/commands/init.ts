@@ -24,6 +24,7 @@ import {
   getQualifiedProviders,
 } from "../providers/registry.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
+import { formatRegistrations, registerMcpClients, type ClientRegistration, type McpClientKind } from "../mcp/clients.js";
 
 /**
  * `faber-board init` and `faber-board init --preview` (FR-03, AC-12, AC-89, AC-110, AC-113).
@@ -36,6 +37,8 @@ export interface InitCommandOptions {
   readonly projectKey?: string;
   readonly identity?: string;
   readonly access?: AccessMode;
+  /** Register the stdio MCP entry only in these clients (AC-11). */
+  readonly mcpClients?: readonly McpClientKind[];
   readonly pathOptions?: PathResolverOptions;
 }
 
@@ -50,7 +53,7 @@ export interface InitPreviewPlan {
   readonly databasePath: string;
   readonly auditLogFile: string;
   readonly qualifiedProviders: readonly ProviderCatalogEntry[];
-  readonly clientRegistrations: readonly string[];
+  readonly clientRegistrations: readonly ClientRegistration[];
   readonly backupGuide: string;
   readonly existingConfigDetected: boolean;
 }
@@ -68,6 +71,7 @@ export interface InitExecutionResult {
   readonly auditLogFile: string;
   readonly backupGuide: string;
   readonly ownershipBoundary: string;
+  readonly clientRegistrations: readonly ClientRegistration[];
 }
 
 export type InitCommandResult = InitPreviewPlan | InitExecutionResult;
@@ -118,6 +122,16 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
     existingProfile?.databasePath ?? paths.defaultDatabaseFile,
   );
 
+  const env = options.pathOptions?.env ?? process.env;
+  const registrationOptions = (preview: boolean) => ({
+    clients: options.mcpClients ?? [],
+    profileName,
+    access,
+    preview,
+    env,
+    ...(options.pathOptions?.homedir !== undefined ? { homedir: options.pathOptions.homedir } : {}),
+  });
+
   // Preview mode: zero filesystem side effects (AC-12).
   if (options.preview === true) {
     return {
@@ -131,7 +145,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
       databasePath,
       auditLogFile: paths.auditLogFile,
       qualifiedProviders: getQualifiedProviders(),
-      clientRegistrations: [],
+      clientRegistrations: await registerMcpClients(registrationOptions(true)),
       backupGuide: BACKUP_GUIDE_DOC_PATH,
       existingConfigDetected: existingConfig !== null,
     };
@@ -181,6 +195,8 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
   }
 
   await saveBoardConfig(paths.configFile, nextConfig);
+  // Only after the board is verified and active, and only in the selected clients.
+  const clientRegistrations = await registerMcpClients(registrationOptions(false));
 
   return {
     preview: false,
@@ -195,6 +211,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
     auditLogFile: paths.auditLogFile,
     backupGuide: BACKUP_GUIDE_DOC_PATH,
     ownershipBoundary: OWNERSHIP_BOUNDARY_SQLITE,
+    clientRegistrations,
   };
 }
 
@@ -211,7 +228,7 @@ export function formatInitHuman(result: InitCommandResult): string {
       `Config file:   ${result.configFile}`,
       `Database path: ${result.databasePath}`,
       `Audit log:     ${result.auditLogFile}`,
-      `MCP clients:   none selected`,
+      ...formatRegistrations(result.clientRegistrations).map((line, i) => `${i === 0 ? "MCP clients:   " : "               "}${line}`),
       `Backup guide:  ${result.backupGuide}`,
       "",
       "Qualified providers:",
@@ -245,6 +262,7 @@ export function formatInitHuman(result: InitCommandResult): string {
     `Config file:   ${result.configFile}`,
     `Database path: ${result.databasePath}`,
     `Audit log:     ${result.auditLogFile}`,
+    ...formatRegistrations(result.clientRegistrations).map((line, i) => `${i === 0 ? "MCP clients:   " : "               "}${line}`),
     `Backup guide:  ${result.backupGuide}`,
     "",
     `Ownership:     ${result.ownershipBoundary}`,

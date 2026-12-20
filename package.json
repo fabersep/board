@@ -21,6 +21,7 @@
   "files": [
     "dist",
     "docs/backups.md",
+    "docs/mcp.md",
     "docs/provider-interface.md",
     "README.md"
   ],

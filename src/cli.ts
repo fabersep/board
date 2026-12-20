@@ -2,6 +2,9 @@
 import { parseArgs } from "node:util";
 import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
+import { resolveBoardPaths } from "./config/paths.js";
+import { loadBoardConfig } from "./config/store.js";
+import { resolveAccessProfile } from "./guard/access.js";
 import {
   formatCardMutationHuman,
   formatCheckpointHuman,
@@ -23,6 +26,8 @@ import {
   runTransferCommand,
 } from "./commands/tasks.js";
 import { BoardError, getErrorMessage, isBoardError } from "./domain/errors.js";
+import { formatRegistrations, MCP_CLIENTS, parseMcpClient, registerMcpClients } from "./mcp/clients.js";
+import { reserveStdoutForProtocol, runMcpServer } from "./mcp/server.js";
 import { collectEnvSecrets, redactText } from "./domain/redact.js";
 import type { AccessMode, ProviderKind } from "./domain/types.js";
 import {
@@ -68,6 +73,9 @@ function usage(): string {
     "  faber-board needs <key> <blocker> [--remove] [options]",
     "  faber-board link <key> <url> --kind <kind> [options]",
     "  faber-board transfer <key> --to <identity-or-profile> [options]",
+    "  faber-board mcp [--profile <name>] [--access <read|write>]   Run the local stdio MCP server",
+    `  faber-board mcp register --client <${MCP_CLIENTS.join("|")}>... [--profile <name>] [--access <read|write>] [--preview]`,
+    `  faber-board init ... --mcp-client <${MCP_CLIENTS.join("|")}>   Register MCP only in the selected clients`,
     "",
     "Checkpoint options (comment --checkpoint):",
     "  --done <text>          Completed work (required)",
@@ -191,6 +199,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         project: { type: "string" },
         identity: { type: "string" },
         access: { type: "string" },
+        "mcp-client": { type: "string", multiple: true },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -201,6 +210,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       return 0;
     }
 
+    const mcpClients = (parsed.values["mcp-client"] ?? []).map(parseMcpClient);
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
 
@@ -211,6 +221,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
       ...(parsed.values.identity !== undefined ? { identity: parsed.values.identity } : {}),
       ...(access !== undefined ? { access } : {}),
+      ...(mcpClients.length > 0 ? { mcpClients } : {}),
     });
 
     writeOutput(parsed.values.json, result, formatInitHuman(result));
@@ -740,6 +751,82 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     writeOutput(parsed.values.json, result, formatTransferHuman(result));
+    return 0;
+  }
+
+  if (command === "mcp") {
+    if (rest[0] === "register") {
+      const parsed = parseArgs({
+        args: rest.slice(1),
+        strict: true,
+        allowPositionals: false,
+        options: {
+          client: { type: "string", multiple: true },
+          profile: { type: "string" },
+          access: { type: "string" },
+          preview: { type: "boolean", default: false },
+          json: { type: "boolean", default: false },
+        },
+      });
+      const clients = (parsed.values.client ?? []).map(parseMcpClient);
+      if (clients.length === 0) {
+        throw new BoardError({
+          code: "INVALID_ARGUMENT",
+          message: `Select at least one client with --client (${MCP_CLIENTS.join(", ")}). Nothing was changed.`,
+        });
+      }
+      const config = await loadBoardConfig(resolveBoardPaths().configFile);
+      const profileName = parsed.values.profile ?? config?.activeProfile;
+      if (config === null || profileName === undefined || config.profiles[profileName] === undefined) {
+        throw new BoardError({
+          code: "CONFIG_MISSING",
+          message: "Set up a board with `faber-board init` before registering MCP clients. Nothing was changed.",
+        });
+      }
+      const access = parseAccess(parsed.values.access) ?? "read";
+      const registrations = await registerMcpClients({ clients, profileName, access, preview: parsed.values.preview });
+      const human = [
+        parsed.values.preview ? "FaberSEP Board — MCP Registration Preview (nothing is written)" : "FaberSEP Board — MCP Registration",
+        "",
+        `Profile: ${profileName} (${access} access)`,
+        ...formatRegistrations(registrations),
+        "",
+        "Other clients and existing entries are unchanged. Restart the client to load the server.",
+      ].join("\n");
+      writeOutput(parsed.values.json, { profileName, access, registrations }, human);
+      return 0;
+    }
+
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        caller: { type: "string" },
+      },
+    });
+    const access = parseAccess(parsed.values.access);
+    // Resolve the startup profile once, so a missing board fails before the protocol starts.
+    const config = await loadBoardConfig(resolveBoardPaths().configFile);
+    if (config === null) {
+      throw new BoardError({ code: "CONFIG_MISSING", message: "No board configuration found. Run `faber-board init` first." });
+    }
+    const startup = resolveAccessProfile(config, {
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(parsed.values.caller !== undefined ? { caller: parsed.values.caller } : {}),
+    });
+    process.stderr.write(`[faber-board mcp] profile ${startup.profileName} (${startup.provider}), ${startup.access} access as "${startup.caller}"\n`);
+    const write = reserveStdoutForProtocol();
+    await runMcpServer({
+      version: PACKAGE_VERSION,
+      write,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(parsed.values.caller !== undefined ? { caller: parsed.values.caller } : {}),
+    });
     return 0;
   }
 

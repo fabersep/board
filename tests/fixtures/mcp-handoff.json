@@ -1,5 +1,5 @@
 {
-  "description": "Shared handoff fixture (AC-58). A writer records this checkpoint through the CLI; a fresh reader (CLI show today, MCP board_show once the stdio server exists) must return it as the latest checkpoint with the same values, plus author and time.",
+  "description": "Shared handoff fixture (AC-58). A writer records this checkpoint through the CLI; a fresh reader (CLI show and MCP board_show) must return it as the latest checkpoint with the same values, plus author and time.",
   "profile": {
     "name": "handoff-writer",
     "identity": "handoff-writer",
