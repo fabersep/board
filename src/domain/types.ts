@@ -79,6 +79,9 @@ export interface ConnectionProfile {
   readonly databasePath?: string;
   readonly baseUrl?: string;
   readonly credentialRef?: string;
+  /** Native project and Kanban view bound to this connection (Vikunja). */
+  readonly remoteProjectId?: number;
+  readonly remoteViewId?: number;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -215,6 +218,8 @@ export interface CardRecord {
   readonly version: number;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** Provider-detected issues on read, such as ignored fallback metadata or a completion conflict. */
+  readonly providerWarnings?: readonly BoardWarning[];
 }
 
 export const CHECK_RESULTS = ["passed", "failed", "skipped"] as const;

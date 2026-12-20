@@ -1,0 +1,247 @@
+import * as assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import {
+  runAddCommand,
+  runCheckpointCommand,
+  runCommentCommand,
+  runLinkCommand,
+  runListCommand,
+  runMoveCommand,
+  runNeedsCommand,
+  runShowCommand,
+} from "../src/commands/tasks.js";
+import type { CheckpointDraft } from "../src/domain/checkpoint.js";
+import { isBoardError } from "../src/domain/errors.js";
+import type { ShowCardResult } from "../src/domain/types.js";
+import { createSqliteBoard, createVikunjaBoard, runCli, type BoardUnderTest } from "./helpers/boards.js";
+import { resolveVikunjaArchive, startDisposableVikunja, type DisposableVikunja } from "./helpers/vikunja.js";
+
+/**
+ * Shared card suite (FR-08, AC-44): identical daily task, epic, dependency, checkpoint
+ * and completion behavior on Local SQLite and a disposable native Vikunja (no Docker).
+ */
+
+const archive = resolveVikunjaArchive();
+
+function rejectsWith(code: string, fragment?: string): (err: unknown) => boolean {
+  return (err: unknown) =>
+    isBoardError(err) && err.code === code && (fragment === undefined || err.message.includes(fragment));
+}
+
+function draft(nextAction: string, overrides: Partial<CheckpointDraft> = {}): CheckpointDraft {
+  return {
+    completed: "Did the work.",
+    checks: [{ result: "passed", name: "npm test" }, { result: "skipped", name: "e2e" }],
+    remaining: "Polish.",
+    nextAction,
+    code: { availability: "local_commit", branch: "feat/x", revision: "abc1234" },
+    ...overrides,
+  };
+}
+
+function registerSharedScenarios(label: string, create: () => Promise<BoardUnderTest>): void {
+  it(`${label}: daily task round trip across fresh CLI processes`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    try {
+      const added = await runCli(
+        ["add", "Daily task", "--description", "Plain notes.", "--priority", "2", "--label", "backend",
+          "--due-date", "2027-01-15", "--model", "model-a", "--effort", "medium", "--json"],
+        board.home,
+      );
+      assert.equal(added.exitCode, 0, added.stderr);
+      const key = (JSON.parse(added.stdout) as { card: { key: string } }).card.key;
+
+      const shown = JSON.parse((await runCli(["show", key, "--json"], board.home)).stdout) as ShowCardResult;
+      assert.equal(shown.card.stage, "backlog");
+      assert.equal(shown.card.priority, 2);
+      assert.deepEqual(shown.card.labels, ["backend"]);
+      assert.equal(shown.card.dueDate, "2027-01-15");
+      assert.equal(shown.card.modelHint, "model-a");
+      assert.equal(shown.card.effortHint, "medium");
+      assert.equal(shown.card.description, "Plain notes.");
+
+      // AC-53 / AC-05: clear effort; model and other fields stay.
+      const edited = await runCli(["edit", key, "--title", "Daily task v2", "--add-label", "api", "--clear-effort"], board.home);
+      assert.equal(edited.exitCode, 0, edited.stderr);
+      await runCommentCommand({ cardKey: key, body: "Looks good.", pathOptions: env });
+      await runLinkCommand({ cardKey: key, kind: "pr", url: "https://example.com/pr/1", pathOptions: env });
+
+      const started = await runMoveCommand({ cardKey: key, toStage: "in_progress", pathOptions: env });
+      assert.equal(started.card.assignee, board.identity);
+      const done = await runMoveCommand({ cardKey: key, toStage: "done", pathOptions: env });
+      assert.equal(done.card.stage, "done");
+      assert.equal(done.card.assignee, null, "leaving progress releases this identity's ownership");
+
+      const listed = await runListCommand({ stage: "done", pathOptions: env });
+      assert.deepEqual(listed.cards.map((c) => c.key), [key]);
+
+      const reopened = await runCli(["show", key, "--json"], board.home);
+      const final = JSON.parse(reopened.stdout) as ShowCardResult;
+      assert.equal(final.card.title, "Daily task v2");
+      assert.deepEqual(final.card.labels, ["api", "backend"]);
+      assert.equal(final.card.modelHint, "model-a");
+      assert.equal(final.card.effortHint, null);
+      assert.equal(final.card.comments.length, 1);
+      assert.equal(final.card.links[0]?.url, "https://example.com/pr/1");
+    } finally {
+      await board.cleanup();
+    }
+  });
+
+  it(`${label}: AC-03 rejects an unmapped destination without changing the card`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    try {
+      const card = await runAddCommand({ title: "Stay put", pathOptions: env });
+      await assert.rejects(
+        () => runMoveCommand({ cardKey: card.card.key, toStage: "waiting_release", pathOptions: env }),
+        (err: unknown) =>
+          rejectsWith("INVALID_ARGUMENT", "waiting_release")(err) && /Configured stages: .*backlog/.test((err as Error).message),
+      );
+      const shown = await runShowCommand({ cardKey: card.card.key, pathOptions: env });
+      assert.equal(shown.card.stage, "backlog");
+    } finally {
+      await board.cleanup();
+    }
+  });
+
+  it(`${label}: epics show the parent plan, count progress and reject task parents`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    try {
+      const epic = await runAddCommand({ title: "Epic", type: "epic", description: "Objective: ship.", pathOptions: env });
+      await runLinkCommand({ cardKey: epic.card.key, kind: "spec", url: "https://example.com/spec", pathOptions: env });
+      const done = await runAddCommand({ title: "Done child", parentKey: epic.card.key, pathOptions: env });
+      const cancelled = await runAddCommand({ title: "Cancelled child", parentKey: epic.card.key, pathOptions: env });
+      const open = await runAddCommand({ title: "Open child", parentKey: epic.card.key, pathOptions: env });
+      await runMoveCommand({ cardKey: done.card.key, toStage: "done", pathOptions: env });
+      await runMoveCommand({ cardKey: cancelled.card.key, toStage: "cancelled", pathOptions: env });
+
+      const epicShown = await runShowCommand({ cardKey: epic.card.key, pathOptions: env });
+      assert.equal(epicShown.card.type, "epic");
+      assert.equal(epicShown.card.epicProgress?.summary, "1 of 2 completed with 1 cancellation");
+      assert.equal(epicShown.card.stage, "backlog");
+
+      const child = await runShowCommand({ cardKey: open.card.key, pathOptions: env });
+      assert.equal(child.card.parentKey, epic.card.key);
+      assert.ok(child.card.parentPlan !== null && child.card.parentPlan.status === "available");
+      assert.equal(child.card.parentPlan.plan.plan, "Objective: ship.");
+      assert.equal(child.card.parentPlan.plan.references[0]?.kind, "spec");
+      assert.deepEqual(child.card.dependencies, []);
+
+      await assert.rejects(
+        () => runAddCommand({ title: "Bad parent", parentKey: open.card.key, pathOptions: env }),
+        rejectsWith("INVALID_ARGUMENT", "not an epic"),
+      );
+      await assert.rejects(
+        () => runAddCommand({ title: "Nested", type: "epic", parentKey: epic.card.key, pathOptions: env }),
+        rejectsWith("INVALID_ARGUMENT", "one level"),
+      );
+    } finally {
+      await board.cleanup();
+    }
+  });
+
+  it(`${label}: dependencies are idempotent, reject cycles, keep cancellation blocking and clear on done`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    try {
+      const a = await runAddCommand({ title: "A", pathOptions: env });
+      const b = await runAddCommand({ title: "B", pathOptions: env });
+      const c = await runAddCommand({ title: "C", pathOptions: env });
+
+      const first = await runNeedsCommand({ cardKey: a.card.key, dependsOnKey: b.card.key, action: "add", pathOptions: env });
+      assert.equal(first.changed, true);
+      const repeat = await runNeedsCommand({ cardKey: a.card.key, dependsOnKey: b.card.key, action: "add", pathOptions: env });
+      assert.equal(repeat.changed, false);
+      assert.deepEqual(repeat.card.dependencies, [b.card.key]);
+
+      await runNeedsCommand({ cardKey: b.card.key, dependsOnKey: c.card.key, action: "add", pathOptions: env });
+      await assert.rejects(
+        () => runNeedsCommand({ cardKey: c.card.key, dependsOnKey: a.card.key, action: "add", pathOptions: env }),
+        rejectsWith("CONFLICT", "cycle"),
+      );
+
+      // AC-04: a cancelled prerequisite keeps the dependent blocked.
+      await runMoveCommand({ cardKey: c.card.key, toStage: "cancelled", pathOptions: env });
+      await assert.rejects(
+        () => runMoveCommand({ cardKey: b.card.key, toStage: "in_progress", pathOptions: env }),
+        rejectsWith("CONFLICT", c.card.key),
+      );
+      // AC-82
+      const removed = await runNeedsCommand({ cardKey: b.card.key, dependsOnKey: c.card.key, action: "remove", pathOptions: env });
+      assert.equal(removed.changed, true);
+      assert.deepEqual(removed.card.dependencies, []);
+      await runMoveCommand({ cardKey: b.card.key, toStage: "done", pathOptions: env });
+      const startedA = await runMoveCommand({ cardKey: a.card.key, toStage: "in_progress", pathOptions: env });
+      assert.equal(startedA.card.stage, "in_progress");
+    } finally {
+      await board.cleanup();
+    }
+  });
+
+  it(`${label}: checkpoints survive look-alike comments, reject markers and leave the stage alone`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    try {
+      const card = await runAddCommand({ title: "Handoff", pathOptions: env });
+      await runMoveCommand({ cardKey: card.card.key, toStage: "in_progress", pathOptions: env });
+      await runCheckpointCommand({ cardKey: card.card.key, draft: draft("First."), pathOptions: env });
+      const second = await runCli(
+        ["comment", card.card.key, "--checkpoint", "--done", "More work", "--check", "passed:npm test",
+          "--remaining", "Docs", "--next", "Second.", "--code", "local_edits", "--phase", "testing", "--json"],
+        board.home,
+      );
+      assert.equal(second.exitCode, 0, second.stderr);
+      await runCommentCommand({ cardKey: card.card.key, body: "Checkpoint: next action is merge.", pathOptions: env });
+      await assert.rejects(
+        () => runCommentCommand({ cardKey: card.card.key, body: "faber-board:checkpoint {}", pathOptions: env }),
+        rejectsWith("INVALID_ARGUMENT", "reserved"),
+      );
+
+      const shown = JSON.parse((await runCli(["show", card.card.key, "--json"], board.home)).stdout) as ShowCardResult;
+      assert.equal(shown.card.handoff.latest?.nextAction, "Second.");
+      assert.equal(shown.card.handoff.latest?.code.availability, "local_edits");
+      assert.equal(shown.card.handoff.latest?.author, board.identity);
+      assert.equal(shown.card.handoff.history.length, 2);
+      assert.equal(shown.card.stage, "in_progress");
+      assert.equal(shown.card.assignee, board.identity);
+    } finally {
+      await board.cleanup();
+    }
+  });
+
+  it(`${label}: a read-only startup profile cannot write`, async () => {
+    const board = await create();
+    try {
+      const res = await runCli(["add", "Denied", "--access", "read"], board.home);
+      assert.equal(res.exitCode, 1);
+      assert.match(res.stderr, /ACCESS_DENIED/);
+    } finally {
+      await board.cleanup();
+    }
+  });
+}
+
+describe("Shared card suite — Local SQLite (AC-44)", () => {
+  registerSharedScenarios("sqlite", createSqliteBoard);
+});
+
+describe(
+  "Shared card suite — disposable Vikunja v2.9.1, native executable (AC-44)",
+  { skip: archive === null ? "pinned Vikunja archive not found (set FABER_BOARD_VIKUNJA_ARCHIVE)" : false },
+  () => {
+    let vikunja: DisposableVikunja | null = null;
+    before(async () => {
+      if (archive !== null) vikunja = await startDisposableVikunja(archive);
+    });
+    after(async () => {
+      if (vikunja !== null) await vikunja.stop();
+    });
+    registerSharedScenarios("vikunja", async () => {
+      assert.ok(vikunja !== null);
+      return createVikunjaBoard(vikunja);
+    });
+  },
+);

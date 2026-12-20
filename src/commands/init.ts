@@ -101,6 +101,12 @@ function validateSelectedProvider(provider: ProviderKind): ProviderCatalogEntry 
 export async function runInitCommand(options: InitCommandOptions = {}): Promise<InitCommandResult> {
   const provider: ProviderKind = options.provider ?? "sqlite";
   validateSelectedProvider(provider);
+  if (provider !== "sqlite") {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: "Use `faber-board init --provider vikunja --url <address> --project <id-or-identifier>` to connect an existing Vikunja project.",
+    });
+  }
 
   const paths = resolveBoardPaths(options.pathOptions);
   const existingConfig = await loadBoardConfig(paths.configFile);

@@ -221,5 +221,5 @@ export function getOwnershipBoundaryText(provider: ProviderKind, identity: strin
   if (provider === "sqlite") {
     return `Ownership follows the configured local SQLite profile identity ("${identity}"). Sessions sharing this identity can resume active work by key without a separate lock.`;
   }
-  return `Ownership follows the authenticated native provider account ("${identity}"). Sessions sharing this account share its active assignment.`;
+  return `Ownership follows the authenticated native provider account ("${identity}"). Every client using this account owns its tasks together, without a separate lock per client. Assignment is best-effort: Board checks before and after writing but cannot guarantee exclusive starts.`;
 }

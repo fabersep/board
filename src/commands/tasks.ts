@@ -1,6 +1,7 @@
 import * as readline from "node:readline/promises";
 import { JsonlAuditLogger } from "../audit/logger.js";
-import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
+import { loadCredential } from "../config/credentials.js";
+import { resolveBoardPaths, type BoardPaths, type PathResolverOptions } from "../config/paths.js";
 import { loadBoardConfig } from "../config/store.js";
 import {
   CODE_AVAILABILITY_NOTE,
@@ -14,6 +15,9 @@ import type {
   AccessProfile,
   BoardConfig,
   BoardIdentity,
+  BoardWarning,
+  CardRecord,
+  ProviderCapabilities,
   CanonicalStage,
   CardHandoff,
   CheckpointRecord,
@@ -40,6 +44,7 @@ import {
 import { AccessGuard, resolveAccessProfile } from "../guard/access.js";
 import type { BoardProvider } from "../providers/contract.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
+import { VikunjaProvider } from "../providers/vikunja/provider.js";
 
 /**
  * Provider-neutral task commands and human formatters (FR-01, FR-04, FR-05, FR-06, ARCH-01).
@@ -50,7 +55,11 @@ export interface BaseTaskCommandOptions {
   readonly access?: AccessMode;
   readonly caller?: string;
   readonly pathOptions?: PathResolverOptions;
-  readonly providerFactory?: (profile: ConnectionProfile, readOnly: boolean) => BoardProvider;
+  readonly providerFactory?: (
+    profile: ConnectionProfile,
+    readOnly: boolean,
+    paths: BoardPaths,
+  ) => BoardProvider;
 }
 
 export interface ListCommandOptions extends BaseTaskCommandOptions {
@@ -153,17 +162,87 @@ interface CommandContext {
   readonly ownershipBoundary: string;
 }
 
-function createDefaultProvider(profile: ConnectionProfile, readOnly: boolean): BoardProvider {
+export function createDefaultProvider(
+  profile: ConnectionProfile,
+  readOnly: boolean,
+  paths: BoardPaths,
+): BoardProvider {
   if (profile.provider === "sqlite" && profile.databasePath !== undefined) {
     return new LocalSqliteProvider({
       databasePath: profile.databasePath,
       readOnly,
     });
   }
+  if (
+    profile.provider === "vikunja" &&
+    profile.baseUrl !== undefined &&
+    profile.credentialRef !== undefined &&
+    profile.remoteProjectId !== undefined &&
+    profile.remoteViewId !== undefined
+  ) {
+    const credentialRef = profile.credentialRef;
+    return new VikunjaProvider({
+      baseUrl: profile.baseUrl,
+      loadToken: () => loadCredential(paths.credentialsDir, credentialRef),
+      projectId: profile.remoteProjectId,
+      viewId: profile.remoteViewId,
+      projectKey: profile.projectKey,
+      identity: profile.identity,
+      readOnly: readOnly || profile.access === "read",
+    });
+  }
   throw new BoardError({
     code: "UNSUPPORTED_OPERATION",
     message: `Provider "${profile.provider}" is not supported for task operations in this release.`,
   });
+}
+
+type CapabilityField = Exclude<keyof ProviderCapabilities, "conflictCheck" | "assignmentGuarantee">;
+
+/** Explain unsupported requests before writing; never drop a requested value (FR-02, AC-103). */
+function assertCapabilities(
+  capabilities: ProviderCapabilities,
+  fields: readonly (CapabilityField | false)[],
+): void {
+  const unsupported = fields.filter(
+    (field): field is CapabilityField => field !== false && capabilities[field] === "unsupported",
+  );
+  if (unsupported.length > 0) {
+    throw new BoardError({
+      code: "UNSUPPORTED_OPERATION",
+      message: `The active provider does not support: ${unsupported.join(", ")}. Nothing was written.`,
+      details: { unsupported },
+    });
+  }
+}
+
+function capabilityWarnings(
+  capabilities: ProviderCapabilities,
+  kind: "edit" | "start",
+): BoardWarning[] {
+  if (kind === "edit" && capabilities.conflictCheck !== "conditional") {
+    return [
+      {
+        code: "BEST_EFFORT_CONFLICT_CHECK",
+        message:
+          "This provider only offers a timestamp precheck: a concurrent change made during the write cannot be ruled out.",
+      },
+    ];
+  }
+  if (kind === "start" && capabilities.assignmentGuarantee !== "atomic") {
+    return [
+      {
+        code: "BEST_EFFORT_ASSIGNMENT",
+        message:
+          "Assignment on this provider is best-effort: Board checked before and after writing but cannot guarantee an exclusive start.",
+      },
+    ];
+  }
+  return [];
+}
+
+function withCardWarnings(card: CardRecord, warnings: readonly BoardWarning[]): BoardWarning[] {
+  return [...warnings, ...(card.providerWarnings ?? [])];
 }
 
 async function openCommandContext(
@@ -196,7 +275,7 @@ async function openCommandContext(
   }
 
   const factory = options.providerFactory ?? createDefaultProvider;
-  const provider = factory(profile, readOnlyProvider);
+  const provider = factory(profile, readOnlyProvider, paths);
   const secrets = collectEnvSecrets(env);
   const audit = new JsonlAuditLogger(paths.auditLogFile, secrets);
   const guard = new AccessGuard(accessProfile, provider, audit);
@@ -322,6 +401,11 @@ export async function runAddCommand(options: AddCommandOptions): Promise<CardMut
   const ctx = await openCommandContext(options, false);
   try {
     const projectKey = options.projectKey ?? ctx.profile.projectKey;
+    assertCapabilities(ctx.provider.getCapabilities(), [
+      (options.startDate != null || options.dueDate != null) && "dates",
+      options.labels !== undefined && options.labels.length > 0 && "labels",
+      options.parentKey != null && "parents",
+    ]);
     const guarded = await ctx.guard.executeWrite(
       { operation: "add", projectKey },
       () =>
@@ -348,7 +432,7 @@ export async function runAddCommand(options: AddCommandOptions): Promise<CardMut
       board: { ...ctx.board, projectKey },
       ownershipBoundary: ctx.ownershipBoundary,
       card: guarded.value,
-      warnings: guarded.warnings,
+      warnings: withCardWarnings(guarded.value, guarded.warnings),
     };
   } finally {
     await ctx.provider.close();
@@ -359,6 +443,13 @@ export async function runEditCommand(options: EditCommandOptions): Promise<CardM
   const safeKey = validateCardKey(options.cardKey);
   const ctx = await openCommandContext(options, false);
   try {
+    const capabilities = ctx.provider.getCapabilities();
+    assertCapabilities(capabilities, [
+      (options.startDate !== undefined || options.dueDate !== undefined) && "dates",
+      (options.labels !== undefined || options.addLabels !== undefined || options.removeLabels !== undefined) &&
+        "labels",
+      options.parentKey !== undefined && "parents",
+    ]);
     const guarded = await ctx.guard.executeWrite(
       { operation: "edit", projectKey: ctx.profile.projectKey, cardKey: safeKey },
       () =>
@@ -389,7 +480,10 @@ export async function runEditCommand(options: EditCommandOptions): Promise<CardM
       board: { ...ctx.board, projectKey: guarded.value.projectKey },
       ownershipBoundary: ctx.ownershipBoundary,
       card: guarded.value,
-      warnings: guarded.warnings,
+      warnings: withCardWarnings(guarded.value, [
+        ...guarded.warnings,
+        ...capabilityWarnings(capabilities, "edit"),
+      ]),
     };
   } finally {
     await ctx.provider.close();
@@ -418,7 +512,12 @@ export async function runMoveCommand(options: MoveCommandOptions): Promise<CardM
       board: { ...ctx.board, projectKey: guarded.value.projectKey },
       ownershipBoundary: ctx.ownershipBoundary,
       card: guarded.value,
-      warnings: guarded.warnings,
+      warnings: withCardWarnings(guarded.value, [
+        ...guarded.warnings,
+        ...(options.toStage === "in_progress"
+          ? capabilityWarnings(ctx.provider.getCapabilities(), "start")
+          : []),
+      ]),
     };
   } finally {
     await ctx.provider.close();
@@ -465,6 +564,7 @@ export async function runCheckpointCommand(
   const content = validateCheckpointDraft(options.draft);
   const ctx = await openCommandContext(options, false);
   try {
+    assertCapabilities(ctx.provider.getCapabilities(), ["checkpoints"]);
     const guarded = await ctx.guard.executeWrite(
       { operation: "checkpoint", projectKey: ctx.profile.projectKey, cardKey: safeKey },
       () =>
@@ -496,6 +596,7 @@ export async function runNeedsCommand(
   const dependsOnKey = validateCardKey(options.dependsOnKey);
   const ctx = await openCommandContext(options, false);
   try {
+    assertCapabilities(ctx.provider.getCapabilities(), ["dependencies"]);
     const guarded = await ctx.guard.executeWrite(
       {
         operation: options.action === "add" ? "needs_add" : "needs_remove",
@@ -532,6 +633,7 @@ export async function runLinkCommand(options: LinkCommandOptions): Promise<LinkM
   const safeKey = validateCardKey(options.cardKey);
   const ctx = await openCommandContext(options, false);
   try {
+    assertCapabilities(ctx.provider.getCapabilities(), ["links"]);
     const guarded = await ctx.guard.executeWrite(
       { operation: "link", projectKey: ctx.profile.projectKey, cardKey: safeKey },
       () =>
@@ -592,7 +694,11 @@ export async function runTransferCommand(
         });
     }
 
-    const targetOwner = resolveTransferTargetIdentity(ctx.config, options.toTarget);
+    // Vikunja targets are native accounts the provider verifies; SQLite targets are profiles.
+    const targetOwner =
+      ctx.profile.provider === "vikunja"
+        ? options.toTarget.trim()
+        : resolveTransferTargetIdentity(ctx.config, options.toTarget);
     const currentCard = await ctx.provider.showCard(safeKey, ctx.profile.stageMapping);
     if (currentCard === null) {
       throw new BoardError({
@@ -720,6 +826,9 @@ export function formatShowHuman(result: ShowCardResult): string {
 
   lines.push(`Updated:     ${card.updatedAt}`);
   lines.push(`Ownership:   ${result.ownershipBoundary}`);
+  for (const warning of card.providerWarnings ?? []) {
+    lines.push(`Warning [${warning.code}]: ${warning.message}`);
+  }
 
   if (card.description.length > 0) {
     lines.push("", "Description:", card.description);

@@ -2,6 +2,8 @@
 import { parseArgs } from "node:util";
 import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
+import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
+import { normalizeVikunjaBaseUrl } from "./providers/vikunja/http.js";
 import {
   formatCardMutationHuman,
   formatCheckpointHuman,
@@ -56,6 +58,9 @@ function usage(): string {
     "",
     "Usage:",
     "  faber-board init [options]",
+    "  faber-board init --provider vikunja --url <address> --project <id-or-identifier>",
+    "                   [--view <id>] [--map <stage>=<bucket>]... [--access read|write]",
+    "                   (token from FABER_BOARD_VIKUNJA_TOKEN or a hidden prompt)",
     "  faber-board doctor [options]",
     "  faber-board list [options]",
     "  faber-board show <key> [options]",
@@ -145,6 +150,69 @@ function requirePositional(
   return value;
 }
 
+/** Parse repeated `--map <stage>=<bucket id or title>` flags. */
+function parseMapFlags(values: readonly string[]): Record<string, string> {
+  const mappings: Record<string, string> = {};
+  for (const raw of values) {
+    const separator = raw.indexOf("=");
+    if (separator <= 0 || separator === raw.length - 1) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: `Invalid --map value "${raw}". Expected <stage>=<bucket id or title>.`,
+      });
+    }
+    mappings[raw.slice(0, separator).trim()] = raw.slice(separator + 1).trim();
+  }
+  return mappings;
+}
+
+/**
+ * Read the Vikunja API token from FABER_BOARD_VIKUNJA_TOKEN or a hidden terminal
+ * prompt; never from command arguments (FR-05).
+ */
+async function readVikunjaToken(): Promise<string> {
+  const fromEnv = process.env["FABER_BOARD_VIKUNJA_TOKEN"]?.trim();
+  if (fromEnv !== undefined && fromEnv.length > 0) {
+    return fromEnv;
+  }
+  if (!process.stdin.isTTY) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: "Set FABER_BOARD_VIKUNJA_TOKEN or run in an interactive terminal to enter the Vikunja API token.",
+    });
+  }
+  process.stdout.write("Vikunja API token (input hidden): ");
+  const stdin = process.stdin;
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding("utf8");
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let value = "";
+      const onData = (chunk: string): void => {
+        for (const ch of chunk) {
+          if (ch === "\r" || ch === "\n") {
+            stdin.off("data", onData);
+            resolve(value);
+            return;
+          }
+          if (ch === "\u0003") {
+            stdin.off("data", onData);
+            reject(new BoardError({ code: "INVALID_ARGUMENT", message: "Token entry cancelled." }));
+            return;
+          }
+          value = ch === "\u007f" ? value.slice(0, -1) : value + ch;
+        }
+      };
+      stdin.on("data", onData);
+    });
+  } finally {
+    stdin.setRawMode(false);
+    stdin.pause();
+    process.stdout.write("\n");
+  }
+}
+
 /** Parse a `--check <result>:<name>` flag; validation of the result happens in the domain. */
 function parseCheckFlag(raw: string): { result: string; name: string } {
   const separator = raw.indexOf(":");
@@ -191,6 +259,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         project: { type: "string" },
         identity: { type: "string" },
         access: { type: "string" },
+        url: { type: "string" },
+        view: { type: "string" },
+        "project-key": { type: "string" },
+        map: { type: "string", multiple: true },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -203,6 +275,33 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
+
+    if (provider === "vikunja") {
+      const url = parsed.values.url;
+      const project = parsed.values.project;
+      if (url === undefined || project === undefined) {
+        throw new BoardError({
+          code: "INVALID_ARGUMENT",
+          message: "Connecting Vikunja needs --url <address> and --project <id-or-identifier>.",
+        });
+      }
+      // Refuse insecure addresses before asking for or sending any credential (AC-112).
+      normalizeVikunjaBaseUrl(url);
+      const rawView = parseIntFlag(parsed.values.view, "--view");
+      const result = await runVikunjaConnectCommand({
+        baseUrl: url,
+        project,
+        readToken: readVikunjaToken,
+        preview: parsed.values.preview,
+        mappings: parseMapFlags(parsed.values.map ?? []),
+        ...(rawView !== undefined ? { viewId: validatePositiveInt(rawView, "view") } : {}),
+        ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+        ...(parsed.values["project-key"] !== undefined ? { projectKey: parsed.values["project-key"] } : {}),
+        ...(access !== undefined ? { access } : {}),
+      });
+      writeOutput(parsed.values.json, result, formatVikunjaConnectHuman(result));
+      return 0;
+    }
 
     const result = await runInitCommand({
       preview: parsed.values.preview,

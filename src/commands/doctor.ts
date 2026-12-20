@@ -14,6 +14,7 @@ import {
 import type { BoardProvider } from "../providers/contract.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
+import { createDefaultProvider as createTaskProvider } from "./tasks.js";
 
 /**
  * `faber-board doctor` — non-mutating diagnostics (FR-03, AC-13, AC-102, AC-117).
@@ -82,14 +83,15 @@ function evaluateStageMappings(profile: ConnectionProfile): DiagnosticCheck {
   };
 }
 
-function createDefaultProvider(profile: ConnectionProfile): BoardProvider {
+function createDefaultProvider(profile: ConnectionProfile, pathOptions?: PathResolverOptions): BoardProvider {
   if (profile.provider === "sqlite" && profile.databasePath !== undefined) {
     return new LocalSqliteProvider({
       databasePath: profile.databasePath,
       readOnly: true,
     });
   }
-  throw new Error(`Provider "${profile.provider}" is not available for local diagnostics.`);
+  // Diagnostics only read; the Vikunja provider issues GET requests in checkHealth.
+  return createTaskProvider(profile, true, resolveBoardPaths(pathOptions));
 }
 
 export async function runDoctorCommand(options: DoctorCommandOptions = {}): Promise<DoctorReport> {
@@ -172,7 +174,8 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
   let capabilities: ProviderCapabilities | undefined;
   let databasePath: string | undefined = profile.databasePath;
 
-  const factory = options.providerFactory ?? createDefaultProvider;
+  const factory =
+    options.providerFactory ?? ((p: ConnectionProfile) => createDefaultProvider(p, options.pathOptions));
   let provider: DoctorProvider | null = null;
   try {
     provider = factory(profile);
@@ -193,6 +196,14 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
         secrets,
       ),
     );
+    if (health.storageNote !== undefined) {
+      checks.push({
+        id: "backup",
+        label: "Backup procedure",
+        status: "pass",
+        message: health.storageNote,
+      });
+    }
 
     checks.push(
       sanitizeCheck(
@@ -306,7 +317,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     provider: profile.provider,
     access: profile.access,
     ...(databasePath !== undefined ? { databasePath } : {}),
-    backupGuide: BACKUP_GUIDE_DOC_PATH,
+    backupGuide: profile.provider === "vikunja" ? `${BACKUP_GUIDE_DOC_PATH}#vikunja` : BACKUP_GUIDE_DOC_PATH,
     checks,
     ...(capabilities !== undefined ? { capabilities } : {}),
   };

@@ -103,6 +103,24 @@ function validateStageMapping(raw: unknown, context: string): StageMapping {
   return mapping;
 }
 
+function readOptionalPositiveInt(
+  raw: Record<string, unknown>,
+  key: string,
+  ctx: string,
+): number | undefined {
+  const value = raw[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    throw new BoardError({
+      code: "CONFIG_INVALID",
+      message: `Configuration field "${ctx}.${key}" must be a positive integer.`,
+    });
+  }
+  return value;
+}
+
 function validateProfile(name: string, raw: unknown): ConnectionProfile {
   const ctx = `profiles.${name}`;
   if (!isRecord(raw)) {
@@ -150,6 +168,22 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
   const baseUrl = readOptionalString(raw, "baseUrl", ctx);
   const credentialRef = readOptionalString(raw, "credentialRef", ctx);
 
+  const remoteProjectId = readOptionalPositiveInt(raw, "remoteProjectId", ctx);
+  const remoteViewId = readOptionalPositiveInt(raw, "remoteViewId", ctx);
+
+  if (
+    provider === "vikunja" &&
+    (baseUrl === undefined ||
+      credentialRef === undefined ||
+      remoteProjectId === undefined ||
+      remoteViewId === undefined)
+  ) {
+    throw new BoardError({
+      code: "CONFIG_INVALID",
+      message: `Vikunja profile "${name}" requires "baseUrl", "credentialRef", "remoteProjectId" and "remoteViewId".`,
+    });
+  }
+
   if (provider === "sqlite" && databasePath === undefined) {
     throw new BoardError({
       code: "CONFIG_INVALID",
@@ -170,6 +204,8 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
     ...(databasePath !== undefined ? { databasePath: path.resolve(databasePath) } : {}),
     ...(baseUrl !== undefined ? { baseUrl } : {}),
     ...(credentialRef !== undefined ? { credentialRef } : {}),
+    ...(remoteProjectId !== undefined ? { remoteProjectId } : {}),
+    ...(remoteViewId !== undefined ? { remoteViewId } : {}),
   };
 
   return profile;

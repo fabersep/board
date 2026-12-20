@@ -32,15 +32,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     kind: "vikunja",
     displayName: "Vikunja",
     description:
-      "Self-hosted visual Kanban board. Connection and managed local installation are delivered in subsequent v0.1 milestones.",
+      "Self-hosted visual Kanban board. Connect an existing Vikunja project and Kanban view; managed local installation follows in a later v0.1 milestone.",
     defaultSelected: false,
     licenseName: "AGPL-3.0 (Vikunja upstream)",
     licenseUrl: "https://vikunja.io/",
     modes: [
       {
         mode: "connect",
-        qualified: false,
-        reason: "Existing Vikunja connection is not enabled in this bootstrap milestone.",
+        qualified: true,
       },
       {
         mode: "install-native",
@@ -53,9 +52,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
         reason: "Automatic Docker Compose Vikunja installation is not qualified in this milestone.",
       },
     ],
-    prerequisites: ["Existing HTTPS Vikunja instance or qualified local installer"],
+    prerequisites: [
+      "Existing Vikunja server over HTTPS (plain HTTP only on loopback)",
+      "An existing project with a Kanban view, and an API token for your account",
+    ],
     limits: [
-      "Not available until qualified in subsequent v0.1 implementation cards.",
+      "Assignment and conflict checks are best-effort (no atomic assignment or conditional updates).",
+      "Model, effort, epic type and typed links are kept in a visible faber-board block in the description.",
+      "Back up the Vikunja database and attachments with the Vikunja procedure.",
     ],
   },
 ] as const;

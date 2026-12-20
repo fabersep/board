@@ -15,7 +15,9 @@ export type BoardErrorCode =
   | "AUDIT_LOCK_TIMEOUT"
   | "STORAGE_ERROR"
   | "NOT_FOUND"
-  | "CONFLICT";
+  | "CONFLICT"
+  /** A write may or may not have been applied; read the card before retrying (FR-08). */
+  | "WRITE_UNCERTAIN";
 
 export interface BoardErrorOptions {
   readonly code: BoardErrorCode;

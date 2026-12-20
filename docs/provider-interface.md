@@ -16,6 +16,7 @@ This document describes the TypeScript interfaces established by the bootstrap p
 | `src/guard/access.ts` | Shared read/write access guard enforcing default read-only profiles, provider effective access, intent-before-mutation, and non-replaying outcome warnings. | `resolveAccessProfile`, `AccessGuard`. |
 | `src/providers/contract.ts` | Storage/backend boundary implemented by Local SQLite and future providers. | `BoardProvider`. |
 | `src/providers/sqlite/provider.ts` | Node.js 24+ `node:sqlite` implementation with WAL mode, `busy_timeout`, and persistent starter project. | `LocalSqliteProvider`. |
+| `src/providers/vikunja/` | Connection-only Vikunja provider, REST client with timeout and retry rules, and fallback metadata block. | `VikunjaProvider`, `VikunjaHttp`. |
 
 ## 2. Extending `BoardProvider` for Card Operations
 
@@ -32,7 +33,7 @@ Every backend implements `BoardProvider` (`src/providers/contract.ts`):
 - `checkHealth(stageMapping)` — non-mutating diagnostics used by `faber-board doctor`.
 - `close()` — releases database handles or network clients.
 
-`showCard` also returns the current parent epic plan as separate guidance (or a warning when it cannot be read) and, for epics, direct-children progress. Subsequent milestones extend this contract with local stdio MCP and Vikunja integration without leaking provider-specific types into CLI or MCP layers.
+`showCard` also returns the current parent epic plan as separate guidance (or a warning when it cannot be read) and, for epics, direct-children progress. Subsequent milestones extend this contract with local stdio MCP and managed Vikunja installation without leaking provider-specific types into CLI or MCP layers.
 
 ## 3. Enforcing Access & Audit on Every Write
 
@@ -62,3 +63,13 @@ All state-mutating CLI and MCP handlers must execute provider writes through `Ac
 - `card_comments` (`id`, `card_key`, `author`, `kind`, `body`, `checkpoint_json`, `created_at`)
 
 This layout allows subsequent milestones to add card CRUD, optimistic `version` checks, atomic `in_progress` ownership claims (`BEGIN IMMEDIATE`), epics, dependencies, links, and checkpoints without destructive migrations.
+
+## 5. Existing Vikunja Connection
+
+`faber-board init --provider vikunja --url <address> --project <id-or-identifier> [--view <id>] [--map <stage>=<bucket>]... [--access read|write]` connects an existing project. The API token comes from `FABER_BOARD_VIKUNJA_TOKEN` or a hidden terminal prompt and is stored in a user-only file under the credentials directory; the profile keeps only `credentialRef`, `baseUrl`, `remoteProjectId` and `remoteViewId`.
+
+- **No provisioning:** setup only reads the account, project, Kanban views and buckets. It never creates accounts, projects, views, buckets or cards. A project with several Kanban views needs `--view`; Board does not guess.
+- **Transport:** HTTPS is required except on loopback, checked before any token is read. Requests time out after 15 seconds. Reads retry transient failures up to three attempts in total; writes are sent once and a timeout is reported as `WRITE_UNCERTAIN` without resending.
+- **Keys and stages:** card keys are `<projectKey>-<task id>` and resolve only within the connected project. Stage comes from the task's bucket in the configured view; the stage mapping stores bucket ids. A task counts as complete only when the mapped done bucket and Vikunja's completion flag agree; Board sets or clears the flag when the view does not couple it, and verifies both after every move.
+- **Fields:** dates, labels, assignees, parents (`parenttask` relations) and dependencies (`blocked` relations) are native. Epic type, model, effort and typed links live in a visible fenced `faber-board` JSON block at the end of the description; a damaged block is reported and never overwritten. Checkpoints are comments that start with the reserved `faber-board:checkpoint` marker.
+- **Ownership:** the authenticated Vikunja account owns active work. Starts refuse tasks assigned to another account and leave that assignment unchanged; leaving progress removes only this account's assignment. Assignment and edit conflict checks are best-effort and responses say so.
