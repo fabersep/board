@@ -21,6 +21,7 @@
   "files": [
     "dist",
     "docs/backups.md",
+    "docs/local-vikunja-compose.md",
     "docs/provider-interface.md",
     "README.md"
   ],

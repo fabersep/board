@@ -68,7 +68,9 @@ export const VIKUNJA_RELEASE = {
  */
 export const QUALIFIED_PLATFORMS: Readonly<Record<InstallMode, readonly string[]>> = {
   "install-native": [],
-  "install-compose": [],
+  // darwin-arm64 host with a local Linux engine: full Compose round trip passed (pinned
+  // image, first access, scoped token, restart with data, interruption, safe refusal).
+  "install-compose": ["darwin-arm64"],
 };
 
 export function shippedQualification(mode: InstallMode, platform: string): MethodQualification {
