@@ -4,17 +4,21 @@ import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
 import {
   formatCardMutationHuman,
+  formatCheckpointHuman,
   formatCommentHuman,
   formatLinkHuman,
   formatListHuman,
+  formatNeedsHuman,
   formatShowHuman,
   formatTransferHuman,
   runAddCommand,
+  runCheckpointCommand,
   runCommentCommand,
   runEditCommand,
   runLinkCommand,
   runListCommand,
   runMoveCommand,
+  runNeedsCommand,
   runShowCommand,
   runTransferCommand,
 } from "./commands/tasks.js";
@@ -59,8 +63,23 @@ function usage(): string {
     "  faber-board edit <key> [options]",
     "  faber-board move <key> <stage> [options]",
     "  faber-board comment <key> <body> [options]",
+    "  faber-board comment <key> --checkpoint --done <text> --check <result:name>...",
+    "                      --remaining <text> --next <text> --code <availability> [options]",
+    "  faber-board needs <key> <blocker> [--remove] [options]",
     "  faber-board link <key> <url> --kind <kind> [options]",
     "  faber-board transfer <key> --to <identity-or-profile> [options]",
+    "",
+    "Checkpoint options (comment --checkpoint):",
+    "  --done <text>          Completed work (required)",
+    "  --check <result:name>  Check result: passed, failed or skipped (repeatable, required)",
+    "  --remaining <text>     Remaining work (required)",
+    "  --next <text>          Precise next action (required)",
+    "  --code <availability>  none | unknown | local_edits | local_commit | remote (required)",
+    "  --branch, --revision   Required for local_commit and remote",
+    "  --remote-ref <ref>     Required for remote (confirmed publication)",
+    "  --phase, --decision, --blocker, --evidence  Optional details",
+    "",
+    "Epic options: add --type epic; add/edit --parent <epic-key>; edit --clear-parent",
     "",
     "Common options:",
     "  --profile <name>       Select a configured profile",
@@ -124,6 +143,18 @@ function requirePositional(
     });
   }
   return value;
+}
+
+/** Parse a `--check <result>:<name>` flag; validation of the result happens in the domain. */
+function parseCheckFlag(raw: string): { result: string; name: string } {
+  const separator = raw.indexOf(":");
+  if (separator <= 0) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Invalid --check value "${raw}". Expected <passed|failed|skipped>:<check name>.`,
+    });
+  }
+  return { result: raw.slice(0, separator), name: raw.slice(separator + 1) };
 }
 
 function writeOutput(json: boolean, payload: unknown, humanText: string): void {
@@ -378,6 +409,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         "clear-model": { type: "boolean", default: false },
         effort: { type: "string" },
         "clear-effort": { type: "boolean", default: false },
+        parent: { type: "string" },
+        "clear-parent": { type: "boolean", default: false },
         version: { type: "string" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -407,6 +440,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const dueDate = parsed.values["clear-due-date"] ? null : parsed.values["due-date"];
     const modelHint = parsed.values["clear-model"] ? null : parsed.values.model;
     const effortHint = parsed.values["clear-effort"] ? null : parsed.values.effort;
+    const parentKey = parsed.values["clear-parent"] ? null : parsed.values.parent;
 
     const result = await runEditCommand({
       cardKey,
@@ -429,6 +463,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ...(dueDate !== undefined ? { dueDate } : {}),
       ...(modelHint !== undefined ? { modelHint } : {}),
       ...(effortHint !== undefined ? { effortHint } : {}),
+      ...(parentKey !== undefined ? { parentKey } : {}),
     });
 
     writeOutput(parsed.values.json, result, formatCardMutationHuman("Updated", result));
@@ -491,6 +526,19 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         profile: { type: "string" },
         access: { type: "string" },
         body: { type: "string" },
+        checkpoint: { type: "boolean", default: false },
+        done: { type: "string" },
+        check: { type: "string", multiple: true },
+        remaining: { type: "string" },
+        next: { type: "string" },
+        code: { type: "string" },
+        branch: { type: "string" },
+        revision: { type: "string" },
+        "remote-ref": { type: "string" },
+        phase: { type: "string" },
+        decision: { type: "string", multiple: true },
+        blocker: { type: "string", multiple: true },
+        evidence: { type: "string", multiple: true },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -507,19 +555,88 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       "key",
       "faber-board comment <key> <body>",
     );
+    const access = parseAccess(parsed.values.access);
+    const common = {
+      cardKey,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    };
+
+    if (parsed.values.checkpoint) {
+      if (parsed.values.body !== undefined || parsed.positionals.length > 1) {
+        throw new BoardError({
+          code: "INVALID_ARGUMENT",
+          message: "A checkpoint takes structured options (--done, --check, --remaining, --next, --code), not a free-text body.",
+        });
+      }
+      const result = await runCheckpointCommand({
+        ...common,
+        draft: {
+          ...(parsed.values.done !== undefined ? { completed: parsed.values.done } : {}),
+          checks: (parsed.values.check ?? []).map(parseCheckFlag),
+          ...(parsed.values.remaining !== undefined ? { remaining: parsed.values.remaining } : {}),
+          ...(parsed.values.next !== undefined ? { nextAction: parsed.values.next } : {}),
+          code: {
+            ...(parsed.values.code !== undefined ? { availability: parsed.values.code } : {}),
+            ...(parsed.values.branch !== undefined ? { branch: parsed.values.branch } : {}),
+            ...(parsed.values.revision !== undefined ? { revision: parsed.values.revision } : {}),
+            ...(parsed.values["remote-ref"] !== undefined
+              ? { remoteRef: parsed.values["remote-ref"] }
+              : {}),
+          },
+          ...(parsed.values.phase !== undefined ? { phase: parsed.values.phase } : {}),
+          ...(parsed.values.decision !== undefined ? { decisions: parsed.values.decision } : {}),
+          ...(parsed.values.blocker !== undefined ? { blockers: parsed.values.blocker } : {}),
+          ...(parsed.values.evidence !== undefined ? { evidence: parsed.values.evidence } : {}),
+        },
+      });
+      writeOutput(parsed.values.json, result, formatCheckpointHuman(result));
+      return 0;
+    }
+
     const body =
       parsed.values.body ??
       requirePositional(parsed.positionals, 1, "body", "faber-board comment <key> <body>");
+
+    const result = await runCommentCommand({ ...common, body });
+
+    writeOutput(parsed.values.json, result, formatCommentHuman(result));
+    return 0;
+  }
+
+  if (command === "needs") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        remove: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const needsUsage = "faber-board needs <key> <blocker> [--remove]";
+    const cardKey = requirePositional(parsed.positionals, 0, "key", needsUsage);
+    const dependsOnKey = requirePositional(parsed.positionals, 1, "blocker", needsUsage);
     const access = parseAccess(parsed.values.access);
 
-    const result = await runCommentCommand({
+    const result = await runNeedsCommand({
       cardKey,
-      body,
+      dependsOnKey,
+      action: parsed.values.remove ? "remove" : "add",
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
       ...(access !== undefined ? { access } : {}),
     });
 
-    writeOutput(parsed.values.json, result, formatCommentHuman(result));
+    writeOutput(parsed.values.json, result, formatNeedsHuman(result));
     return 0;
   }
 

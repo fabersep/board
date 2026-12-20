@@ -27,10 +27,12 @@ Every backend implements `BoardProvider` (`src/providers/contract.ts`):
 - `getProject(projectKey)` / `listProjects(limit?)` — read-only project queries.
 - `listCards(filter, stageMapping)` / `showCard(cardKey, stageMapping)` — normalized read queries with SQL/backend filtering, canonical stages, and transparent unmapped-column surfacing.
 - `addCard(input, stageMapping)` / `editCard(input, stageMapping)` / `moveCard(input)` / `addComment(input)` / `addLink(input)` / `transferCard(input, stageMapping)` — provider-neutral task mutations enforcing validation, optimistic `version` checks, active ownership, dependency checks, and atomic `in_progress` start semantics.
+- `addCheckpoint(input)` — appends one validated checkpoint atomically; never changes stage, access or assignment. `showCard` returns the latest valid checkpoint, its history in provider order and a count of ignored invalid entries.
+- `changeDependency(input, stageMapping)` — idempotently adds or removes a same-project dependency, rejecting missing tasks, self-links and cycles.
 - `checkHealth(stageMapping)` — non-mutating diagnostics used by `faber-board doctor`.
 - `close()` — releases database handles or network clients.
 
-Subsequent milestones extend this contract with epics, dependency management (`board_needs`), structured checkpoints, local stdio MCP, and Vikunja integration without leaking provider-specific types into CLI or MCP layers.
+`showCard` also returns the current parent epic plan as separate guidance (or a warning when it cannot be read) and, for epics, direct-children progress. Subsequent milestones extend this contract with local stdio MCP and Vikunja integration without leaking provider-specific types into CLI or MCP layers.
 
 ## 3. Enforcing Access & Audit on Every Write
 

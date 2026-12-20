@@ -217,9 +217,99 @@ export interface CardRecord {
   readonly updatedAt: string;
 }
 
+export const CHECK_RESULTS = ["passed", "failed", "skipped"] as const;
+
+export type CheckResult = (typeof CHECK_RESULTS)[number];
+
+export const CODE_AVAILABILITIES = [
+  "none",
+  "unknown",
+  "local_edits",
+  "local_commit",
+  "remote",
+] as const;
+
+export type CodeAvailability = (typeof CODE_AVAILABILITIES)[number];
+
+export interface CheckpointCheck {
+  readonly name: string;
+  readonly result: CheckResult;
+  readonly detail: string | null;
+}
+
+export interface CheckpointCode {
+  readonly availability: CodeAvailability;
+  readonly branch: string | null;
+  readonly revision: string | null;
+  readonly remoteRef: string | null;
+}
+
+export interface CheckpointContent {
+  readonly completed: string;
+  readonly checks: readonly CheckpointCheck[];
+  readonly remaining: string;
+  readonly nextAction: string;
+  readonly code: CheckpointCode;
+  readonly phase: string | null;
+  readonly decisions: readonly string[];
+  readonly blockers: readonly string[];
+  readonly evidence: readonly string[];
+}
+
+export interface CheckpointRecord extends CheckpointContent {
+  readonly id: string;
+  readonly cardKey: string;
+  readonly author: string;
+  readonly createdAt: string;
+}
+
+export interface CardHandoff {
+  /** Latest valid checkpoint, or null when none exists. */
+  readonly latest: CheckpointRecord | null;
+  /** Valid checkpoints in provider order (oldest first). */
+  readonly history: readonly CheckpointRecord[];
+  /** Stored checkpoint entries that failed validation and were ignored. */
+  readonly invalidCount: number;
+  readonly note: string;
+}
+
+export interface ParentPlan {
+  readonly key: string;
+  readonly title: string;
+  readonly plan: string;
+  readonly stage: CanonicalStage | null;
+  readonly references: readonly CardLink[];
+  readonly updatedAt: string;
+}
+
+export type ParentPlanView =
+  | { readonly status: "available"; readonly plan: ParentPlan }
+  | { readonly status: "unavailable"; readonly parentKey: string; readonly warning: string };
+
+export interface EpicChildSummary {
+  readonly key: string;
+  readonly title: string;
+  readonly stage: CanonicalStage | null;
+}
+
+export interface EpicProgress {
+  readonly children: readonly EpicChildSummary[];
+  readonly completed: number;
+  readonly nonCancelled: number;
+  readonly cancelled: number;
+  readonly listComplete: boolean;
+  /** Human progress text, or null for zero non-cancelled tasks or an incomplete list. */
+  readonly summary: string | null;
+}
+
 export interface CardDetail extends CardRecord {
   readonly comments: readonly CardComment[];
   readonly links: readonly CardLink[];
+  readonly handoff: CardHandoff;
+  /** Current parent epic guidance, shown separately from the task's own instructions. */
+  readonly parentPlan: ParentPlanView | null;
+  /** Direct-children progress, present on epics only. */
+  readonly epicProgress: EpicProgress | null;
 }
 
 export interface ListCardsFilter {
@@ -263,6 +353,8 @@ export interface EditCardInput {
   readonly dueDate?: string | null;
   readonly modelHint?: string | null;
   readonly effortHint?: string | null;
+  /** Attach to (string) or detach from (null) a same-project epic. */
+  readonly parentKey?: string | null;
 }
 
 export interface MoveCardInput {
@@ -279,6 +371,23 @@ export interface AddCommentInput {
   readonly actorIdentity: string;
   readonly body: string;
   readonly kind?: CommentKind;
+}
+
+export interface AddCheckpointInput {
+  readonly cardKey: string;
+  readonly author: string;
+  readonly actorIdentity: string;
+  /** Already validated content (see validateCheckpointDraft). */
+  readonly content: CheckpointContent;
+}
+
+export type DependencyAction = "add" | "remove";
+
+export interface ChangeDependencyInput {
+  readonly cardKey: string;
+  readonly dependsOnKey: string;
+  readonly action: DependencyAction;
+  readonly actorIdentity: string;
 }
 
 export interface AddLinkInput {
@@ -320,6 +429,30 @@ export interface CommentMutationResult {
   readonly board: BoardIdentity;
   readonly cardKey: string;
   readonly comment: CardComment;
+  readonly warnings: readonly BoardWarning[];
+}
+
+export interface CheckpointMutationResult {
+  readonly board: BoardIdentity;
+  readonly cardKey: string;
+  readonly checkpoint: CheckpointRecord;
+  readonly note: string;
+  readonly warnings: readonly BoardWarning[];
+}
+
+export interface DependencyChange {
+  readonly card: CardRecord;
+  /** False when the request was already satisfied (repeat add or absent removal). */
+  readonly changed: boolean;
+}
+
+export interface DependencyMutationResult {
+  readonly board: BoardIdentity;
+  readonly ownershipBoundary: string;
+  readonly action: DependencyAction;
+  readonly dependsOnKey: string;
+  readonly changed: boolean;
+  readonly card: CardRecord;
   readonly warnings: readonly BoardWarning[];
 }
 

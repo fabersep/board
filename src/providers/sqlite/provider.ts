@@ -2,12 +2,26 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ensurePrivateDir, PRIVATE_FILE_MODE } from "../../config/permissions.js";
+import {
+  CODE_AVAILABILITY_NOTE,
+  assertNoReservedMarkers,
+  parseStoredCheckpoint,
+  summarizeCheckpoint,
+} from "../../domain/checkpoint.js";
+import { summarizeEpicProgress } from "../../domain/epics.js";
 import { BoardError, getErrorMessage, isBoardError } from "../../domain/errors.js";
 import {
   ACTIVE_STAGES,
   type AccessMode,
+  type AddCheckpointInput,
   type AddCommentInput,
   type AddLinkInput,
+  type CardHandoff,
+  type ChangeDependencyInput,
+  type CheckpointRecord,
+  type DependencyChange,
+  type EpicProgress,
+  type ParentPlanView,
   type CanonicalStage,
   type CardComment,
   type CardDetail,
@@ -112,6 +126,7 @@ interface CommentRow {
   readonly author: string;
   readonly kind: string;
   readonly body: string;
+  readonly checkpoint_json: string | null;
   readonly created_at: string;
 }
 
@@ -233,6 +248,84 @@ function loadCardRelationsBatch(
   }
 
   return { labelsByCard, depsByCard };
+}
+
+const MAX_EPIC_CHILDREN = 200;
+
+function buildHandoff(commentRows: readonly CommentRow[]): CardHandoff {
+  const history: CheckpointRecord[] = [];
+  let invalidCount = 0;
+  for (const row of commentRows) {
+    if (row.kind !== "checkpoint") {
+      continue;
+    }
+    const content = parseStoredCheckpoint(row.checkpoint_json);
+    if (content === null) {
+      invalidCount += 1;
+      continue;
+    }
+    history.push({
+      ...content,
+      id: String(row.id),
+      cardKey: row.card_key,
+      author: row.author,
+      createdAt: row.created_at,
+    });
+  }
+  return {
+    latest: history.length > 0 ? (history[history.length - 1] ?? null) : null,
+    history,
+    invalidCount,
+    note: CODE_AVAILABILITY_NOTE,
+  };
+}
+
+/**
+ * Enforce one-level, same-project epic membership (FR-09, AC-56).
+ * Grouping never creates a dependency.
+ */
+function assertValidParent(
+  db: DatabaseSync,
+  parentKey: string,
+  child: { readonly key: string | null; readonly projectKey: string; readonly type: CardType },
+): void {
+  if (child.key !== null && parentKey === child.key) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Card "${parentKey}" cannot be its own parent.`,
+    });
+  }
+  if (child.type === "epic") {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: "An epic cannot belong to another epic. Epics are one level deep.",
+    });
+  }
+
+  const parentRow = db
+    .prepare("SELECT key, project_key, type, parent_key FROM cards WHERE key = ?")
+    .get(parentKey) as
+    | { key: string; project_key: string; type: string; parent_key: string | null }
+    | undefined;
+
+  if (parentRow === undefined) {
+    throw new BoardError({
+      code: "NOT_FOUND",
+      message: `Parent epic "${parentKey}" was not found.`,
+    });
+  }
+  if (parentRow.project_key !== child.projectKey) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Parent epic "${parentKey}" belongs to project "${parentRow.project_key}", not "${child.projectKey}".`,
+    });
+  }
+  if (parentRow.type !== "epic") {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Parent "${parentKey}" is a task, not an epic. Only epics can group tasks.`,
+    });
+  }
 }
 
 function assertActiveOwner(
@@ -540,21 +633,12 @@ export class LocalSqliteProvider implements BoardProvider {
     const { labelsByCard, depsByCard } = loadCardRelationsBatch(db, [row.key]);
     const commentRows = db
       .prepare(
-        `SELECT id, card_key, author, kind, body, created_at
+        `SELECT id, card_key, author, kind, body, checkpoint_json, created_at
          FROM card_comments
          WHERE card_key = ?
          ORDER BY id ASC`,
       )
       .all(row.key) as unknown as CommentRow[];
-
-    const linkRows = db
-      .prepare(
-        `SELECT id, card_key, kind, url, label, created_at
-         FROM card_links
-         WHERE card_key = ?
-         ORDER BY id ASC`,
-      )
-      .all(row.key) as unknown as LinkRow[];
 
     const base = toCardRecord(
       row,
@@ -566,8 +650,90 @@ export class LocalSqliteProvider implements BoardProvider {
     return {
       ...base,
       comments: commentRows.map(toCardComment),
-      links: linkRows.map(toCardLink),
+      links: this.loadLinks(db, row.key),
+      handoff: buildHandoff(commentRows),
+      parentPlan: row.parent_key !== null ? this.loadParentPlan(db, row.parent_key, stageMapping) : null,
+      epicProgress: base.type === "epic" ? this.loadEpicProgress(db, row.key, stageMapping) : null,
     };
+  }
+
+  private loadLinks(db: DatabaseSync, cardKey: string): CardLink[] {
+    const linkRows = db
+      .prepare(
+        `SELECT id, card_key, kind, url, label, created_at
+         FROM card_links
+         WHERE card_key = ?
+         ORDER BY id ASC`,
+      )
+      .all(cardKey) as unknown as LinkRow[];
+    return linkRows.map(toCardLink);
+  }
+
+  /** Read the current parent epic as separate guidance; warn instead of failing the child read (FR-09, AC-54, AC-79). */
+  private loadParentPlan(
+    db: DatabaseSync,
+    parentKey: string,
+    stageMapping: StageMapping,
+  ): ParentPlanView {
+    try {
+      const parent = db
+        .prepare("SELECT key, title, description, native_column, updated_at FROM cards WHERE key = ?")
+        .get(parentKey) as
+        | { key: string; title: string; description: string; native_column: string; updated_at: string }
+        | undefined;
+      if (parent === undefined) {
+        return {
+          status: "unavailable",
+          parentKey,
+          warning: `Parent epic "${parentKey}" could not be read; the task's own instructions are shown without its plan.`,
+        };
+      }
+      return {
+        status: "available",
+        plan: {
+          key: parent.key,
+          title: parent.title,
+          plan: parent.description,
+          stage: resolveStageForColumn(parent.native_column, stageMapping),
+          references: this.loadLinks(db, parent.key),
+          updatedAt: parent.updated_at,
+        },
+      };
+    } catch (err: unknown) {
+      return {
+        status: "unavailable",
+        parentKey,
+        warning: `Parent epic "${parentKey}" could not be read: ${getErrorMessage(err)}`,
+      };
+    }
+  }
+
+  private loadEpicProgress(
+    db: DatabaseSync,
+    epicKey: string,
+    stageMapping: StageMapping,
+  ): EpicProgress {
+    const rows = db
+      .prepare(
+        `SELECT key, title, native_column
+         FROM cards
+         WHERE parent_key = ?
+         ORDER BY key ASC
+         LIMIT ?`,
+      )
+      .all(epicKey, MAX_EPIC_CHILDREN + 1) as unknown as {
+      key: string;
+      title: string;
+      native_column: string;
+    }[];
+
+    const listComplete = rows.length <= MAX_EPIC_CHILDREN;
+    const children = rows.slice(0, MAX_EPIC_CHILDREN).map((child) => ({
+      key: child.key,
+      title: child.title,
+      stage: resolveStageForColumn(child.native_column, stageMapping),
+    }));
+    return summarizeEpicProgress(children, listComplete);
   }
 
   public async addCard(input: CreateCardInput, stageMapping: StageMapping): Promise<CardRecord> {
@@ -608,22 +774,11 @@ export class LocalSqliteProvider implements BoardProvider {
       }
 
       if (parentKey !== null) {
-        const parentRow = db
-          .prepare("SELECT key, project_key FROM cards WHERE key = ?")
-          .get(parentKey) as { key: string; project_key: string } | undefined;
-
-        if (parentRow === undefined) {
-          throw new BoardError({
-            code: "NOT_FOUND",
-            message: `Parent card "${parentKey}" was not found.`,
-          });
-        }
-        if (parentRow.project_key !== input.projectKey) {
-          throw new BoardError({
-            code: "INVALID_ARGUMENT",
-            message: `Parent card "${parentKey}" belongs to project "${parentRow.project_key}", not "${input.projectKey}".`,
-          });
-        }
+        assertValidParent(db, parentKey, {
+          key: null,
+          projectKey: input.projectKey,
+          type: cardType,
+        });
       }
 
       const seq = Number(projectRow.next_card_seq);
@@ -708,6 +863,12 @@ export class LocalSqliteProvider implements BoardProvider {
         : input.effortHint === null || input.effortHint.trim().length === 0
           ? null
           : input.effortHint.trim();
+    const nextParentKey =
+      input.parentKey === undefined
+        ? undefined
+        : input.parentKey === null
+          ? null
+          : validateCardKey(input.parentKey);
 
     const db = await this.openWritable();
     const now = new Date().toISOString();
@@ -729,6 +890,14 @@ export class LocalSqliteProvider implements BoardProvider {
 
       assertActiveOwner(existing, input.actorIdentity, stageMapping);
 
+      if (nextParentKey !== undefined && nextParentKey !== null) {
+        assertValidParent(db, nextParentKey, {
+          key: existing.key,
+          projectKey: existing.project_key,
+          type: existing.type === "epic" ? "epic" : "task",
+        });
+      }
+
       const finalTitle = nextTitle ?? existing.title;
       const finalDescription = input.description ?? existing.description;
       const finalPriority = nextPriority ?? existing.priority;
@@ -736,11 +905,12 @@ export class LocalSqliteProvider implements BoardProvider {
       const finalDueDate = nextDueDate !== undefined ? nextDueDate : existing.due_date;
       const finalModelHint = nextModelHint !== undefined ? nextModelHint : existing.model_hint;
       const finalEffortHint = nextEffortHint !== undefined ? nextEffortHint : existing.effort_hint;
+      const finalParentKey = nextParentKey !== undefined ? nextParentKey : existing.parent_key;
 
       db.prepare(
         `UPDATE cards
          SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?,
-             model_hint = ?, effort_hint = ?, version = version + 1, updated_at = ?
+             model_hint = ?, effort_hint = ?, parent_key = ?, version = version + 1, updated_at = ?
          WHERE key = ?`,
       ).run(
         finalTitle,
@@ -750,6 +920,7 @@ export class LocalSqliteProvider implements BoardProvider {
         finalDueDate,
         finalModelHint,
         finalEffortHint,
+        finalParentKey,
         now,
         safeKey,
       );
@@ -898,6 +1069,13 @@ export class LocalSqliteProvider implements BoardProvider {
     const safeKey = validateCardKey(input.cardKey);
     const body = validateCommentBody(input.body);
     const kind: CommentKind = input.kind ?? "comment";
+    if (kind !== "comment") {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: "Checkpoints must be recorded with the explicit checkpoint option, not as ordinary comments.",
+      });
+    }
+    assertNoReservedMarkers(body, "comment");
     const author = input.author.trim();
     if (author.length === 0) {
       throw new BoardError({
@@ -931,6 +1109,155 @@ export class LocalSqliteProvider implements BoardProvider {
         createdAt: now,
       };
     });
+  }
+
+  public async addCheckpoint(input: AddCheckpointInput): Promise<CheckpointRecord> {
+    this.assertWritable("addCheckpoint");
+    const safeKey = validateCardKey(input.cardKey);
+    const author = input.author.trim();
+    if (author.length === 0) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: "Checkpoint author must not be blank.",
+      });
+    }
+    const payload = JSON.stringify(input.content);
+    const body = summarizeCheckpoint(input.content);
+
+    const db = await this.openWritable();
+    const now = new Date().toISOString();
+
+    // One atomic insert: a failed or interrupted submission leaves the previous checkpoint latest (AC-63).
+    // Stage, access and assignment are untouched (AC-64, FR-10).
+    return runImmediateTransaction(db, () => {
+      const existing = this.loadCardRow(db, safeKey);
+      assertActiveOwner(existing, input.actorIdentity);
+
+      const res = db
+        .prepare(
+          `INSERT INTO card_comments (card_key, author, kind, body, checkpoint_json, created_at)
+           VALUES (?, ?, 'checkpoint', ?, ?, ?)`,
+        )
+        .run(safeKey, author, body, payload, now);
+
+      db.prepare("UPDATE cards SET updated_at = ? WHERE key = ?").run(now, safeKey);
+
+      return {
+        ...input.content,
+        id: String(res.lastInsertRowid),
+        cardKey: safeKey,
+        author,
+        createdAt: now,
+      };
+    });
+  }
+
+  public async changeDependency(
+    input: ChangeDependencyInput,
+    stageMapping: StageMapping,
+  ): Promise<DependencyChange> {
+    this.assertWritable("changeDependency");
+    const safeKey = validateCardKey(input.cardKey);
+    const blockerKey = validateCardKey(input.dependsOnKey);
+    if (safeKey === blockerKey) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: `Card "${safeKey}" cannot depend on itself.`,
+      });
+    }
+
+    const db = await this.openWritable();
+    const now = new Date().toISOString();
+
+    return runImmediateTransaction(db, () => {
+      const existing = this.loadCardRow(db, safeKey);
+      assertActiveOwner(existing, input.actorIdentity, stageMapping);
+
+      const changed =
+        input.action === "add"
+          ? this.insertDependency(db, existing, blockerKey, now)
+          : this.deleteDependency(db, safeKey, blockerKey);
+
+      if (changed) {
+        db.prepare(
+          "UPDATE cards SET version = version + 1, updated_at = ? WHERE key = ?",
+        ).run(now, safeKey);
+      }
+
+      const updated = this.loadCardRow(db, safeKey);
+      const { labelsByCard, depsByCard } = loadCardRelationsBatch(db, [safeKey]);
+      return {
+        card: toCardRecord(
+          updated,
+          labelsByCard.get(safeKey) ?? [],
+          depsByCard.get(safeKey) ?? [],
+          stageMapping,
+        ),
+        changed,
+      };
+    });
+  }
+
+  /** Add a same-project dependency unless it already exists; reject cycles (AC-71). */
+  private insertDependency(
+    db: DatabaseSync,
+    card: Pick<CardRow, "key" | "project_key">,
+    blockerKey: string,
+    now: string,
+  ): boolean {
+    const blocker = db
+      .prepare("SELECT key, project_key FROM cards WHERE key = ?")
+      .get(blockerKey) as { key: string; project_key: string } | undefined;
+    if (blocker === undefined) {
+      throw new BoardError({
+        code: "NOT_FOUND",
+        message: `Blocker card "${blockerKey}" was not found.`,
+      });
+    }
+    if (blocker.project_key !== card.project_key) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: `Blocker "${blockerKey}" belongs to project "${blocker.project_key}", not "${card.project_key}". Dependencies stay within one project.`,
+      });
+    }
+
+    const already = db
+      .prepare("SELECT 1 AS present FROM card_dependencies WHERE card_key = ? AND depends_on_key = ?")
+      .get(card.key, blockerKey);
+    if (already !== undefined) {
+      return false;
+    }
+
+    // Walk the blocker's transitive prerequisites in one query; reaching the card means a cycle.
+    const cycle = db
+      .prepare(
+        `WITH RECURSIVE upstream(key) AS (
+           SELECT depends_on_key FROM card_dependencies WHERE card_key = ?
+           UNION
+           SELECT d.depends_on_key FROM card_dependencies d JOIN upstream u ON d.card_key = u.key
+         )
+         SELECT 1 AS found FROM upstream WHERE key = ? LIMIT 1`,
+      )
+      .get(blockerKey, card.key);
+    if (cycle !== undefined) {
+      throw new BoardError({
+        code: "CONFLICT",
+        message: `Adding "${blockerKey}" as a blocker of "${card.key}" would create a dependency cycle.`,
+        details: { cardKey: card.key, dependsOnKey: blockerKey },
+      });
+    }
+
+    db.prepare(
+      "INSERT INTO card_dependencies (card_key, depends_on_key, created_at) VALUES (?, ?, ?)",
+    ).run(card.key, blockerKey, now);
+    return true;
+  }
+
+  private deleteDependency(db: DatabaseSync, cardKey: string, blockerKey: string): boolean {
+    const res = db
+      .prepare("DELETE FROM card_dependencies WHERE card_key = ? AND depends_on_key = ?")
+      .run(cardKey, blockerKey);
+    return Number(res.changes) > 0;
   }
 
   public async addLink(input: AddLinkInput): Promise<CardLink> {

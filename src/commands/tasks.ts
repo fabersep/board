@@ -2,6 +2,11 @@ import * as readline from "node:readline/promises";
 import { JsonlAuditLogger } from "../audit/logger.js";
 import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
 import { loadBoardConfig } from "../config/store.js";
+import {
+  CODE_AVAILABILITY_NOTE,
+  validateCheckpointDraft,
+  type CheckpointDraft,
+} from "../domain/checkpoint.js";
 import { BoardError } from "../domain/errors.js";
 import { collectEnvSecrets } from "../domain/redact.js";
 import type {
@@ -10,10 +15,17 @@ import type {
   BoardConfig,
   BoardIdentity,
   CanonicalStage,
+  CardHandoff,
+  CheckpointRecord,
+  EpicProgress,
+  ParentPlanView,
   CardMutationResult,
   CardType,
+  CheckpointMutationResult,
   CommentMutationResult,
   ConnectionProfile,
+  DependencyAction,
+  DependencyMutationResult,
   LinkKind,
   LinkMutationResult,
   ListCardsResult,
@@ -85,6 +97,7 @@ export interface EditCommandOptions extends BaseTaskCommandOptions {
   readonly dueDate?: string | null;
   readonly modelHint?: string | null;
   readonly effortHint?: string | null;
+  readonly parentKey?: string | null;
 }
 
 export interface MoveCommandOptions extends BaseTaskCommandOptions {
@@ -96,6 +109,17 @@ export interface MoveCommandOptions extends BaseTaskCommandOptions {
 export interface CommentCommandOptions extends BaseTaskCommandOptions {
   readonly cardKey: string;
   readonly body: string;
+}
+
+export interface CheckpointCommandOptions extends BaseTaskCommandOptions {
+  readonly cardKey: string;
+  readonly draft: CheckpointDraft;
+}
+
+export interface NeedsCommandOptions extends BaseTaskCommandOptions {
+  readonly cardKey: string;
+  readonly dependsOnKey: string;
+  readonly action: DependencyAction;
 }
 
 export interface LinkCommandOptions extends BaseTaskCommandOptions {
@@ -355,6 +379,7 @@ export async function runEditCommand(options: EditCommandOptions): Promise<CardM
             ...(options.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
             ...(options.modelHint !== undefined ? { modelHint: options.modelHint } : {}),
             ...(options.effortHint !== undefined ? { effortHint: options.effortHint } : {}),
+            ...(options.parentKey !== undefined ? { parentKey: options.parentKey } : {}),
           },
           ctx.profile.stageMapping,
         ),
@@ -422,6 +447,80 @@ export async function runCommentCommand(
       board: ctx.board,
       cardKey: safeKey,
       comment: guarded.value,
+      warnings: guarded.warnings,
+    };
+  } finally {
+    await ctx.provider.close();
+  }
+}
+
+/**
+ * Record a checkpoint through the explicit checkpoint option of `comment` (FR-10).
+ * Validation happens before the audit intent so incomplete submissions never reach storage (AC-61).
+ */
+export async function runCheckpointCommand(
+  options: CheckpointCommandOptions,
+): Promise<CheckpointMutationResult> {
+  const safeKey = validateCardKey(options.cardKey);
+  const content = validateCheckpointDraft(options.draft);
+  const ctx = await openCommandContext(options, false);
+  try {
+    const guarded = await ctx.guard.executeWrite(
+      { operation: "checkpoint", projectKey: ctx.profile.projectKey, cardKey: safeKey },
+      () =>
+        ctx.provider.addCheckpoint({
+          cardKey: safeKey,
+          author: ctx.accessProfile.caller,
+          actorIdentity: ctx.accessProfile.identity,
+          content,
+        }),
+    );
+
+    return {
+      board: ctx.board,
+      cardKey: safeKey,
+      checkpoint: guarded.value,
+      note: CODE_AVAILABILITY_NOTE,
+      warnings: guarded.warnings,
+    };
+  } finally {
+    await ctx.provider.close();
+  }
+}
+
+/** Add or remove a same-project dependency (`board_needs`, FR-04, AC-71, AC-82). */
+export async function runNeedsCommand(
+  options: NeedsCommandOptions,
+): Promise<DependencyMutationResult> {
+  const safeKey = validateCardKey(options.cardKey);
+  const dependsOnKey = validateCardKey(options.dependsOnKey);
+  const ctx = await openCommandContext(options, false);
+  try {
+    const guarded = await ctx.guard.executeWrite(
+      {
+        operation: options.action === "add" ? "needs_add" : "needs_remove",
+        projectKey: ctx.profile.projectKey,
+        cardKey: safeKey,
+      },
+      () =>
+        ctx.provider.changeDependency(
+          {
+            cardKey: safeKey,
+            dependsOnKey,
+            action: options.action,
+            actorIdentity: ctx.accessProfile.identity,
+          },
+          ctx.profile.stageMapping,
+        ),
+    );
+
+    return {
+      board: { ...ctx.board, projectKey: guarded.value.card.projectKey },
+      ownershipBoundary: ctx.ownershipBoundary,
+      action: options.action,
+      dependsOnKey,
+      changed: guarded.value.changed,
+      card: guarded.value.card,
       warnings: guarded.warnings,
     };
   } finally {
@@ -634,6 +733,16 @@ export function formatShowHuman(result: ShowCardResult): string {
     }
   }
 
+  if (card.parentPlan !== null) {
+    lines.push("", ...formatParentPlanLines(card.parentPlan));
+  }
+
+  if (card.epicProgress !== null) {
+    lines.push("", ...formatEpicProgressLines(card.epicProgress));
+  }
+
+  lines.push("", ...formatHandoffLines(card.handoff));
+
   if (card.comments.length > 0) {
     lines.push("", "Comments:");
     for (const comment of card.comments) {
@@ -641,6 +750,115 @@ export function formatShowHuman(result: ShowCardResult): string {
     }
   }
 
+  return lines.join("\n");
+}
+
+function formatParentPlanLines(view: ParentPlanView): string[] {
+  if (view.status === "unavailable") {
+    return [`Epic plan (${view.parentKey}): unavailable`, `  Warning: ${view.warning}`];
+  }
+  const { plan } = view;
+  const lines = [
+    `Epic plan (guidance from ${plan.key}, updated ${plan.updatedAt}):`,
+    `  ${plan.title}`,
+  ];
+  if (plan.plan.length > 0) {
+    lines.push(...plan.plan.split("\n").map((line) => `  ${line}`));
+  }
+  for (const ref of plan.references) {
+    const labelPart = ref.label.length > 0 ? ` (${ref.label})` : "";
+    lines.push(`  - [${ref.kind}] ${ref.url}${labelPart}`);
+  }
+  return lines;
+}
+
+function formatEpicProgressLines(progress: EpicProgress): string[] {
+  const summary =
+    progress.summary ??
+    (progress.listComplete
+      ? "no ratio (no non-cancelled tasks)"
+      : "no ratio (child list incomplete or contains unmapped stages)");
+  const lines = [`Epic progress: ${summary}`];
+  if (progress.cancelled > 0 && progress.summary === null) {
+    lines.push(`  Cancelled: ${progress.cancelled}`);
+  }
+  for (const child of progress.children) {
+    lines.push(`  - ${child.key} [${child.stage ?? "unmapped"}] ${child.title}`);
+  }
+  return lines;
+}
+
+function formatCheckpointLines(checkpoint: CheckpointRecord): string[] {
+  const code = checkpoint.code;
+  const codeParts: string[] = [code.availability];
+  if (code.branch !== null) codeParts.push(`branch ${code.branch}`);
+  if (code.revision !== null) codeParts.push(`revision ${code.revision}`);
+  if (code.remoteRef !== null) codeParts.push(`remote ${code.remoteRef}`);
+
+  const lines = [
+    `  Author:      ${checkpoint.author} at ${checkpoint.createdAt}`,
+  ];
+  if (checkpoint.phase !== null) lines.push(`  Phase:       ${checkpoint.phase}`);
+  lines.push(`  Completed:   ${checkpoint.completed}`);
+  lines.push("  Checks:");
+  for (const check of checkpoint.checks) {
+    const detail = check.detail !== null ? ` — ${check.detail}` : "";
+    lines.push(`    - ${check.result}: ${check.name}${detail}`);
+  }
+  lines.push(`  Remaining:   ${checkpoint.remaining}`);
+  lines.push(`  Next action: ${checkpoint.nextAction}`);
+  lines.push(`  Code:        ${codeParts.join(", ")} (reported by author)`);
+  for (const blocker of checkpoint.blockers) lines.push(`  Blocker:     ${blocker}`);
+  for (const decision of checkpoint.decisions) lines.push(`  Decision:    ${decision}`);
+  for (const item of checkpoint.evidence) lines.push(`  Evidence:    ${item}`);
+  return lines;
+}
+
+function formatHandoffLines(handoff: CardHandoff): string[] {
+  if (handoff.latest === null) {
+    const lines = ["Latest checkpoint: none recorded."];
+    if (handoff.invalidCount > 0) {
+      lines.push(`  Warning: ignored ${handoff.invalidCount} invalid checkpoint entr${handoff.invalidCount === 1 ? "y" : "ies"}.`);
+    }
+    return lines;
+  }
+  const lines = [
+    `Latest checkpoint (#${handoff.latest.id}, ${handoff.history.length} in history):`,
+    ...formatCheckpointLines(handoff.latest),
+  ];
+  if (handoff.invalidCount > 0) {
+    lines.push(`  Warning: ignored ${handoff.invalidCount} invalid checkpoint entr${handoff.invalidCount === 1 ? "y" : "ies"}.`);
+  }
+  lines.push(`  Note: ${handoff.note}`);
+  return lines;
+}
+
+export function formatCheckpointHuman(result: CheckpointMutationResult): string {
+  const lines = [
+    `Recorded checkpoint #${result.checkpoint.id} on ${result.cardKey} by ${result.checkpoint.author}.`,
+    ...formatCheckpointLines(result.checkpoint),
+    `Note: ${result.note}`,
+  ];
+  for (const warning of result.warnings) {
+    lines.push(`Warning [${warning.code}]: ${warning.message}`);
+  }
+  return lines.join("\n");
+}
+
+export function formatNeedsHuman(result: DependencyMutationResult): string {
+  const verb =
+    result.action === "add"
+      ? result.changed
+        ? `now depends on ${result.dependsOnKey}`
+        : `already depends on ${result.dependsOnKey}; nothing changed`
+      : result.changed
+        ? `no longer depends on ${result.dependsOnKey}`
+        : `did not depend on ${result.dependsOnKey}; nothing changed`;
+  const deps = result.card.dependencies.length > 0 ? result.card.dependencies.join(", ") : "none";
+  const lines = [`${result.card.key} (v${result.card.version}) ${verb}.`, `Depends on: ${deps}`];
+  for (const warning of result.warnings) {
+    lines.push(`Warning [${warning.code}]: ${warning.message}`);
+  }
   return lines.join("\n");
 }
 

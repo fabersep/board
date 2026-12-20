@@ -1,7 +1,11 @@
 import type {
   AccessMode,
+  AddCheckpointInput,
   AddCommentInput,
   AddLinkInput,
+  ChangeDependencyInput,
+  CheckpointRecord,
+  DependencyChange,
   CardComment,
   CardDetail,
   CardLink,
@@ -85,6 +89,16 @@ export interface BoardProvider {
    * Append a comment to a card after verifying active ownership (FR-04, FR-06, AC-69, AC-120).
    */
   addComment(input: AddCommentInput): Promise<CardComment>;
+
+  /**
+   * Append a validated checkpoint atomically; never changes stage, access or assignment (FR-10, AC-58, AC-63, AC-64).
+   */
+  addCheckpoint(input: AddCheckpointInput): Promise<CheckpointRecord>;
+
+  /**
+   * Idempotently add or remove a same-project dependency, rejecting missing tasks, self-links and cycles (FR-04, AC-71, AC-82).
+   */
+  changeDependency(input: ChangeDependencyInput, stageMapping: StageMapping): Promise<DependencyChange>;
 
   /**
    * Attach a typed link to a card after verifying active ownership (FR-04, FR-06).
