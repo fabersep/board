@@ -2,9 +2,9 @@
 
 A personal task board for developers and AI agents. Create a card in the terminal, continue from its key in an MCP client, and leave a checkpoint for the next session.
 
-**Approved specification.** Implementation is pending. The commands below describe the planned interface.
+**v0.1 release candidate.** Implemented and awaiting the owner's release review. Not published to npm yet. See the [release readiness report](docs/release/v0.1-readiness.md).
 
-## Planned quick start
+## Quick start
 
 Install once with Node.js 24 or newer. Run setup from any directory.
 
