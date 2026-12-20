@@ -103,7 +103,8 @@ describe("Compose engine checks (FR-12, AC-94)", () => {
         await withHome(name, async (home) => {
           const port = await freePort();
           await assert.rejects(
-            () => runProvisionCommand(opts(home, name, port, new ComposeVikunjaMethod({ env: methodEnv }))),
+            // Use a qualified platform so the remote check itself is exercised on any CI host.
+            () => runProvisionCommand({ ...opts(home, name, port, new ComposeVikunjaMethod({ env: methodEnv })), platform: QUALIFIED_PLATFORMS["install-compose"][0] ?? "darwin-arm64" }),
             (err: unknown) => isBoardError(err) && err.code === "UNSUPPORTED_OPERATION" && /another machine/.test(err.message),
             label,
           );
