@@ -15,9 +15,9 @@ export const BACKUP_GUIDE_DOC_PATH = "docs/backups.md";
  * qualified on this platform with automatic first access (AC-108, AC-132).
  */
 function installModeQualification(mode: InstallMode, platform = currentPlatform()): ProviderModeQualification {
-  const shipped = getInstallMethods().some((m) => m.mode === mode);
-  const q = shippedQualification(mode, platform);
-  const qualified = shipped && q.qualified && q.automaticFirstAccess;
+  const method = getInstallMethods().find((m) => m.mode === mode);
+  const q = method?.qualification(platform) ?? shippedQualification(mode, platform);
+  const qualified = method !== undefined && q.qualified && q.automaticFirstAccess;
   return qualified
     ? { mode, qualified: true }
     : { mode, qualified: false, reason: q.reason ?? `${mode} is not available in this release.` };

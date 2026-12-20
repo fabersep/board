@@ -14,7 +14,9 @@ import {
 import type { BoardProvider } from "../providers/contract.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
-import { loadManagedRecord } from "../provisioning/state.js";
+import { getInstallMethods } from "../provisioning/methods.js";
+import { currentPlatform } from "../provisioning/plans.js";
+import { loadManagedRecord, type ManagedRecord } from "../provisioning/state.js";
 import { createDefaultProvider as createTaskProvider } from "./tasks.js";
 
 /**
@@ -268,6 +270,9 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
               details: { ...record.storage, instanceDir: record.instanceDir },
             },
       );
+      if (record !== null) {
+        checks.push(await checkManagedService(record));
+      }
     } catch (err: unknown) {
       checks.push({ id: "managed_storage", label: "Managed storage", status: "fail", message: getErrorMessage(err) });
     }
@@ -371,4 +376,41 @@ export function formatDoctorHuman(report: DoctorReport): string {
   }
 
   return lines.join("\n");
+}
+
+/**
+ * Read-only status of a managed service (FR-12 Lifecycle). It verifies the recorded
+ * identity and never starts, stops or changes the service.
+ */
+async function checkManagedService(record: ManagedRecord): Promise<DiagnosticCheck> {
+  const label = "Managed service";
+  const resume = `repeat \`faber-board init --provider vikunja --install ${record.mode.replace("install-", "")} --profile ${record.profileName}\` to start it again`;
+  const method = getInstallMethods().find((m) => m.mode === record.mode);
+  if (method === undefined) {
+    return { id: "managed_service", label, status: "warn", message: `The ${record.mode} method is not available in this release; its data in ${record.instanceDir} is untouched.` };
+  }
+  try {
+    const status = await method.identify(
+      { profileName: record.profileName, instanceDir: record.instanceDir, port: record.port, baseUrl: record.baseUrl, platform: currentPlatform() },
+      record.identity,
+    );
+    switch (status.state) {
+      case "owned-running":
+        return {
+          id: "managed_service",
+          label,
+          status: "pass",
+          message: `Running at ${record.baseUrl} as verified process ${status.identity.pid ?? status.identity.ref}. To stop it: kill ${status.identity.pid ?? "<process ID>"}. Later, ${resume}.`,
+          details: { pid: status.identity.pid ?? null, startedAt: status.identity.startedAt },
+        };
+      case "owned-stopped":
+        return { id: "managed_service", label, status: "warn", message: `Stopped. Data is kept; ${resume}.` };
+      case "absent":
+        return { id: "managed_service", label, status: "fail", message: `The managed files in ${record.instanceDir} are missing. Board will not create a replacement instance.` };
+      case "ambiguous":
+        return { id: "managed_service", label, status: "fail", message: `Cannot verify the service at ${record.baseUrl}: ${status.reason}. Board will not stop, start or reuse it.` };
+    }
+  } catch (err: unknown) {
+    return { id: "managed_service", label, status: "fail", message: getErrorMessage(err) };
+  }
 }

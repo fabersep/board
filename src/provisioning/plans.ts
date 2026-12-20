@@ -13,6 +13,8 @@ export interface NativeArtifact {
   readonly binary: string;
   readonly url: string;
   readonly sha256: string;
+  /** Digest of the extracted executable, checked again before every launch. Required to qualify. */
+  readonly binarySha256?: string;
 }
 
 export const VIKUNJA_RELEASE = {
@@ -26,6 +28,7 @@ export const VIKUNJA_RELEASE = {
       binary: "vikunja-v2.9.1-darwin-10.15-arm64",
       url: "https://dl.vikunja.io/vikunja/v2.9.1/vikunja-v2.9.1-darwin-10.15-arm64-full.zip",
       sha256: "aa302b789287f99466001a611d7280486f5670092920c40ba8f04f4702d0be35",
+      binarySha256: "e8e17befed086c419994f8fdf2999bfa401dc7e951f84d14f5e31d8818d83e0f",
     },
     "darwin-x64": {
       asset: "vikunja-v2.9.1-darwin-10.15-amd64-full.zip",
@@ -67,7 +70,9 @@ export const VIKUNJA_RELEASE = {
  * a method card adds its platforms only after its disposable end-to-end run passes.
  */
 export const QUALIFIED_PLATFORMS: Readonly<Record<InstallMode, readonly string[]>> = {
-  "install-native": [],
+  // darwin-arm64: full native round trip passed (fresh download, digest check, PTY account,
+  // detached service, restart with data, identity checks). Other platforms stay hidden.
+  "install-native": ["darwin-arm64"],
   "install-compose": [],
 };
 

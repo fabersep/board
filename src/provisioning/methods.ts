@@ -1,10 +1,11 @@
+import { NativeVikunjaMethod } from "./native.js";
 import type { ProvisioningMethod } from "./types.js";
 
 /**
- * Installation methods shipped in this release. The native executable and Docker
- * Compose methods are added by their own qualification work; until then none are
- * registered and setup offers only SQLite and existing-server connections.
+ * Installation methods shipped in this release. Each method decides per platform
+ * whether it is qualified; unqualified pairs stay hidden from setup (AC-132).
+ * The Docker Compose method is added by its own qualification work.
  */
 export function getInstallMethods(): readonly ProvisioningMethod[] {
-  return [];
+  return [new NativeVikunjaMethod()];
 }

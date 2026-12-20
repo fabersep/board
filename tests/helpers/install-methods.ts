@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
+import { readProcessInfo } from "../../src/provisioning/native.js";
 import type {
   IdentityStatus,
   InstallPlanDetails,
@@ -210,7 +211,15 @@ export class HarnessMethod implements ProvisioningMethod {
       port: ctx.port,
       ...(this.options.failOnce !== undefined ? { failOnce: this.options.failOnce } : {}),
     });
-    return { kind: "process", ref: f.bin, startedAt: new Date().toISOString(), configPath: f.config, ...(proc.pid !== undefined ? { pid: proc.pid } : {}) };
+    // Record the identity the way the shipped native method checks it (executable, config, start time).
+    const info = proc.pid !== undefined ? await readProcessInfo(proc.pid) : null;
+    return {
+      kind: "process",
+      ref: f.bin,
+      startedAt: info?.startedAt ?? new Date().toISOString(),
+      configPath: f.config,
+      ...(proc.pid !== undefined ? { pid: proc.pid } : {}),
+    };
   }
 
   public async identify(ctx: ProvisioningContext, recorded: ManagedIdentity | null): Promise<IdentityStatus> {

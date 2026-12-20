@@ -9,6 +9,7 @@ import { loadBoardConfig } from "../src/config/store.js";
 import { isBoardError } from "../src/domain/errors.js";
 import { getProviderCatalogEntry } from "../src/providers/registry.js";
 import { runProvisionCommand, type ProvisionOptions } from "../src/provisioning/orchestrator.js";
+import { currentPlatform, QUALIFIED_PLATFORMS } from "../src/provisioning/plans.js";
 import { loadManagedRecord } from "../src/provisioning/state.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
 import { runCli } from "./helpers/boards.js";
@@ -54,21 +55,29 @@ function options(home: DisposableHome, extra: Partial<ProvisionOptions> & { meth
 }
 
 describe("Safe provider selection (FR-03, FR-12)", () => {
-  it("AC-91 / AC-132: offers no installation action until a method is qualified for this platform", async () => {
+  it("AC-91 / AC-132: offers an installation action only where a method is qualified for this platform", async () => {
     const vikunja = getProviderCatalogEntry("vikunja");
     assert.ok(vikunja !== undefined);
-    assert.deepEqual(vikunja.modes.filter((m) => m.qualified).map((m) => m.mode), ["connect"]);
+    const expected = ["connect", ...(QUALIFIED_PLATFORMS["install-native"].includes(currentPlatform()) ? ["install-native"] : [])];
+    assert.deepEqual(vikunja.modes.filter((m) => m.qualified).map((m) => m.mode), expected);
 
     await withWorkingSqlite(async (home) => {
       const preview = await runCli(["init", "--preview"], home);
-      assert.match(preview.stdout, /Vikunja \(vikunja\) \[modes: connect\]/);
-      assert.doesNotMatch(preview.stdout, /install-native|install-compose/);
+      assert.match(preview.stdout, new RegExp(`Vikunja \\(vikunja\\) \\[modes: ${expected.join(", ")}\\]`));
+      assert.doesNotMatch(preview.stdout, /install-compose/);
 
-      const res = await runCli(["init", "--provider", "vikunja", "--install", "native", "--yes"], home);
+      const res = await runCli(["init", "--provider", "vikunja", "--install", "compose", "--yes"], home);
       assert.equal(res.exitCode, 1);
-      assert.match(res.stderr, /No local Vikunja installation method is qualified/);
+      assert.match(res.stderr, /install-compose is not qualified|No local Vikunja installation method is qualified/);
       assert.match(res.stderr, /Local SQLite/);
       assert.match(res.stderr, /existing Vikunja server/);
+      await assertNothingCreated(home);
+
+      // A platform with no qualified method offers nothing but the safe alternatives.
+      await assert.rejects(
+        () => runProvisionCommand({ confirm: async () => true, platform: "freebsd-x64", pathOptions: { env: home.env } }),
+        rejectsWith("UNSUPPORTED_OPERATION", "No local Vikunja installation method is qualified for freebsd-x64"),
+      );
       await assertNothingCreated(home);
     });
   });

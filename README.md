@@ -19,5 +19,6 @@ Choose embedded SQLite, connect an existing Vikunja server, or start Vikunja loc
 - [Feature index](docs/features/README.md)
 - [Setup and task behavior](docs/features/01-core-board-and-mcp/prd.md)
 - [Acceptance criteria](docs/features/01-core-board-and-mcp/acceptance_criteria.md)
+- [Local Vikunja without Docker: install, status, stop and resume](docs/local-vikunja.md)
 - [Backup and recovery guidance](docs/backups.md)
 - [Provider comparison and selection criteria](docs/research/2026-12-19-provider-selection.md)
