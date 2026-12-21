@@ -15,7 +15,7 @@ FaberSEP Board is a standalone personal task board for developers and their chos
 ## Gates
 
 - Specs first: nothing is built before the project owner approves the Master PRD and feature PRD/acceptance criteria by name.
-- Open-source hygiene: CI must include a denylist check scanning tracked files **and** git history (`git log` authors and commit messages) to ensure zero personal data, personal emails, private repo names, internal server names, or private card references appear before publishing.
+- Open-source hygiene: CI runs `npm run check:privacy` over tracked files **and** git history (authors, committers and commit messages) with built-in patterns for personal emails, home paths, private keys and tokens. A private term list is optional (`--denylist-file` or `PRIVACY_DENYLIST`) and is never stored in the repository. Commits use the GitHub noreply identity; personal emails must never appear.
 - Private remote only: do not push, open pull requests, or make the repository public unless the project owner explicitly asks.
 
 ## Working here
