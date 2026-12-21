@@ -150,6 +150,15 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-180` | `FR-03` | Ask again after an invalid project key | Pending |
 | `AC-181` | `FR-03` | Offer to leave an empty project selection | Pending |
 | `AC-182` | `FR-03` | Explain how to retry a failed MCP registration | Pending |
+| `AC-183` | `FR-03` | Keep the saved project key on reconnect | Pending |
+| `AC-184` | `FR-03` | Keep the saved stage mapping on reconnect | Pending |
+| `AC-185` | `FR-03` | Suggest afresh for a different binding | Pending |
+| `AC-186` | `FR-03` | Show a changed project key | Pending |
+| `AC-187` | `FR-03` | Show a changed stage bucket | Pending |
+| `AC-188` | `FR-03` | Show a removed saved bucket | Pending |
+| `AC-189` | `FR-03` | Offer only real Vikunja projects | Pending |
+| `AC-190` | `FR-03` | Report unsupported credential storage early | Pending |
+| `AC-191` | `FR-03` | Show MCP registration help | Pending |
 
 ### Deprecated scenarios
 
@@ -255,7 +264,7 @@ Drive the guided SQLite, existing Vikunja and cancellation paths through a pseud
 - **WHEN:** The user runs `faber-board doctor`
 - **THEN:** The report identifies the managed database and attachment locations
 
-Automated guided setup checks are in the [terminal setup suite](../../../tests/init-guide.test.ts). The suite covers the SQLite default and next steps (AC-139, AC-155), real Vikunja selection and hidden token input (AC-140, AC-142, AC-146, AC-177), cancellation (AC-148, AC-149, AC-161, AC-169, AC-170), dedicated help (AC-154), and explicit choices and registration failure (AC-164, AC-168, AC-175, AC-176, AC-182). POSIX terminal checks require Python 3. The real Vikunja check also requires the pinned v2.9.1 test archive.
+Automated guided setup checks are in the [terminal setup suite](../../../tests/init-guide.test.ts). The suite covers the SQLite default and next steps (AC-139, AC-155), real Vikunja selection and hidden token input (AC-140, AC-142, AC-146, AC-177), cancellation (AC-148, AC-149, AC-161, AC-169, AC-170), dedicated help (AC-154), and explicit choices and registration failure (AC-164, AC-168, AC-175, AC-176, AC-182). Checks against an in-process stand-in server cover reconnect defaults and shown changes (AC-160, AC-183–AC-188), stale plans and staged-token cleanup (AC-163, AC-172–AC-174), token, project and key problems (AC-166, AC-178–AC-181), filtering of saved filters (AC-189), unsupported credential storage (AC-190) and registration help (AC-191). POSIX terminal checks require Python 3. The real Vikunja check also requires the pinned v2.9.1 test archive.
 
 #### Scenario AC-139: Select SQLite by default
 - **GIVEN:** A clean environment has interactive input and output
@@ -456,6 +465,51 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **GIVEN:** A verified guided setup activates but registering one selected MCP client fails
 - **WHEN:** The user reads the completion report
 - **THEN:** The report identifies the failed client and how to retry its registration
+
+#### Scenario AC-183: Keep the saved project key on reconnect
+- **GIVEN:** An existing Vikunja connection profile has a project key that differs from the suggestion
+- **WHEN:** The user reconnects the same server, project and view through the guide and accepts the key default
+- **THEN:** The active profile retains its saved project key
+
+#### Scenario AC-184: Keep the saved stage mapping on reconnect
+- **GIVEN:** An existing Vikunja connection profile has bucket choices that differ from the suggestions
+- **WHEN:** The user reconnects the same server, project and view through the guide and accepts the mapping
+- **THEN:** The active profile retains its saved stage mapping
+
+#### Scenario AC-185: Suggest afresh for a different binding
+- **GIVEN:** The chosen Vikunja connection profile points at another server, project or view
+- **WHEN:** The user reaches the project-key prompt
+- **THEN:** The guide offers the suggestion for the selected project instead of the saved key
+
+#### Scenario AC-186: Show a changed project key
+- **GIVEN:** The chosen existing connection profile has a saved project key
+- **WHEN:** The user enters a different key and reaches final confirmation
+- **THEN:** The summary shows the old and new keys
+
+#### Scenario AC-187: Show a changed stage bucket
+- **GIVEN:** The chosen existing connection profile maps a stage to a bucket
+- **WHEN:** The user selects a different bucket and reaches final confirmation
+- **THEN:** The summary shows the old and new buckets for that stage
+
+#### Scenario AC-188: Show a removed saved bucket
+- **GIVEN:** A bucket in the saved stage mapping no longer exists on the saved view
+- **WHEN:** The user reconnects that profile and reaches final confirmation
+- **THEN:** The summary shows the change for the affected stage
+
+#### Scenario AC-189: Offer only real Vikunja projects
+- **GIVEN:** The server lists Favorites or saved filters together with projects
+- **WHEN:** Guided discovery lists projects
+- **THEN:** Favorites and saved filters are not selectable
+
+#### Scenario AC-190: Report unsupported credential storage early
+- **GIVEN:** Private credential storage is unsupported on the platform
+- **WHEN:** The user chooses existing Vikunja in the guide
+- **THEN:** The guide reports that the option is unavailable before asking for an address or token
+
+#### Scenario AC-191: Show MCP registration help
+- **GIVEN:** The CLI is installed
+- **WHEN:** The user runs `faber-board mcp register --help` or `faber-board mcp register -h`
+- **THEN:** Registration help lists `--client`, `--profile`, `--access`, `--preview` and `--json` and exits successfully without reading or changing configuration
 
 ### FR-12 — Managed local installation
 

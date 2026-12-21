@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
+import { assertCredentialStorageSupported } from "../config/credentials.js";
 import { resolveBoardPaths } from "../config/paths.js";
 import { DEFAULT_PROFILE_NAME, loadBoardConfig } from "../config/store.js";
 import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
@@ -206,8 +207,11 @@ async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<nu
 async function discover(prompts: Prompts, http: VikunjaHttp, identity: string): Promise<VikunjaBinding | undefined> {
   let page = 1;
   while (true) {
-    const { projects, hasNext } = await listVikunjaProjects(http, page);
-    if (projects.length === 0 && page === 1) {
+    const listed = await listVikunjaProjects(http, page);
+    const { hasNext } = listed;
+    // Vikunja also lists Favorites and saved filters here, with negative IDs.
+    const projects = listed.projects.filter((project) => project.id > 0);
+    if (projects.length === 0 && page === 1 && !hasNext) {
       print("No accessible Vikunja projects. Ask the operator for access to a project with a Kanban view.");
       if ((await prompts.ask("Return to provider selection or quit? [back/quit]: ")).toLowerCase() === "quit") throw new SetupCancelled();
       return undefined;
@@ -250,7 +254,36 @@ function mappingSummary(binding: VikunjaBinding): string {
   }).join("\n");
 }
 
+function sameConnection(previous: ConnectionProfile, baseUrl: string, binding: VikunjaBinding): boolean {
+  return previous.baseUrl === baseUrl && previous.remoteProjectId === binding.project.id
+    && previous.remoteViewId === binding.view.id;
+}
+
+function profileChanges(previous: ConnectionProfile, baseUrl: string, binding: VikunjaBinding, key: string): readonly string[] {
+  const same = sameConnection(previous, baseUrl, binding);
+  const label = (id: string | undefined, current: boolean): string => {
+    if (id === undefined) return "(unmapped)";
+    const bucket = current ? binding.buckets.find((entry) => String(entry.id) === id) : undefined;
+    return bucket === undefined ? `bucket #${id}` : `${bucket.title} (#${id})`;
+  };
+  const changes = previous.projectKey === key ? [] : [`  Project key: ${previous.projectKey} → ${key}`];
+  for (const stage of CANONICAL_STAGES) {
+    const before = previous.stageMapping[stage];
+    const after = binding.stageMapping[stage];
+    // Bucket IDs from another server, project or view never name the same bucket.
+    if (before === after && (same || before === undefined)) continue;
+    changes.push(`  ${stage}: ${label(before, same)} → ${label(after, true)}`);
+  }
+  return changes;
+}
+
 async function setupConnection(prompts: Prompts, options: GuidedOptions): Promise<number | undefined> {
+  try {
+    assertCredentialStorageSupported();
+  } catch (error) {
+    print(`Connecting an existing Vikunja is unavailable on this platform. ${getErrorMessage(error)}`);
+    return undefined;
+  }
   let baseUrl: string;
   while (true) {
     const address = await prompts.ask("Vikunja URL (or back): ");
@@ -281,9 +314,19 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
     return undefined;
   }
   if (discovered === undefined) return undefined;
+  const profile = await selectProfile(prompts, "connect", options);
+  const saved = profile.previous !== undefined && sameConnection(profile.previous, baseUrl, discovered)
+    ? profile.previous
+    : undefined;
   const overrides: Record<string, string> = Object.create(null) as Record<string, string>;
-  let binding = discovered;
-  print(`Suggested stage mapping:\n${mappingSummary(binding)}`);
+  for (const [stage, id] of Object.entries(saved?.stageMapping ?? {})) {
+    if (discovered.buckets.some((bucket) => String(bucket.id) === id)) overrides[stage] = id;
+  }
+  let binding: VikunjaBinding = {
+    ...discovered,
+    stageMapping: buildStageMapping(discovered.buckets, discovered.view.done_bucket_id, overrides),
+  };
+  print(`${saved === undefined ? "Suggested" : "Saved"} stage mapping:\n${mappingSummary(binding)}`);
   for (const bucket of binding.buckets) print(`  Bucket ${bucket.id}: ${bucket.title}`);
   while (true) {
     const entry = await prompts.ask("Override stage=bucket ID [Enter to continue]: ");
@@ -300,14 +343,14 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
       print(getErrorMessage(error));
     }
   }
-  const suggested = suggestVikunjaKey(binding.project);
+  const suggested = saved?.projectKey ?? suggestVikunjaKey(binding.project);
   let key: string;
   while (true) {
     key = (await prompts.ask(`Project key [${suggested}]: `)) || suggested;
     if (PROJECT_KEY_RE.test(key)) break;
     print("Use 1–16 letters and digits, starting with a letter.");
   }
-  const profile = await selectProfile(prompts, "connect", options);
+  const changes = profile.previous === undefined ? [] : profileChanges(profile.previous, baseUrl, binding, key);
   const clients = await selectClients(prompts, options.clients);
   const locations = resolveBoardPaths();
   await confirm(prompts, profile, clients, [
@@ -320,6 +363,7 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
     `Config: ${locations.configFile}`,
     `Private credential storage: ${locations.credentialsDir}`,
     `Stage mapping:\n${mappingSummary(binding)}`,
+    changes.length === 0 ? "" : `Changes to the saved profile:\n${changes.join("\n")}`,
   ].filter(Boolean).join("\n"));
   const result = await runVikunjaConnectCommand({
     baseUrl, readToken: async () => token, project: String(binding.project.id), viewId: binding.view.id,

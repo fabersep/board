@@ -19,8 +19,9 @@ Choose embedded SQLite, connect an existing Vikunja server, or start Vikunja loc
 
 1. In Vikunja, open **Settings > API Tokens** and create a token with access to your project and Kanban view. Give the token write permissions only if Board should make changes.
 2. Run `faber-board init` in your terminal and choose **Connect existing Vikunja**. Enter the server URL and paste the token at the hidden prompt. Use HTTPS for remote servers.
-3. Choose the project and Kanban view by ID. Check the suggested stage-to-bucket mapping and override any row you want to change. Keep the suggested project key or enter your own.
-4. Choose a profile and access level. Read is the default for a new profile. Select any MCP clients you want to configure, review the plan, and confirm.
+3. Choose the project and Kanban view by ID, then a profile and access level. Read is the default for a new profile.
+4. Check the stage-to-bucket mapping and override any row you want to change. Keep the offered project key or enter your own. Reconnecting a profile to the same server, project and view offers its saved mapping and key.
+5. Select any MCP clients you want to configure, review the plan, and confirm.
 
 For an explicit connection in a script or agent terminal, specify the provider and project. The API token comes from the hidden prompt or `FABER_BOARD_VIKUNJA_TOKEN` in a noninteractive environment.
 

@@ -136,6 +136,19 @@ function initUsage(): string {
   ].join("\n");
 }
 
+function mcpRegisterUsage(): string {
+  return [
+    "Usage: faber-board mcp register --client <name> [options]",
+    "",
+    `  --client <${MCP_CLIENTS.join("|")}>  Client to register (repeatable, required)`,
+    "  --profile <name>               Select a configured profile (default: active)",
+    "  --access <read|write>          Access for the registered server (default: read)",
+    "  --preview                      Show the changes without writing them",
+    "  --json                         Output structured JSON",
+    "  -h, --help                     Show registration help",
+  ].join("\n");
+}
+
 function parseProvider(value: string | undefined): ProviderKind | undefined {
   if (value === undefined) {
     return undefined;
@@ -993,8 +1006,13 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           access: { type: "string" },
           preview: { type: "boolean", default: false },
           json: { type: "boolean", default: false },
+          help: { type: "boolean", short: "h", default: false },
         },
       });
+      if (parsed.values.help) {
+        process.stdout.write(`${mcpRegisterUsage()}\n`);
+        return 0;
+      }
       const clients = (parsed.values.client ?? []).map(parseMcpClient);
       if (clients.length === 0) {
         throw new BoardError({
