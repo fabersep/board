@@ -229,7 +229,7 @@ describe("Preview, confirmation and preflight protect existing state (FR-12)", (
 });
 
 describe("Failed verification keeps the working connection (FR-12 Verify)", () => {
-  it("AC-99: a readiness timeout leaves the original connection active and records a resume point", async () => {
+  it("AC-99: a readiness timeout leaves the original connection active and records a resume point", { skip: process.platform === "win32" ? "local installation is refused on Windows before this step" : false }, async () => {
     await withWorkingSqlite(async (home) => {
       const method = new StubMethod({ behavior: "silent" });
       await assert.rejects(
@@ -249,7 +249,7 @@ describe("Failed verification keeps the working connection (FR-12 Verify)", () =
     });
   });
 
-  it("AC-111: refuses to activate an instance with public registration enabled", async () => {
+  it("AC-111: refuses to activate an instance with public registration enabled", { skip: process.platform === "win32" ? "local installation is refused on Windows before this step" : false }, async () => {
     await withWorkingSqlite(async (home) => {
       const method = new StubMethod({ behavior: "registration-open" });
       try {
