@@ -25,7 +25,9 @@ const env = {
   npm_config_cache: path.join(root, "npm-cache"),
 };
 const binDir = isWindows ? prefix : path.join(prefix, "bin");
-env.PATH = `${binDir}${path.delimiter}${env.PATH}`;
+// Windows names the variable "Path"; keep the existing key so the search path is not lost.
+const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+env[pathKey] = `${binDir}${path.delimiter}${env[pathKey] ?? ""}`;
 
 let failures = 0;
 function check(name, ok, detail = "") {
