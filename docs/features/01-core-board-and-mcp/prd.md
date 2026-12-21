@@ -14,6 +14,8 @@ last_updated: 2026-12-21
 
 > The selection and address revision (FR-03, FR-12, OQ-18–OQ-20, AC-192–AC-215 and the changed AC-112, AC-140, AC-150, AC-152, AC-181 and AC-190) was approved for implementation on 2026-12-21.
 
+> The list and diagnostics revision (FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and the changed AC-01) is proposed and awaits approval.
+
 ## 1. Capability Scope Matrix
 
 | Capability | Target | Priority | Caller | Status |
@@ -43,10 +45,12 @@ A developer who just wants a personal board should not need a server. A develope
 ### FR-01: Cards and stages
 
 - The selected board is the source of truth. A stable card key resolves within its configured board. Reject ambiguous keys and identify the active board on reads. Never search another provider silently.
-- A card has a project, key, title, description, stage, task or epic type, optional assignment, priority (1–5), labels, optional start and due dates, dependencies, comments, links and optional parent. Dates are informational. CLI and MCP preserve the same values.
+- A card has a project, key, title, description, stage, task or epic type, optional assignment, priority (1–5, or unset when the native board has none for the card), labels, optional start and due dates, dependencies, comments, links and optional parent. Dates are informational. CLI and MCP preserve the same values.
 - Map native columns to ideas, backlog, ready, in progress, in review, waiting for a person, waiting for release, done and cancelled. The public stage names are `ideas`, `backlog`, `ready`, `in_progress`, `in_review`, `waiting_human`, `waiting_release`, `done` and `cancelled`. Active means ready, in progress, in review or waiting for a person.
 - A Vikunja list must surface a retrieval failure when bucket totals cannot be reconciled. Card reads warn when the configured view is incomplete.
 - Surface unmapped columns on reads. Refuse moves to an unmapped destination and list configured stages. Only done satisfies a blocker. A cancelled prerequisite stays unresolved until explicitly removed.
+- `unmapped` is a list filter, not a stage. It returns the cards whose native column has no stage, each with its column name. It is refused everywhere a stage is set.
+- A priority that is not set on the native board is reported as unset, never as a level: `--json` and MCP return null, and text output shows `p-` in lists and `unset` on a card. A priority filter never matches such a card. A card created through Board without a priority still gets 3.
 
 - For Vikunja, bind each project mapping to one selected Kanban view. Read and move buckets only in that view. A task satisfies a dependency only when the mapped done bucket and native completion flag agree it is complete. Cancellation requires a separate cancelled bucket and a cleared flag. Clear the flag when reopening. Verify both values after a move. A mismatch or partial write is a visible conflict that cannot unblock work. Re-read before repair and never silently rewrite unrelated views.
 
@@ -81,12 +85,14 @@ A developer who just wants a personal board should not need a server. A develope
   - Redirects are refused, so credentials never follow one.
 - **New local Vikunja.** Offer each qualified local method separately (FR-12). Do not ask for an existing server address, Compose file or API token.
 - After verification, activate a named connection and optionally register the stdio MCP entry only in selected clients, preserving unrelated entries. Show the active provider, project, access and how to open the board. Switching requires explicit selection, preserves earlier configurations and copies no tasks. Setup refuses a profile name already used by another provider or setup mode. Client registration preserves unrelated settings and refuses a file when it cannot make a safe update.
-- `faber-board doctor` checks configuration, service readiness, credential access, stage mappings, private storage permissions, audit writability and provider capabilities. Report actionable pass, warning or failure results. Diagnostics never mutate user projects.
+- `faber-board doctor` checks configuration, service readiness, credential access, stage mappings, private storage permissions, audit writability and provider capabilities. Report actionable pass, warning or failure results. Diagnostics never mutate user projects. Doctor reports the profile's access. For a write profile it says that the provider's write permission was not tested, and it never writes to find out. Doctor and the guided setup summary name each unmapped column that holds cards, with its card count. Doctor reports this as a warning.
 - After setup and in `faber-board doctor`, identify the active provider and link to the [backup guide](../../backups.md). For Local SQLite, show the absolute database path to the local user. For managed Vikunja, also show the database and attachment locations (paths or named volumes) and service status. For all Vikunja installations, direct the operator to the service backup procedure including attachments, even if Vikunja uses SQLite internally. Keep credentials and configuration contents out of the report.
 
 ### FR-04: CLI and local MCP
 
-- Offer `board_list`, `board_show`, `board_add`, `board_edit`, `board_move`, `board_comment`, `board_link` and `board_needs` and equivalent CLI commands with human and `--json` output. List by project, stage, active state, parent, assignee, priority, label or updates since a timestamp.
+- Offer `board_list`, `board_show`, `board_add`, `board_edit`, `board_move`, `board_comment`, `board_link` and `board_needs` and equivalent CLI commands with human and `--json` output. List by project, stage (or `unmapped`), active state, parent, assignee, priority, label or updates since a timestamp.
+- A list returns 50 cards by default and 200 at most. Every result states how many cards match and whether some were left out. When some were, it gives the offset that continues the list, and text output names the `--offset` value. `--offset` in the CLI and `offset` in MCP skip that many matching cards in the same order. Pages are not a snapshot: a card updated between two requests can appear twice or be missed.
+- `faber-board <command> --help` and `-h` show that command's usage and options without reading or changing configuration. `faber-board --help` includes the list filters.
 - Support typed links to PRs, specs and other evidence. Allow writers to add or remove same-project task dependencies. Reject missing tasks, self-links and cycles. Repeated additions do not duplicate a dependency.
 - MCP uses standard output for JSON-RPC only. Setup, credentials, host actions, developer transfers and provider switching stay outside MCP. No deletion tools.
 
@@ -180,6 +186,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-18 | Accept plain HTTP on private addresses and leave remote plain HTTP to the user | Local servers work without certificates. Remote use needs explicit, saved consent. Replaces the HTTPS-only rule. |
 | OQ-19 | Selection by keys instead of typed numbers | One interaction for every choice. |
 | OQ-20 | Two provider choices, then the Vikunja options | A shorter first screen. |
+| OQ-21 | Proposed: offer `unmapped` as a read-only list filter | A column added later in Vikunja stays reachable without repeating setup. |
+| OQ-22 | Proposed: continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
 
 ## 8. Review & Approval Record
 
