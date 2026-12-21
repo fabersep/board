@@ -93,6 +93,36 @@ describe(
       });
     });
 
+    it("AC-137: lists exactly one full bucket page (50) and one card past it (51) once each", async () => {
+      await withBoard(async (board) => {
+        const project = board.vikunja;
+        assert.ok(project !== undefined);
+        const pathOptions = { env: board.home.env };
+        const ids: number[] = [];
+        const addCards = async (count: number): Promise<void> => {
+          for (let i = 0; i < count; i++) {
+            const result = await v.api("PUT", `/projects/${project.projectId}/tasks`, { title: `Boundary ${ids.length}` }, v.adminToken);
+            assert.equal(result.status, 201);
+            ids.push((result.json as { id: number }).id);
+          }
+        };
+        const expectAll = async (): Promise<void> => {
+          const expected = ids.map((id) => `${board.projectKey}-${id}`).sort();
+          const listed = await runListCommand({ pathOptions, limit: 100 });
+          assert.deepEqual(listed.cards.map((card) => card.key).sort(), expected, `all ${ids.length} cards, each once`);
+          const last = await runShowCommand({ pathOptions, cardKey: expected.at(-1) ?? "" });
+          assert.ok(last.card.stage !== null);
+          const filtered = await runListCommand({ pathOptions, stage: last.card.stage, limit: 100 });
+          assert.equal(filtered.cards.length, ids.length, "stage-filtered read sees the same cards");
+        };
+
+        await addCards(50);
+        await expectAll();
+        await addCards(1);
+        await expectAll();
+      });
+    });
+
     it("AC-135: preserves profile setup kinds in both directions", async () => {
       await withBoard(async (board) => {
         const remote = { env: board.home.env };
