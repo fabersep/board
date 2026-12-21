@@ -21,6 +21,7 @@ export interface VikunjaHttpOptions {
   readonly baseUrl: string;
   readonly token: string;
   readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
   /** Backoff base in milliseconds between read attempts (tests shorten it). */
   readonly backoffMs?: number;
 }
@@ -89,11 +90,13 @@ export class VikunjaHttp {
   private readonly token: string;
   private readonly timeoutMs: number;
   private readonly backoffMs: number;
+  private readonly signal: AbortSignal | undefined;
 
   public constructor(options: VikunjaHttpOptions) {
     this.baseUrl = normalizeVikunjaBaseUrl(options.baseUrl);
     this.token = options.token;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.signal = options.signal;
     this.backoffMs = options.backoffMs ?? 250;
   }
 
@@ -104,7 +107,7 @@ export class VikunjaHttp {
         return await this.send<T>("GET", path, undefined);
       } catch (err: unknown) {
         lastError = err;
-        if (!this.isTransientReadFailure(err) || attempt === MAX_ATTEMPTS) {
+        if (this.signal?.aborted || !this.isTransientReadFailure(err) || attempt === MAX_ATTEMPTS) {
           break;
         }
         await sleep(this.backoffMs * 2 ** (attempt - 1));
@@ -147,12 +150,13 @@ export class VikunjaHttp {
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
+    const deadline = AbortSignal.timeout(this.timeoutMs);
     const res = await fetch(`${this.baseUrl}/api/v1${path}`, {
       method,
       headers,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       redirect: "error",
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: this.signal === undefined ? deadline : AbortSignal.any([this.signal, deadline]),
     });
     const text = await res.text();
     let parsed: unknown = null;
