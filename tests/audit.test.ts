@@ -2,6 +2,7 @@ import * as assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 import { JsonlAuditLogger, readAuditRecords } from "../src/audit/logger.js";
 import { createDisposableHome } from "./helpers/disposable.js";
@@ -58,7 +59,7 @@ describe("Audit logger (FR-07)", () => {
       const loggerModulePath = path.resolve("dist/audit/logger.js");
 
       const workerScript = `
-        import { JsonlAuditLogger } from ${JSON.stringify(loggerModulePath)};
+        import { JsonlAuditLogger } from ${JSON.stringify(pathToFileURL(loggerModulePath).href)};
         const logFile = process.env.TEST_AUDIT_LOG;
         const workerId = process.env.TEST_WORKER_ID;
         const count = Number(process.env.TEST_COUNT);

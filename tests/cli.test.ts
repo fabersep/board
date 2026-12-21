@@ -166,7 +166,8 @@ describe("CLI init, preview, and doctor (FR-03, FR-05)", () => {
       assert.equal(byId.get("connectivity")?.status, "pass");
       assert.equal(byId.get("credentials")?.status, "pass");
       assert.equal(byId.get("stage_mappings")?.status, "pass");
-      assert.equal(byId.get("permissions")?.status, "pass");
+      // Windows ACLs cannot be verified yet, so doctor warns there instead of passing.
+      assert.equal(byId.get("permissions")?.status, process.platform === "win32" ? "warn" : "pass");
       assert.equal(byId.get("audit_log")?.status, "pass");
 
       // On POSIX, verify insecure permissions trigger a fail check.

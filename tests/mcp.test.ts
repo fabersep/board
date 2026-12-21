@@ -307,7 +307,10 @@ describe("MCP client registration (FR-03, AC-11, AC-12)", () => {
       assert.equal(again.match(/^\[mcp_servers\.faber-board\]$/gm)?.length, 1);
       assert.match(again, /"--access", "read"\]/);
       assert.match(again, /\[mcp_servers\.other\]/);
-      assert.equal((await fs.stat(files.codex ?? "")).mode & 0o777, 0o600, "file mode preserved");
+      if (process.platform !== "win32") {
+        // POSIX permission bits do not exist on Windows.
+        assert.equal((await fs.stat(files.codex ?? "")).mode & 0o777, 0o600, "file mode preserved");
+      }
     } finally {
       await home.cleanup();
     }

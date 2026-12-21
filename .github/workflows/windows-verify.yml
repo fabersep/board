@@ -1,0 +1,52 @@
+name: Windows verification
+
+# Runs the full test suite and a packed-CLI smoke test on a disposable
+# GitHub-hosted Windows runner. No secrets are used.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["verify/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Platform
+        run: |
+          node -p "process.platform + ' ' + process.arch + ' ' + process.version + ' ' + require('os').release()"
+          cmd /c ver
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test (full suite; Vikunja and installer suites skip without their prerequisites)
+        run: npm test
+
+      - name: AC-41 concurrent audit writes, repeated 5 times
+        shell: pwsh
+        run: |
+          for ($i = 1; $i -le 5; $i++) {
+            node --test --test-name-pattern "AC-41" dist-test/tests/audit.test.js
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Packed CLI smoke test (SQLite, MCP, doctor, credential and installer refusal)
+        run: node .github/windows/packed-cli-smoke.mjs
