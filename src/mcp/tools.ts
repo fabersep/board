@@ -8,6 +8,7 @@ import {
   validatePositiveInt,
   validatePriority,
   validateStage,
+  validateStageFilter,
 } from "../domain/validation.js";
 import {
   runAddCommand,
@@ -79,7 +80,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     true,
     schema({
       project: { type: "string" },
-      stage: STAGE,
+      stage: { type: "string", enum: [...CANONICAL_STAGES, "unmapped"], description: "A stage, or unmapped for cards whose column has none." },
       active: { type: "boolean", description: "Only ready, in progress, in review or waiting for a person." },
       parent: { type: "string", description: "Epic key." },
       assignee: { type: "string" },
@@ -87,6 +88,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       label: { type: "string" },
       updatedSince: { type: "string", description: "ISO-8601 timestamp." },
       limit: { type: "integer", minimum: 1, maximum: 200 },
+      offset: { type: "integer", minimum: 0, description: "Continue a cut-off list from the returned nextOffset." },
     }),
   ),
   tool(
@@ -344,12 +346,17 @@ export async function callTool(name: string, rawArgs: unknown, ctx: ToolContext)
     return s === undefined ? undefined : validateStage(s);
   };
 
+  const stageFilter = () => {
+    const s = str(args, "stage");
+    return s === undefined ? undefined : validateStageFilter(s);
+  };
+
   switch (name) {
     case "board_list":
       return runListCommand({
         ...base,
         ...opt("projectKey", str(args, "project")),
-        ...opt("stage", stage(false)),
+        ...opt("stage", stageFilter()),
         ...(bool(args, "active") === true ? { active: true } : {}),
         ...opt("parentKey", str(args, "parent")),
         ...opt("assignee", str(args, "assignee")),
@@ -357,6 +364,7 @@ export async function callTool(name: string, rawArgs: unknown, ctx: ToolContext)
         ...opt("label", str(args, "label")),
         ...opt("updatedSince", str(args, "updatedSince")),
         ...opt("limit", int(args, "limit")),
+        ...opt("offset", int(args, "offset")),
       });
     case "board_show":
       return runShowCommand({ ...base, cardKey: str(args, "key", true) });

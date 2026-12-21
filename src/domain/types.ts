@@ -134,6 +134,8 @@ export interface ProviderHealthReport {
   readonly databasePath?: string;
   readonly attachmentPath?: string;
   readonly storageNote?: string;
+  /** Native columns that have no stage and hold cards. */
+  readonly unmappedColumns?: readonly UnmappedColumn[];
 }
 
 export interface DoctorReport {
@@ -209,7 +211,8 @@ export interface CardRecord {
   readonly unmappedStage: boolean;
   readonly type: CardType;
   readonly assignee: string | null;
-  readonly priority: number;
+  /** Null when the native board has no priority set for the card. */
+  readonly priority: number | null;
   readonly labels: readonly string[];
   readonly dependencies: readonly string[];
   readonly startDate: string | null;
@@ -319,9 +322,24 @@ export interface CardDetail extends CardRecord {
   readonly epicProgress: EpicProgress | null;
 }
 
+/** A list may also ask for the cards whose native column has no stage. */
+export type StageFilter = CanonicalStage | "unmapped";
+
+export interface CardPage {
+  readonly cards: readonly CardRecord[];
+  /** All matching cards, including those outside this page. */
+  readonly total: number;
+}
+
+export interface UnmappedColumn {
+  readonly name: string;
+  readonly cardCount: number;
+}
+
 export interface ListCardsFilter {
   readonly projectKey: string;
-  readonly stage?: CanonicalStage;
+  readonly stage?: StageFilter;
+  readonly offset?: number;
   readonly active?: boolean;
   readonly parentKey?: string;
   readonly assignee?: string;
@@ -417,6 +435,10 @@ export interface ListCardsResult {
   readonly ownershipBoundary: string;
   readonly cards: readonly CardRecord[];
   readonly limit: number;
+  readonly offset: number;
+  readonly total: number;
+  /** Offset that continues the list, or null when no card was left out. */
+  readonly nextOffset: number | null;
 }
 
 export interface ShowCardResult {

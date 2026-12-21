@@ -57,6 +57,10 @@ Vikunja groups API token permissions. Tick these entries for the access you want
 - Any other plain HTTP address counts as remote, including names that resolve to a private address. The guide warns and asks first. Scripts need `--allow-insecure-http`. Board saves your consent for that exact address only.
 - Without `http://` or `https://`, Board uses HTTP for local and private addresses and HTTPS for the rest.
 
+## Everyday use
+
+`faber-board list` shows 50 cards (`--limit`, up to 200). When more match, it names the `--offset` that continues the list. `--stage unmapped` lists the cards in columns that have no stage, and `faber-board doctor` names those columns. A card without a priority shows `p-`. Run `faber-board <command> --help` for the options of a command.
+
 ## Documentation
 
 - [Product and scope](docs/master-prd.md)

@@ -215,6 +215,27 @@ function mappingRows(binding: VikunjaBinding): readonly Row[] {
 }
 
 /** Apply the address rule before any token is requested (FR-03). */
+/** Columns without a stage that hold cards, with their card counts (read only). */
+async function unmappedColumnRows(http: VikunjaHttp, binding: VikunjaBinding): Promise<readonly Row[]> {
+  const mapped = new Set(Object.values(binding.stageMapping));
+  if (binding.buckets.every((bucket) => mapped.has(String(bucket.id)))) return [];
+  let columns: { id: number; title: string; count?: number; tasks?: unknown[] | null }[];
+  try {
+    columns = (await http.get<typeof columns | null>(
+      `/projects/${binding.project.id}/views/${binding.view.id}/tasks?page=1&per_page=1`,
+    )).data ?? [];
+  } catch (error) {
+    if (!isBoardError(error)) throw error;
+    return [["Unmapped columns", "card counts could not be read"]];
+  }
+  const rows = columns
+    .filter((column) => !mapped.has(String(column.id)))
+    .map((column) => ({ title: column.title, count: column.count ?? column.tasks?.length ?? 0 }))
+    .filter((column) => column.count > 0)
+    .map((column): Row => ["", `${column.title}: ${column.count} cards`]);
+  return rows.length === 0 ? [] : [["Unmapped columns", ""], ...rows];
+}
+
 async function askAddress(prompts: Prompts): Promise<string | undefined> {
   while (true) {
     const address = await prompts.askOrBack("Vikunja address");
@@ -352,6 +373,7 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
   const changes = profile.previous === undefined ? [] : profileChanges(profile.previous, baseUrl, binding, key);
   const clients = await selectClients(prompts, options.clients);
   const locations = resolveBoardPaths();
+  const unmapped = await unmappedColumnRows(http, binding);
   await confirm(prompts, profile, clients, "Vikunja Connection Plan", [
     ["Server", baseUrl, network === null ? "" : `not encrypted, ${network} address`],
     ["Project", `${binding.project.title} (#${binding.project.id}) as ${key}`],
@@ -364,6 +386,7 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
     ["Data", "", "cards stay on the Vikunja server"],
     ["Stage mapping", ""],
     ...mappingRows(binding),
+    ...unmapped,
     ...(changes.length === 0 ? [] : [["Changes to the saved profile", ""] as const, ...changes.map((change) => ["", change] as const)]),
   ]);
   const result = await runVikunjaConnectCommand({

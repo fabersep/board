@@ -232,6 +232,7 @@ async function startFakeVikunja() {
       { id: 11, title: "Done" }, { id: 12, title: "Doing" },
     ],
     bucketReads: 0,
+    cardCounts: {} as Record<number, number>,
     onBucketRead: async (_read: number): Promise<void> => {},
   };
   const server = createServer((request, response) => {
@@ -253,7 +254,7 @@ async function startFakeVikunja() {
         await state.onBucketRead(state.bucketReads += 1);
         return send(200, state.buckets);
       }
-      if (buckets === "tasks") return send(200, state.buckets.map((bucket) => ({ ...bucket, count: 0, tasks: [] })));
+      if (buckets === "tasks") return send(200, state.buckets.map((bucket) => ({ ...bucket, count: state.cardCounts[bucket.id] ?? 0, tasks: [] })));
       if (viewId !== undefined) return send(200, state.views.get(Number(projectId))?.find(({ id }) => String(id) === viewId));
       if (views === "views") return send(200, state.views.get(Number(projectId)) ?? []);
       const project = state.pages.flat().find((entry) => String(entry.id) === projectId);
@@ -325,6 +326,19 @@ it("AC-160, AC-183, AC-184: reconnect defaults keep write access, key and mappin
     assert.equal(profile?.access, "write");
     assert.equal(profile?.projectKey, "WORK");
     assert.deepEqual(profile?.stageMapping, saved.profile.stageMapping);
+  });
+});
+
+it("AC-223: the summary names unmapped columns that hold cards", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    fake.state.cardCounts = { 9: 7 };
+    const result = await guideAndCheckTokens(home, [
+      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    const summary = result.output.slice(result.output.indexOf("Vikunja Connection Plan"));
+    assert.match(summary, /Unmapped columns/);
+    assert.match(summary, /Icebox: 7 cards/);
   });
 });
 

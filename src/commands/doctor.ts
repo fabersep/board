@@ -248,6 +248,22 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
         secrets,
       ),
     );
+    if (health.unmappedColumns !== undefined && health.unmappedColumns.length > 0) {
+      const columns = health.unmappedColumns
+        .map((column) => `${column.name.replace(/[\u0000-\u001f\u007f-\u009f]/g, "")} (${column.cardCount} cards)`)
+        .join(", ");
+      checks.push(
+        sanitizeCheck(
+          {
+            id: "unmapped_columns",
+            label: "Unmapped columns",
+            status: "warn",
+            message: `Cards in columns without a stage: ${columns}. List them with \`faber-board list --stage unmapped\`.`,
+          },
+          secrets,
+        ),
+      );
+    }
     if (health.storageNote !== undefined) {
       checks.push({
         id: "backup",
@@ -264,7 +280,9 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
           label: "Credential access",
           status: health.credentialValid ? "pass" : "fail",
           message: health.credentialValid
-            ? `Credentials verified (effective provider access: ${health.effectiveAccess}).`
+            ? profile.access === "write"
+              ? "Credentials verified (profile access: write; the provider's write permission was not tested)."
+              : "Credentials verified (profile access: read)."
             : `Credential validation failed for profile "${profile.name}".`,
         },
         secrets,

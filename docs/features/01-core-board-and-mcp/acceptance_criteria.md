@@ -682,6 +682,8 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **WHEN:** The user runs `faber-board doctor`
 - **THEN:** The credential result says the profile access is write and that the provider's write permission was not tested, and no write request is sent
 
+Automated checks for the list and diagnostics revision are in the [list and diagnostics suite](../../../tests/list-diagnostics.test.ts) (AC-216–AC-222, AC-224–AC-227) and the [terminal setup suite](../../../tests/init-guide.test.ts) (AC-223). The Vikunja checks for AC-222, AC-224 and AC-225 use an in-process stand-in server.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide

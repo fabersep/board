@@ -36,13 +36,14 @@ import { BoardError, getErrorMessage, isBoardError } from "./domain/errors.js";
 import { formatRegistrations, MCP_CLIENTS, parseMcpClient, registerMcpClients, type ClientRegistration } from "./mcp/clients.js";
 import { reserveStdoutForProtocol, runMcpServer } from "./mcp/server.js";
 import { collectEnvSecrets, redactText } from "./domain/redact.js";
-import type { AccessMode, ProviderKind } from "./domain/types.js";
+import { LINK_KINDS, type AccessMode, type ProviderKind } from "./domain/types.js";
 import {
   validateCardType,
   validateLinkKind,
   validatePositiveInt,
   validatePriority,
   validateStage,
+  validateStageFilter,
 } from "./domain/validation.js";
 
 /**
@@ -102,6 +103,11 @@ function usage(): string {
     "",
     "Epic options: add --type epic; add/edit --parent <epic-key>; edit --clear-parent",
     "",
+    "List filters and paging:",
+    ...LIST_OPTIONS,
+    "",
+    "Run `faber-board <command> --help` for the options of one command.",
+    "",
     "Common options:",
     "  --profile <name>       Select a configured profile",
     "  --access <read|write>  Explicit startup access level",
@@ -109,6 +115,85 @@ function usage(): string {
     "  -h, --help             Show this help message",
     "  -v, --version          Show CLI version",
   ].join("\n");
+}
+
+const LIST_OPTIONS: readonly string[] = [
+  "  --project <key>        Project key (default: the profile's project)",
+  "  --stage <stage>        One stage, or unmapped for columns without a stage",
+  "  --active               Only ready, in progress, in review or waiting for a person",
+  "  --parent <epic-key>    Tasks of one epic",
+  "  --assignee <name>      Cards assigned to this account",
+  "  --priority <1-5>       Cards with this priority",
+  "  --label <label>        Cards with this label",
+  "  --updated-since <time> Cards updated since an ISO-8601 timestamp",
+  "  --limit <1-200>        Cards per page (default 50)",
+  "  --offset <n>           Skip this many matching cards",
+];
+
+const PROFILE_OPTION = "  --profile <name>       Select a configured profile";
+const ACCESS_OPTION = "  --access <read|write>  Explicit startup access level";
+const WRITE_OPTIONS: readonly string[] = [PROFILE_OPTION, ACCESS_OPTION];
+
+const CARD_OPTIONS: readonly string[] = [
+  "  --title <text>         Card title",
+  "  --description <text>   Card description",
+  "  --priority <1-5>       Priority",
+  "  --label <label>        Label (repeatable)",
+  "  --start-date <date>    Start date",
+  "  --due-date <date>      Due date",
+  "  --parent <epic-key>    Epic of the task",
+  "  --model <hint>         Model hint",
+  "  --effort <hint>        Effort hint",
+];
+
+/** Usage and options of one card or diagnostic command (FR-04). */
+function commandUsage(command: string): string {
+  const commands: Record<string, readonly [string, readonly string[]]> = {
+    doctor: ["doctor", [PROFILE_OPTION]],
+    list: ["list", [PROFILE_OPTION, ...LIST_OPTIONS]],
+    show: ["show <key>", [PROFILE_OPTION]],
+    add: ["add <title>", [
+      ...WRITE_OPTIONS, ...CARD_OPTIONS,
+      "  --project <key>        Project key (default: the profile's project)",
+      "  --stage <stage>        Initial stage (default backlog)",
+      "  --type <task|epic>     Card type",
+    ]],
+    edit: ["edit <key>", [
+      ...WRITE_OPTIONS, ...CARD_OPTIONS,
+      "  --add-label <label>, --remove-label <label>  Change single labels (repeatable)",
+      "  --clear-labels, --clear-start-date, --clear-due-date",
+      "  --clear-model, --clear-effort, --clear-parent",
+      "  --version <n>          Refuse the edit if the card changed",
+    ]],
+    move: ["move <key> <stage>", [...WRITE_OPTIONS, "  --stage <stage>        Destination, instead of the argument", "  --version <n>          Refuse the move if the card changed"]],
+    comment: ["comment <key> <body>", [
+      ...WRITE_OPTIONS,
+      "  --body <text>          Comment, instead of the argument",
+      "  --checkpoint           Record a handoff with the options below",
+      "  --done <text>, --remaining <text>, --next <text>",
+      "  --check <passed|failed|skipped>:<name>  (repeatable)",
+      "  --code <none|unknown|local_edits|local_commit|remote>",
+      "  --branch <name>, --revision <id>, --remote-ref <ref>",
+      "  --phase <text>, --decision <text>, --blocker <text>, --evidence <text>",
+    ]],
+    needs: ["needs <key> <blocker>", [...WRITE_OPTIONS, "  --remove               Remove the dependency"]],
+    link: ["link <key> <url> --kind <kind>", [
+      ...WRITE_OPTIONS,
+      `  --kind <${LINK_KINDS.join("|")}>  Link type (required)`,
+      "  --url <address>        Address, instead of the argument",
+      "  --label <text>         Link label",
+    ]],
+    transfer: ["transfer <key> --to <identity-or-profile>", [...WRITE_OPTIONS, "  --to <target>          New owner (required)"]],
+    mcp: ["mcp", [...WRITE_OPTIONS, "  --caller <name>        Caller identity", "", "Registration: faber-board mcp register --help"]],
+  };
+  const [synopsis, options] = commands[command]!;
+  return [
+    `Usage: faber-board ${synopsis} [options]`,
+    "",
+    ...options,
+    "  --json                 Output structured JSON",
+    "  -h, --help             Show this help",
+  ].filter((line) => command !== "mcp" || !line.startsWith("  --json")).join("\n");
 }
 
 function initUsage(): string {
@@ -489,7 +574,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("doctor")}\n`);
       return 0;
     }
 
@@ -517,21 +602,23 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         label: { type: "string" },
         "updated-since": { type: "string" },
         limit: { type: "string" },
+        offset: { type: "string" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("list")}\n`);
       return 0;
     }
 
     const stage =
-      parsed.values.stage !== undefined ? validateStage(parsed.values.stage) : undefined;
+      parsed.values.stage !== undefined ? validateStageFilter(parsed.values.stage) : undefined;
     const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
     const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
     const limit = parseIntFlag(parsed.values.limit, "--limit");
+    const offset = parseIntFlag(parsed.values.offset, "--offset");
 
     const result = await runListCommand({
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
@@ -546,6 +633,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         ? { updatedSince: parsed.values["updated-since"] }
         : {}),
       ...(limit !== undefined ? { limit } : {}),
+      ...(offset !== undefined ? { offset } : {}),
     });
 
     writeOutput(parsed.values.json, result, formatListHuman(result));
@@ -565,7 +653,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("show")}\n`);
       return 0;
     }
 
@@ -605,7 +693,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("add")}\n`);
       return 0;
     }
 
@@ -677,7 +765,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("edit")}\n`);
       return 0;
     }
 
@@ -745,7 +833,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("move")}\n`);
       return 0;
     }
 
@@ -804,7 +892,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("comment")}\n`);
       return 0;
     }
 
@@ -878,7 +966,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("needs")}\n`);
       return 0;
     }
 
@@ -916,7 +1004,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("link")}\n`);
       return 0;
     }
 
@@ -972,7 +1060,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${commandUsage("transfer")}\n`);
       return 0;
     }
 
@@ -1058,8 +1146,13 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         profile: { type: "string" },
         access: { type: "string" },
         caller: { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
       },
     });
+    if (parsed.values.help) {
+      process.stdout.write(`${commandUsage("mcp")}\n`);
+      return 0;
+    }
     const access = parseAccess(parsed.values.access);
     const startupOptions = {
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),

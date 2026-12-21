@@ -25,6 +25,8 @@ import {
   type CanonicalStage,
   type CardComment,
   type CardDetail,
+  type CardPage,
+  type UnmappedColumn,
   type CardLink,
   type CardRecord,
   type CardType,
@@ -50,6 +52,7 @@ import {
   validateIsoDateOrTimestamp,
   validateLabels,
   validateLimit,
+  validateOffset,
   validateLinkKind,
   validateLinkUrl,
   validatePriority,
@@ -522,21 +525,28 @@ export class LocalSqliteProvider implements BoardProvider {
   public async listCards(
     filter: ListCardsFilter,
     stageMapping: StageMapping,
-  ): Promise<readonly CardRecord[]> {
+  ): Promise<CardPage> {
     const db = await this.openExistingReadOnlyOrActive();
     if (db === null) {
-      return [];
+      return { cards: [], total: 0 };
     }
 
     const limit = validateLimit(filter.limit);
+    const offset = validateOffset(filter.offset);
     const clauses: string[] = ["c.project_key = ?"];
     const params: (string | number)[] = [filter.projectKey];
 
-    if (filter.stage !== undefined) {
+    if (filter.stage === "unmapped") {
+      const mapped = Object.values(stageMapping).filter((col): col is string => col !== undefined);
+      if (mapped.length > 0) {
+        clauses.push(`c.native_column NOT IN (${mapped.map(() => "?").join(", ")})`);
+        params.push(...mapped);
+      }
+    } else if (filter.stage !== undefined) {
       const stage = validateStage(filter.stage);
       const mappedCol = stageMapping[stage];
       if (mappedCol === undefined) {
-        return [];
+        return { cards: [], total: 0 };
       }
       clauses.push("c.native_column = ?");
       params.push(mappedCol);
@@ -547,7 +557,7 @@ export class LocalSqliteProvider implements BoardProvider {
         (col): col is string => col !== undefined && col.trim().length > 0,
       );
       if (activeCols.length === 0) {
-        return [];
+        return { cards: [], total: 0 };
       }
       const placeholders = activeCols.map(() => "?").join(", ");
       clauses.push(`c.native_column IN (${placeholders})`);
@@ -585,7 +595,10 @@ export class LocalSqliteProvider implements BoardProvider {
       params.push(new Date(since).toISOString());
     }
 
-    params.push(limit);
+    const counted = db
+      .prepare(`SELECT COUNT(*) AS total FROM cards c WHERE ${clauses.join(" AND ")}`)
+      .get(...params) as unknown as { total: number };
+    params.push(limit, offset);
 
     const rows = db
       .prepare(
@@ -595,14 +608,14 @@ export class LocalSqliteProvider implements BoardProvider {
          FROM cards c
          WHERE ${clauses.join(" AND ")}
          ORDER BY c.updated_at DESC, c.key ASC
-         LIMIT ?`,
+         LIMIT ? OFFSET ?`,
       )
       .all(...params) as unknown as CardRow[];
 
     const keys = rows.map((r) => r.key);
     const { labelsByCard, depsByCard } = loadCardRelationsBatch(db, keys);
 
-    return rows.map((row) =>
+    const cards = rows.map((row) =>
       toCardRecord(
         row,
         labelsByCard.get(row.key) ?? [],
@@ -610,6 +623,7 @@ export class LocalSqliteProvider implements BoardProvider {
         stageMapping,
       ),
     );
+    return { cards, total: Number(counted.total) };
   }
 
   public async showCard(cardKey: string, stageMapping: StageMapping): Promise<CardDetail | null> {
@@ -1402,7 +1416,7 @@ export class LocalSqliteProvider implements BoardProvider {
     return row;
   }
 
-  public async checkHealth(_stageMapping: StageMapping): Promise<ProviderHealthReport> {
+  public async checkHealth(stageMapping: StageMapping): Promise<ProviderHealthReport> {
     try {
       await fs.access(this.databasePath, fs.constants.R_OK);
     } catch {
@@ -1446,7 +1460,14 @@ export class LocalSqliteProvider implements BoardProvider {
       }
 
       const effectiveAccess = await this.getEffectiveAccess();
+      const mapped = new Set(Object.values(stageMapping));
+      const columns = checkDb
+        .prepare("SELECT native_column AS name, COUNT(*) AS cardCount FROM cards GROUP BY native_column ORDER BY native_column")
+        .all() as unknown as UnmappedColumn[];
       return {
+        unmappedColumns: columns
+          .filter((column) => !mapped.has(column.name))
+          .map((column) => ({ name: column.name, cardCount: Number(column.cardCount) })),
         reachable: true,
         credentialValid: true,
         effectiveAccess,
