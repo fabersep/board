@@ -16,7 +16,7 @@ last_updated: 2026-12-21
 
 > The list and diagnostics revision (FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and the changed AC-01) was approved for implementation on 2026-12-21.
 
-> The saved connection update revision (FR-03, OQ-23, OQ-24, AC-228–AC-242 and the changed AC-194) is proposed and awaits approval.
+> The saved connection update revision (FR-03, OQ-23, OQ-24, AC-228–AC-242 and the changed AC-194) was approved for implementation on 2026-12-21.
 
 ## 1. Capability Scope Matrix
 
@@ -198,8 +198,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-20 | Two provider choices, then the Vikunja options | A shorter first screen. |
 | OQ-21 | Offer `unmapped` as a read-only list filter | A column added later in Vikunja stays reachable without repeating setup. |
 | OQ-22 | Continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
-| OQ-23 | Proposed: offer saved connections before the provider screen | Changing one value no longer needs the address and token again. |
-| OQ-24 | Proposed: remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
+| OQ-23 | Offer saved connections before the provider screen | Changing one value no longer needs the address and token again. |
+| OQ-24 | Remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
 
 ## 8. Review & Approval Record
 
@@ -219,3 +219,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | Selection and address revision with token guidance: FR-03, FR-12, §5, §6, OQ-18–OQ-20, AC-192–AC-215 and changed AC-112, AC-140, AC-150, AC-152, AC-181, AC-190 | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-21 | waiver | Cross-model discussion of the list and diagnostics revision | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | approval | List and diagnostics revision: FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and changed AC-01 | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-21 | waiver | Cross-model discussion of the saved connection update revision | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-21 | approval | Saved connection update revision: FR-03, OQ-23, OQ-24, AC-228–AC-242, changed AC-194 and the update screen | Claude Sonnet 5.6 | — | Project owner | private |
