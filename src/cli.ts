@@ -1,0 +1,1039 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
+import { formatInitHuman, runInitCommand } from "./commands/init.js";
+import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
+import { normalizeVikunjaBaseUrl } from "./providers/vikunja/http.js";
+import { formatProvisionHuman, runProvisionCommand, type ProvisionPlan } from "./provisioning/orchestrator.js";
+import type { InstallMode } from "./provisioning/types.js";
+import * as readline from "node:readline/promises";
+import { resolveBoardPaths } from "./config/paths.js";
+import { loadBoardConfig } from "./config/store.js";
+
+import {
+  formatCardMutationHuman,
+  formatCheckpointHuman,
+  formatCommentHuman,
+  formatLinkHuman,
+  formatListHuman,
+  formatNeedsHuman,
+  formatShowHuman,
+  formatTransferHuman,
+  resolveTaskConnection,
+  runAddCommand,
+  runCheckpointCommand,
+  runCommentCommand,
+  runEditCommand,
+  runLinkCommand,
+  runListCommand,
+  runMoveCommand,
+  runNeedsCommand,
+  runShowCommand,
+  runTransferCommand,
+} from "./commands/tasks.js";
+import { BoardError, getErrorMessage, isBoardError } from "./domain/errors.js";
+import { formatRegistrations, MCP_CLIENTS, parseMcpClient, registerMcpClients, type ClientRegistration } from "./mcp/clients.js";
+import { reserveStdoutForProtocol, runMcpServer } from "./mcp/server.js";
+import { collectEnvSecrets, redactText } from "./domain/redact.js";
+import type { AccessMode, ProviderKind } from "./domain/types.js";
+import {
+  validateCardType,
+  validateLinkKind,
+  validatePositiveInt,
+  validatePriority,
+  validateStage,
+} from "./domain/validation.js";
+
+/**
+ * Thin CLI entrypoint for `faber-board` (ARCH-02, ERR-04, SEC-05).
+ */
+
+const PACKAGE_VERSION = "0.1.0-alpha.0";
+const MIN_NODE_MAJOR = 24;
+
+function assertNodeVersion(): void {
+  const major = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
+  if (Number.isNaN(major) || major < MIN_NODE_MAJOR) {
+    throw new BoardError({
+      code: "UNSUPPORTED_OPERATION",
+      message: `Node.js ${MIN_NODE_MAJOR} or newer is required (detected ${process.versions.node}).`,
+    });
+  }
+}
+
+function usage(): string {
+  return [
+    "faber-board — Personal AI-agent task board CLI",
+    "",
+    "Usage:",
+    "  faber-board init [options]",
+    "  faber-board init --provider vikunja --url <address> --project <id-or-identifier>",
+    "                   [--view <id>] [--map <stage>=<bucket>]... [--access read|write]",
+    "                   (token from FABER_BOARD_VIKUNJA_TOKEN or a hidden prompt)",
+    "  faber-board init --provider vikunja --install <native|compose> [--port <n>] [--preview] [--yes]",
+    "                   (offered only where the method is qualified for this platform)",
+    "  faber-board doctor [options]",
+    "  faber-board list [options]",
+    "  faber-board show <key> [options]",
+    "  faber-board add <title> [options]",
+    "  faber-board edit <key> [options]",
+    "  faber-board move <key> <stage> [options]",
+    "  faber-board comment <key> <body> [options]",
+    "  faber-board comment <key> --checkpoint --done <text> --check <result:name>...",
+    "                      --remaining <text> --next <text> --code <availability> [options]",
+    "  faber-board needs <key> <blocker> [--remove] [options]",
+    "  faber-board link <key> <url> --kind <kind> [options]",
+    "  faber-board transfer <key> --to <identity-or-profile> [options]",
+    "  faber-board mcp [--profile <name>] [--access <read|write>]   Run the local stdio MCP server",
+    `  faber-board mcp register --client <${MCP_CLIENTS.join("|")}>... [--profile <name>] [--access <read|write>] [--preview]`,
+    `  faber-board init ... --mcp-client <${MCP_CLIENTS.join("|")}>   Register MCP only in the selected clients`,
+    "",
+    "Checkpoint options (comment --checkpoint):",
+    "  --done <text>          Completed work (required)",
+    "  --check <result:name>  Check result: passed, failed or skipped (repeatable, required)",
+    "  --remaining <text>     Remaining work (required)",
+    "  --next <text>          Precise next action (required)",
+    "  --code <availability>  none | unknown | local_edits | local_commit | remote (required)",
+    "  --branch, --revision   Required for local_commit and remote",
+    "  --remote-ref <ref>     Required for remote (confirmed publication)",
+    "  --phase, --decision, --blocker, --evidence  Optional details",
+    "",
+    "Epic options: add --type epic; add/edit --parent <epic-key>; edit --clear-parent",
+    "",
+    "Common options:",
+    "  --profile <name>       Select a configured profile",
+    "  --access <read|write>  Explicit startup access level",
+    "  --json                 Output structured JSON",
+    "  -h, --help             Show this help message",
+    "  -v, --version          Show CLI version",
+  ].join("\n");
+}
+
+function parseProvider(value: string | undefined): ProviderKind | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === "sqlite" || value === "vikunja") {
+    return value;
+  }
+  throw new BoardError({
+    code: "INVALID_ARGUMENT",
+    message: `Unsupported provider "${value}".`,
+  });
+}
+
+function parseAccess(value: string | undefined): AccessMode | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === "read" || value === "write") {
+    return value;
+  }
+  throw new BoardError({
+    code: "INVALID_ARGUMENT",
+    message: `Invalid --access value "${value}". Expected "read" or "write".`,
+  });
+}
+
+function parseIntFlag(value: string | undefined, flagName: string): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!/^-?\d+$/.test(value.trim())) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Invalid ${flagName} value "${value}". Expected an integer.`,
+    });
+  }
+  return Number.parseInt(value.trim(), 10);
+}
+
+function requirePositional(
+  positionals: readonly string[],
+  index: number,
+  name: string,
+  commandUsage: string,
+): string {
+  const value = positionals[index];
+  if (value === undefined || value.trim().length === 0) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Missing required argument <${name}>. Usage: ${commandUsage}`,
+    });
+  }
+  return value;
+}
+
+function parseInstallMode(raw: string): InstallMode {
+  if (raw === "native") return "install-native";
+  if (raw === "compose") return "install-compose";
+  throw new BoardError({ code: "INVALID_ARGUMENT", message: `Invalid --install value "${raw}". Expected "native" or "compose".` });
+}
+
+function validatePort(port: number): number {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new BoardError({ code: "INVALID_ARGUMENT", message: `Invalid --port ${port}. Use 1024–65535.` });
+  }
+  return port;
+}
+
+/** One explicit confirmation before downloading or creating anything (FR-12). */
+async function confirmInstall(plan: ProvisionPlan, yes: boolean, json: boolean): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: "Confirm the installation interactively, or pass --yes after reviewing `--preview`. Nothing was created.",
+    });
+  }
+  if (!json) {
+    process.stdout.write(`${formatProvisionHuman({ status: "preview", plan })}\n\n`);
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = (await rl.question("Download and set up this local Vikunja now? [y/N]: ")).trim().toLowerCase();
+    return answer === "y" || answer === "yes";
+  } finally {
+    rl.close();
+  }
+}
+
+/** Parse repeated `--map <stage>=<bucket id or title>` flags. */
+function parseMapFlags(values: readonly string[]): Record<string, string> {
+  const mappings: Record<string, string> = {};
+  for (const raw of values) {
+    const separator = raw.indexOf("=");
+    if (separator <= 0 || separator === raw.length - 1) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: `Invalid --map value "${raw}". Expected <stage>=<bucket id or title>.`,
+      });
+    }
+    mappings[raw.slice(0, separator).trim()] = raw.slice(separator + 1).trim();
+  }
+  return mappings;
+}
+
+/**
+ * Read the Vikunja API token from FABER_BOARD_VIKUNJA_TOKEN or a hidden terminal
+ * prompt; never from command arguments (FR-05).
+ */
+async function readVikunjaToken(): Promise<string> {
+  const fromEnv = process.env["FABER_BOARD_VIKUNJA_TOKEN"]?.trim();
+  if (fromEnv !== undefined && fromEnv.length > 0) {
+    return fromEnv;
+  }
+  if (!process.stdin.isTTY) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: "Set FABER_BOARD_VIKUNJA_TOKEN or run in an interactive terminal to enter the Vikunja API token.",
+    });
+  }
+  process.stdout.write("Vikunja API token (input hidden): ");
+  const stdin = process.stdin;
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding("utf8");
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let value = "";
+      const onData = (chunk: string): void => {
+        for (const ch of chunk) {
+          if (ch === "\r" || ch === "\n") {
+            stdin.off("data", onData);
+            resolve(value);
+            return;
+          }
+          if (ch === "\u0003") {
+            stdin.off("data", onData);
+            reject(new BoardError({ code: "INVALID_ARGUMENT", message: "Token entry cancelled." }));
+            return;
+          }
+          value = ch === "\u007f" ? value.slice(0, -1) : value + ch;
+        }
+      };
+      stdin.on("data", onData);
+    });
+  } finally {
+    stdin.setRawMode(false);
+    stdin.pause();
+    process.stdout.write("\n");
+  }
+}
+
+/** Parse a `--check <result>:<name>` flag; validation of the result happens in the domain. */
+function parseCheckFlag(raw: string): { result: string; name: string } {
+  const separator = raw.indexOf(":");
+  if (separator <= 0) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Invalid --check value "${raw}". Expected <passed|failed|skipped>:<check name>.`,
+    });
+  }
+  return { result: raw.slice(0, separator), name: raw.slice(separator + 1) };
+}
+
+function withRegistrations(human: string, registrations: readonly ClientRegistration[]): string {
+  if (registrations.length === 0) return human;
+  return [human, "", ...formatRegistrations(registrations).map((line, i) => `${i === 0 ? "MCP clients:   " : "               "}${line}`)].join("\n");
+}
+
+function writeOutput(json: boolean, payload: unknown, humanText: string): void {
+  if (json) {
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else {
+    process.stdout.write(`${humanText}\n`);
+  }
+}
+
+export async function runCli(argv: readonly string[]): Promise<number> {
+  assertNodeVersion();
+
+  const [command, ...rest] = argv;
+  if (command === undefined || command === "-h" || command === "--help" || command === "help") {
+    process.stdout.write(`${usage()}\n`);
+    return 0;
+  }
+
+  if (command === "-v" || command === "--version") {
+    process.stdout.write(`${PACKAGE_VERSION}\n`);
+    return 0;
+  }
+
+  if (command === "init") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        preview: { type: "boolean", default: false },
+        provider: { type: "string" },
+        profile: { type: "string" },
+        project: { type: "string" },
+        identity: { type: "string" },
+        access: { type: "string" },
+        url: { type: "string" },
+        view: { type: "string" },
+        "project-key": { type: "string" },
+        map: { type: "string", multiple: true },
+        install: { type: "string" },
+        port: { type: "string" },
+        yes: { type: "boolean", default: false },
+        "mcp-client": { type: "string", multiple: true },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const mcpClients = (parsed.values["mcp-client"] ?? []).map(parseMcpClient);
+    const provider = parseProvider(parsed.values.provider);
+    const access = parseAccess(parsed.values.access);
+
+    if (provider === "vikunja" && parsed.values.install !== undefined) {
+      const mode = parseInstallMode(parsed.values.install);
+      const rawPort = parseIntFlag(parsed.values.port, "--port");
+      const yes = parsed.values.yes;
+      const result = await runProvisionCommand({
+        mode,
+        ...(access !== undefined ? { access } : {}),
+        preview: parsed.values.preview,
+        confirm: (plan) => confirmInstall(plan, yes, parsed.values.json),
+        ...(rawPort !== undefined ? { port: validatePort(rawPort) } : {}),
+        ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      });
+      // Register MCP only after a verified, active connection, and only in the selected clients.
+      const registrations =
+        result.status === "cancelled" || mcpClients.length === 0
+          ? []
+          : await registerMcpClients({
+              clients: mcpClients,
+              profileName: result.plan.profileName,
+              access: result.plan.access,
+              preview: result.status === "preview",
+            });
+      writeOutput(
+        parsed.values.json,
+        { ...result, clientRegistrations: registrations },
+        withRegistrations(formatProvisionHuman(result), registrations),
+      );
+      return result.status === "cancelled" ? 1 : 0;
+    }
+
+    if (provider === "vikunja") {
+      const url = parsed.values.url;
+      const project = parsed.values.project;
+      if (url === undefined || project === undefined) {
+        throw new BoardError({
+          code: "INVALID_ARGUMENT",
+          message: "Connecting Vikunja needs --url <address> and --project <id-or-identifier>.",
+        });
+      }
+      // Refuse insecure addresses before asking for or sending any credential (AC-112).
+      normalizeVikunjaBaseUrl(url);
+      const rawView = parseIntFlag(parsed.values.view, "--view");
+      const result = await runVikunjaConnectCommand({
+        baseUrl: url,
+        project,
+        readToken: readVikunjaToken,
+        preview: parsed.values.preview,
+        mappings: parseMapFlags(parsed.values.map ?? []),
+        ...(rawView !== undefined ? { viewId: validatePositiveInt(rawView, "view") } : {}),
+        ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+        ...(parsed.values["project-key"] !== undefined ? { projectKey: parsed.values["project-key"] } : {}),
+        ...(access !== undefined ? { access } : {}),
+      });
+      const registrations =
+        mcpClients.length === 0
+          ? []
+          : await registerMcpClients({
+              clients: mcpClients,
+              profileName: result.profileName,
+              access: result.access,
+              preview: result.preview,
+            });
+      writeOutput(
+        parsed.values.json,
+        { ...result, clientRegistrations: registrations },
+        withRegistrations(formatVikunjaConnectHuman(result), registrations),
+      );
+      return 0;
+    }
+
+    const result = await runInitCommand({
+      preview: parsed.values.preview,
+      ...(provider !== undefined ? { provider } : {}),
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
+      ...(parsed.values.identity !== undefined ? { identity: parsed.values.identity } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(mcpClients.length > 0 ? { mcpClients } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatInitHuman(result));
+    return 0;
+  }
+
+  if (command === "doctor") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        profile: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const report = await runDoctorCommand({
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+    });
+
+    writeOutput(parsed.values.json, report, formatDoctorHuman(report));
+    return report.ok ? 0 : 1;
+  }
+
+  if (command === "list") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        profile: { type: "string" },
+        project: { type: "string" },
+        stage: { type: "string" },
+        active: { type: "boolean", default: false },
+        parent: { type: "string" },
+        assignee: { type: "string" },
+        priority: { type: "string" },
+        label: { type: "string" },
+        "updated-since": { type: "string" },
+        limit: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const stage =
+      parsed.values.stage !== undefined ? validateStage(parsed.values.stage) : undefined;
+    const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
+    const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
+    const limit = parseIntFlag(parsed.values.limit, "--limit");
+
+    const result = await runListCommand({
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
+      ...(stage !== undefined ? { stage } : {}),
+      ...(parsed.values.active ? { active: true } : {}),
+      ...(parsed.values.parent !== undefined ? { parentKey: parsed.values.parent } : {}),
+      ...(parsed.values.assignee !== undefined ? { assignee: parsed.values.assignee } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(parsed.values.label !== undefined ? { label: parsed.values.label } : {}),
+      ...(parsed.values["updated-since"] !== undefined
+        ? { updatedSince: parsed.values["updated-since"] }
+        : {}),
+      ...(limit !== undefined ? { limit } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatListHuman(result));
+    return 0;
+  }
+
+  if (command === "show") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(parsed.positionals, 0, "key", "faber-board show <key>");
+    const result = await runShowCommand({
+      cardKey,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatShowHuman(result));
+    return 0;
+  }
+
+  if (command === "add") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        project: { type: "string" },
+        title: { type: "string" },
+        description: { type: "string" },
+        stage: { type: "string" },
+        type: { type: "string" },
+        priority: { type: "string" },
+        label: { type: "string", multiple: true },
+        "start-date": { type: "string" },
+        "due-date": { type: "string" },
+        parent: { type: "string" },
+        model: { type: "string" },
+        effort: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const title =
+      parsed.values.title ??
+      requirePositional(parsed.positionals, 0, "title", "faber-board add <title> [options]");
+    const access = parseAccess(parsed.values.access);
+    const stage =
+      parsed.values.stage !== undefined ? validateStage(parsed.values.stage) : undefined;
+    const cardType =
+      parsed.values.type !== undefined ? validateCardType(parsed.values.type) : undefined;
+    const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
+    const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
+
+    const result = await runAddCommand({
+      title,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
+      ...(parsed.values.description !== undefined
+        ? { description: parsed.values.description }
+        : {}),
+      ...(stage !== undefined ? { stage } : {}),
+      ...(cardType !== undefined ? { type: cardType } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(parsed.values.label !== undefined ? { labels: parsed.values.label } : {}),
+      ...(parsed.values["start-date"] !== undefined
+        ? { startDate: parsed.values["start-date"] }
+        : {}),
+      ...(parsed.values["due-date"] !== undefined ? { dueDate: parsed.values["due-date"] } : {}),
+      ...(parsed.values.parent !== undefined ? { parentKey: parsed.values.parent } : {}),
+      ...(parsed.values.model !== undefined ? { modelHint: parsed.values.model } : {}),
+      ...(parsed.values.effort !== undefined ? { effortHint: parsed.values.effort } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCardMutationHuman("Created", result));
+    return 0;
+  }
+
+  if (command === "edit") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        title: { type: "string" },
+        description: { type: "string" },
+        priority: { type: "string" },
+        label: { type: "string", multiple: true },
+        "add-label": { type: "string", multiple: true },
+        "remove-label": { type: "string", multiple: true },
+        "clear-labels": { type: "boolean", default: false },
+        "start-date": { type: "string" },
+        "clear-start-date": { type: "boolean", default: false },
+        "due-date": { type: "string" },
+        "clear-due-date": { type: "boolean", default: false },
+        model: { type: "string" },
+        "clear-model": { type: "boolean", default: false },
+        effort: { type: "string" },
+        "clear-effort": { type: "boolean", default: false },
+        parent: { type: "string" },
+        "clear-parent": { type: "boolean", default: false },
+        version: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board edit <key> [options]",
+    );
+    const access = parseAccess(parsed.values.access);
+    const rawPriority = parseIntFlag(parsed.values.priority, "--priority");
+    const priority = rawPriority !== undefined ? validatePriority(rawPriority) : undefined;
+    const rawVersion = parseIntFlag(parsed.values.version, "--version");
+    const expectedVersion =
+      rawVersion !== undefined ? validatePositiveInt(rawVersion, "version") : undefined;
+
+    const labels = parsed.values["clear-labels"] ? [] : parsed.values.label;
+    const startDate = parsed.values["clear-start-date"] ? null : parsed.values["start-date"];
+    const dueDate = parsed.values["clear-due-date"] ? null : parsed.values["due-date"];
+    const modelHint = parsed.values["clear-model"] ? null : parsed.values.model;
+    const effortHint = parsed.values["clear-effort"] ? null : parsed.values.effort;
+    const parentKey = parsed.values["clear-parent"] ? null : parsed.values.parent;
+
+    const result = await runEditCommand({
+      cardKey,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+      ...(parsed.values.title !== undefined ? { title: parsed.values.title } : {}),
+      ...(parsed.values.description !== undefined
+        ? { description: parsed.values.description }
+        : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(labels !== undefined ? { labels } : {}),
+      ...(parsed.values["add-label"] !== undefined
+        ? { addLabels: parsed.values["add-label"] }
+        : {}),
+      ...(parsed.values["remove-label"] !== undefined
+        ? { removeLabels: parsed.values["remove-label"] }
+        : {}),
+      ...(startDate !== undefined ? { startDate } : {}),
+      ...(dueDate !== undefined ? { dueDate } : {}),
+      ...(modelHint !== undefined ? { modelHint } : {}),
+      ...(effortHint !== undefined ? { effortHint } : {}),
+      ...(parentKey !== undefined ? { parentKey } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCardMutationHuman("Updated", result));
+    return 0;
+  }
+
+  if (command === "move") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        stage: { type: "string" },
+        version: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board move <key> <stage>",
+    );
+    const rawStage =
+      parsed.values.stage ??
+      requirePositional(parsed.positionals, 1, "stage", "faber-board move <key> <stage>");
+    const toStage = validateStage(rawStage);
+    const access = parseAccess(parsed.values.access);
+    const rawVersion = parseIntFlag(parsed.values.version, "--version");
+    const expectedVersion =
+      rawVersion !== undefined ? validatePositiveInt(rawVersion, "version") : undefined;
+
+    const result = await runMoveCommand({
+      cardKey,
+      toStage,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatCardMutationHuman("Moved", result));
+    return 0;
+  }
+
+  if (command === "comment") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        body: { type: "string" },
+        checkpoint: { type: "boolean", default: false },
+        done: { type: "string" },
+        check: { type: "string", multiple: true },
+        remaining: { type: "string" },
+        next: { type: "string" },
+        code: { type: "string" },
+        branch: { type: "string" },
+        revision: { type: "string" },
+        "remote-ref": { type: "string" },
+        phase: { type: "string" },
+        decision: { type: "string", multiple: true },
+        blocker: { type: "string", multiple: true },
+        evidence: { type: "string", multiple: true },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board comment <key> <body>",
+    );
+    const access = parseAccess(parsed.values.access);
+    const common = {
+      cardKey,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    };
+
+    if (parsed.values.checkpoint) {
+      if (parsed.values.body !== undefined || parsed.positionals.length > 1) {
+        throw new BoardError({
+          code: "INVALID_ARGUMENT",
+          message: "A checkpoint takes structured options (--done, --check, --remaining, --next, --code), not a free-text body.",
+        });
+      }
+      const result = await runCheckpointCommand({
+        ...common,
+        draft: {
+          ...(parsed.values.done !== undefined ? { completed: parsed.values.done } : {}),
+          checks: (parsed.values.check ?? []).map(parseCheckFlag),
+          ...(parsed.values.remaining !== undefined ? { remaining: parsed.values.remaining } : {}),
+          ...(parsed.values.next !== undefined ? { nextAction: parsed.values.next } : {}),
+          code: {
+            ...(parsed.values.code !== undefined ? { availability: parsed.values.code } : {}),
+            ...(parsed.values.branch !== undefined ? { branch: parsed.values.branch } : {}),
+            ...(parsed.values.revision !== undefined ? { revision: parsed.values.revision } : {}),
+            ...(parsed.values["remote-ref"] !== undefined
+              ? { remoteRef: parsed.values["remote-ref"] }
+              : {}),
+          },
+          ...(parsed.values.phase !== undefined ? { phase: parsed.values.phase } : {}),
+          ...(parsed.values.decision !== undefined ? { decisions: parsed.values.decision } : {}),
+          ...(parsed.values.blocker !== undefined ? { blockers: parsed.values.blocker } : {}),
+          ...(parsed.values.evidence !== undefined ? { evidence: parsed.values.evidence } : {}),
+        },
+      });
+      writeOutput(parsed.values.json, result, formatCheckpointHuman(result));
+      return 0;
+    }
+
+    const body =
+      parsed.values.body ??
+      requirePositional(parsed.positionals, 1, "body", "faber-board comment <key> <body>");
+
+    const result = await runCommentCommand({ ...common, body });
+
+    writeOutput(parsed.values.json, result, formatCommentHuman(result));
+    return 0;
+  }
+
+  if (command === "needs") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        remove: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const needsUsage = "faber-board needs <key> <blocker> [--remove]";
+    const cardKey = requirePositional(parsed.positionals, 0, "key", needsUsage);
+    const dependsOnKey = requirePositional(parsed.positionals, 1, "blocker", needsUsage);
+    const access = parseAccess(parsed.values.access);
+
+    const result = await runNeedsCommand({
+      cardKey,
+      dependsOnKey,
+      action: parsed.values.remove ? "remove" : "add",
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatNeedsHuman(result));
+    return 0;
+  }
+
+  if (command === "link") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        kind: { type: "string" },
+        url: { type: "string" },
+        label: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board link <key> <url> --kind <kind>",
+    );
+    const url =
+      parsed.values.url ??
+      requirePositional(
+        parsed.positionals,
+        1,
+        "url",
+        "faber-board link <key> <url> --kind <kind>",
+      );
+    const rawKind = parsed.values.kind;
+    if (rawKind === undefined) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: "Missing required option --kind <pr|spec|issue|commit|doc|evidence|other>.",
+      });
+    }
+    const kind = validateLinkKind(rawKind);
+    const access = parseAccess(parsed.values.access);
+
+    const result = await runLinkCommand({
+      cardKey,
+      kind,
+      url,
+      ...(parsed.values.label !== undefined ? { label: parsed.values.label } : {}),
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatLinkHuman(result));
+    return 0;
+  }
+
+  if (command === "transfer") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        to: { type: "string" },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+
+    if (parsed.values.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+
+    const cardKey = requirePositional(
+      parsed.positionals,
+      0,
+      "key",
+      "faber-board transfer <key> --to <identity-or-profile>",
+    );
+    const toTarget = parsed.values.to;
+    if (toTarget === undefined || toTarget.trim().length === 0) {
+      throw new BoardError({
+        code: "INVALID_ARGUMENT",
+        message: "Missing required option --to <identity-or-profile>.",
+      });
+    }
+    const access = parseAccess(parsed.values.access);
+
+    const result = await runTransferCommand({
+      cardKey,
+      toTarget,
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+    });
+
+    writeOutput(parsed.values.json, result, formatTransferHuman(result));
+    return 0;
+  }
+
+  if (command === "mcp") {
+    if (rest[0] === "register") {
+      const parsed = parseArgs({
+        args: rest.slice(1),
+        strict: true,
+        allowPositionals: false,
+        options: {
+          client: { type: "string", multiple: true },
+          profile: { type: "string" },
+          access: { type: "string" },
+          preview: { type: "boolean", default: false },
+          json: { type: "boolean", default: false },
+        },
+      });
+      const clients = (parsed.values.client ?? []).map(parseMcpClient);
+      if (clients.length === 0) {
+        throw new BoardError({
+          code: "INVALID_ARGUMENT",
+          message: `Select at least one client with --client (${MCP_CLIENTS.join(", ")}). Nothing was changed.`,
+        });
+      }
+      const config = await loadBoardConfig(resolveBoardPaths().configFile);
+      const profileName = parsed.values.profile ?? config?.activeProfile;
+      if (config === null || profileName === undefined || config.profiles[profileName] === undefined) {
+        throw new BoardError({
+          code: "CONFIG_MISSING",
+          message: "Set up a board with `faber-board init` before registering MCP clients. Nothing was changed.",
+        });
+      }
+      const access = parseAccess(parsed.values.access) ?? "read";
+      const registrations = await registerMcpClients({ clients, profileName, access, preview: parsed.values.preview });
+      const human = [
+        parsed.values.preview ? "FaberSEP Board — MCP Registration Preview (nothing is written)" : "FaberSEP Board — MCP Registration",
+        "",
+        `Profile: ${profileName} (${access} access)`,
+        ...formatRegistrations(registrations),
+        "",
+        "Other clients and existing entries are unchanged. Restart the client to load the server.",
+      ].join("\n");
+      writeOutput(parsed.values.json, { profileName, access, registrations }, human);
+      return 0;
+    }
+
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        profile: { type: "string" },
+        access: { type: "string" },
+        caller: { type: "string" },
+      },
+    });
+    const access = parseAccess(parsed.values.access);
+    const startupOptions = {
+      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+      ...(access !== undefined ? { access } : {}),
+      ...(parsed.values.caller !== undefined ? { caller: parsed.values.caller } : {}),
+    };
+    const { binding } = await resolveTaskConnection(startupOptions);
+    const startup = binding.accessProfile;
+    process.stderr.write(`[faber-board mcp] profile ${startup.profileName} (${startup.provider}), ${startup.access} access as "${startup.caller}"\n`);
+    const write = reserveStdoutForProtocol();
+    await runMcpServer({ version: PACKAGE_VERSION, write, ...startupOptions, startupBinding: binding });
+    return 0;
+  }
+
+  throw new BoardError({
+    code: "INVALID_ARGUMENT",
+    message: `Unknown command "${command}". Run \`faber-board --help\` for available commands.`,
+  });
+}
+
+async function main(): Promise<void> {
+  const jsonRequested = process.argv.includes("--json");
+  try {
+    const exitCode = await runCli(process.argv.slice(2));
+    process.exitCode = exitCode;
+  } catch (err: unknown) {
+    const secrets = collectEnvSecrets(process.env);
+    const code = isBoardError(err) ? err.code : "INVALID_ARGUMENT";
+    const safeMessage = redactText(getErrorMessage(err), secrets);
+
+    if (jsonRequested) {
+      process.stderr.write(`${JSON.stringify({ ok: false, error: { code, message: safeMessage } })}\n`);
+    } else {
+      process.stderr.write(`Error [${code}]: ${safeMessage}\n`);
+    }
+    process.exitCode = 1;
+  }
+}
+
+void main();

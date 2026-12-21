@@ -1,0 +1,45 @@
+{
+  "name": "@fabersep/board",
+  "version": "0.1.0-alpha.0",
+  "description": "Standalone personal AI-agent task board CLI, local stdio MCP, and provider boundary.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "faber-board": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs/backups.md",
+    "docs/local-vikunja.md",
+    "docs/local-vikunja-compose.md",
+    "docs/mcp.md",
+    "docs/provider-interface.md",
+    "README.md"
+  ],
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(fs => { fs.rmSync('dist', { recursive: true, force: true }); fs.rmSync('dist-test', { recursive: true, force: true }); })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && tsc -p tsconfig.json && node --test \"dist-test/tests/**/*.test.js\"",
+    "check:privacy": "node scripts/privacy-check.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1"
+  }
+}

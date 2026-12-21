@@ -1,6 +1,6 @@
 # Keep a recoverable board copy
 
-Board does not schedule jobs, upload data, manage retention or restore files. In the proposed CLI, `faber-board doctor` identifies the active provider and shows the database path for Local SQLite. For a managed Vikunja installation it also reports the database and attachment locations as paths or named volumes. Choose the procedure for the provider that owns the data.
+Board does not schedule jobs, upload data, manage retention or restore files. `faber-board doctor` identifies the active provider and shows the database path for Local SQLite. For a managed Vikunja installation it also reports the database and attachment locations as paths or named volumes. Choose the procedure for the provider that owns the data.
 
 ## Local SQLite
 

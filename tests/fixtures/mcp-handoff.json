@@ -1,0 +1,53 @@
+{
+  "description": "Shared handoff fixture (AC-58). A writer records this checkpoint through the CLI; a fresh reader (CLI show and MCP board_show) must return it as the latest checkpoint with the same values, plus author and time.",
+  "profile": {
+    "name": "handoff-writer",
+    "identity": "handoff-writer",
+    "projectKey": "HAND"
+  },
+  "epic": {
+    "title": "Handoff epic",
+    "plan": "Objective: resume work from any client.\nDecision: checkpoints are explicit.",
+    "specReference": "https://example.com/specs/handoff"
+  },
+  "task": {
+    "title": "Child task with a saved handoff"
+  },
+  "checkpoint": {
+    "completed": "Implemented the dependency checks and their tests.",
+    "checks": [
+      { "result": "passed", "name": "npm test" },
+      { "result": "skipped", "name": "MCP smoke test (server not built yet)" }
+    ],
+    "remaining": "Wire the MCP tool and add its smoke test.",
+    "nextAction": "Add board_needs to the MCP tool list and rerun npm test.",
+    "code": {
+      "availability": "remote",
+      "branch": "feat/handoff-demo",
+      "revision": "0123456789abcdef0123456789abcdef01234567",
+      "remoteRef": "origin/feat/handoff-demo"
+    },
+    "phase": "testing",
+    "blockers": ["Waiting for review of the dependency rules."]
+  },
+  "expectedLatestCheckpoint": {
+    "author": "handoff-writer",
+    "completed": "Implemented the dependency checks and their tests.",
+    "checks": [
+      { "result": "passed", "name": "npm test", "detail": null },
+      { "result": "skipped", "name": "MCP smoke test (server not built yet)", "detail": null }
+    ],
+    "remaining": "Wire the MCP tool and add its smoke test.",
+    "nextAction": "Add board_needs to the MCP tool list and rerun npm test.",
+    "code": {
+      "availability": "remote",
+      "branch": "feat/handoff-demo",
+      "revision": "0123456789abcdef0123456789abcdef01234567",
+      "remoteRef": "origin/feat/handoff-demo"
+    },
+    "phase": "testing",
+    "decisions": [],
+    "blockers": ["Waiting for review of the dependency rules."],
+    "evidence": []
+  }
+}
