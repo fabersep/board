@@ -232,7 +232,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     }
     provider = factory(profile);
     capabilities = provider.getCapabilities();
-    const health = await provider.checkHealth(profile.stageMapping);
+    const health = await provider.checkHealth(profile.stageMapping, profile.projectKey);
     if (health.databasePath !== undefined) {
       databasePath = health.databasePath;
     }
@@ -258,7 +258,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
             id: "unmapped_columns",
             label: "Unmapped columns",
             status: "warn",
-            message: `Cards in columns without a stage: ${columns}. List them with \`faber-board list --stage unmapped\`.`,
+            message: `Cards in columns without a stage: ${columns}. List them with \`faber-board list --stage unmapped --profile ${profile.name}\`.`,
           },
           secrets,
         ),

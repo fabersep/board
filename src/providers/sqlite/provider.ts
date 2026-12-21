@@ -595,35 +595,41 @@ export class LocalSqliteProvider implements BoardProvider {
       params.push(new Date(since).toISOString());
     }
 
-    const counted = db
-      .prepare(`SELECT COUNT(*) AS total FROM cards c WHERE ${clauses.join(" AND ")}`)
-      .get(...params) as unknown as { total: number };
-    params.push(limit, offset);
+    // One read transaction: the total and the page must describe the same cards.
+    db.exec("BEGIN");
+    try {
+      const counted = db
+        .prepare(`SELECT COUNT(*) AS total FROM cards c WHERE ${clauses.join(" AND ")}`)
+        .get(...params) as unknown as { total: number };
+      params.push(limit, offset);
 
-    const rows = db
-      .prepare(
-        `SELECT c.key, c.project_key, c.title, c.description, c.stage, c.native_column,
-                c.type, c.assignee, c.priority, c.start_date, c.due_date, c.parent_key,
-                c.model_hint, c.effort_hint, c.version, c.created_at, c.updated_at
-         FROM cards c
-         WHERE ${clauses.join(" AND ")}
-         ORDER BY c.updated_at DESC, c.key ASC
-         LIMIT ? OFFSET ?`,
-      )
-      .all(...params) as unknown as CardRow[];
+      const rows = db
+        .prepare(
+          `SELECT c.key, c.project_key, c.title, c.description, c.stage, c.native_column,
+                  c.type, c.assignee, c.priority, c.start_date, c.due_date, c.parent_key,
+                  c.model_hint, c.effort_hint, c.version, c.created_at, c.updated_at
+           FROM cards c
+           WHERE ${clauses.join(" AND ")}
+           ORDER BY c.updated_at DESC, c.key ASC
+           LIMIT ? OFFSET ?`,
+        )
+        .all(...params) as unknown as CardRow[];
 
-    const keys = rows.map((r) => r.key);
-    const { labelsByCard, depsByCard } = loadCardRelationsBatch(db, keys);
+      const keys = rows.map((r) => r.key);
+      const { labelsByCard, depsByCard } = loadCardRelationsBatch(db, keys);
 
-    const cards = rows.map((row) =>
-      toCardRecord(
-        row,
-        labelsByCard.get(row.key) ?? [],
-        depsByCard.get(row.key) ?? [],
-        stageMapping,
-      ),
-    );
-    return { cards, total: Number(counted.total) };
+      const cards = rows.map((row) =>
+        toCardRecord(
+          row,
+          labelsByCard.get(row.key) ?? [],
+          depsByCard.get(row.key) ?? [],
+          stageMapping,
+        ),
+      );
+      return { cards, total: Number(counted.total) };
+    } finally {
+      db.exec("COMMIT");
+    }
   }
 
   public async showCard(cardKey: string, stageMapping: StageMapping): Promise<CardDetail | null> {
@@ -1416,7 +1422,7 @@ export class LocalSqliteProvider implements BoardProvider {
     return row;
   }
 
-  public async checkHealth(stageMapping: StageMapping): Promise<ProviderHealthReport> {
+  public async checkHealth(stageMapping: StageMapping, projectKey?: string): Promise<ProviderHealthReport> {
     try {
       await fs.access(this.databasePath, fs.constants.R_OK);
     } catch {
@@ -1462,8 +1468,9 @@ export class LocalSqliteProvider implements BoardProvider {
       const effectiveAccess = await this.getEffectiveAccess();
       const mapped = new Set(Object.values(stageMapping));
       const columns = checkDb
-        .prepare("SELECT native_column AS name, COUNT(*) AS cardCount FROM cards GROUP BY native_column ORDER BY native_column")
-        .all() as unknown as UnmappedColumn[];
+        .prepare(`SELECT native_column AS name, COUNT(*) AS cardCount FROM cards
+          WHERE ?1 IS NULL OR project_key = ?1 GROUP BY native_column ORDER BY native_column`)
+        .all(projectKey ?? null) as unknown as UnmappedColumn[];
       return {
         unmappedColumns: columns
           .filter((column) => !mapped.has(column.name))

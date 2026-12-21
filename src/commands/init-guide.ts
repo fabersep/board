@@ -229,9 +229,12 @@ async function unmappedColumnRows(http: VikunjaHttp, binding: VikunjaBinding): P
   }
   const rows = columns
     .filter((column) => !mapped.has(String(column.id)))
-    .map((column) => ({ title: column.title, count: column.count ?? column.tasks?.length ?? 0 }))
-    .filter((column) => column.count > 0)
-    .map((column): Row => ["", `${column.title}: ${column.count} cards`]);
+    // Without a reported total, one page cannot tell how many cards a column holds.
+    .filter((column) => (column.count ?? column.tasks?.length ?? 0) > 0)
+    .map((column): Row => [
+      "",
+      `${column.title.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")}: ${column.count === undefined ? "card count unknown" : `${column.count} cards`}`,
+    ]);
   return rows.length === 0 ? [] : [["Unmapped columns", ""], ...rows];
 }
 

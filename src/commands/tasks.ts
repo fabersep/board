@@ -825,6 +825,8 @@ export function formatListHuman(result: ListCardsResult): string {
   if (result.offset > 0 || result.nextOffset !== null) {
     const shown = `Showing ${result.offset + 1}–${result.offset + result.cards.length} of ${result.total} cards.`;
     lines.push("", result.nextOffset === null ? shown : `${shown} More: --offset ${result.nextOffset}`);
+  } else {
+    lines.push("", `${result.total} ${result.total === 1 ? "card" : "cards"}.`);
   }
 
   return lines.join("\n");

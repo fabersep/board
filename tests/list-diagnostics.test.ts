@@ -65,7 +65,17 @@ describe("List paging, unmapped columns and diagnostics (FR-01, FR-03, FR-04)", 
 
       const few = await runListCommand({ pathOptions, label: "few" });
       assert.deepEqual([few.total, few.nextOffset], [10, null]);
+      assert.match(formatListHuman(few), /\n10 cards\.$/);
       assert.doesNotMatch(formatListHuman(few), /Showing|--offset/);
+
+      const fromCli = JSON.parse(
+        (await execFileAsync(process.execPath, [CLI_ENTRY, "list", "--offset", "50", "--json"], { env: home.env })).stdout,
+      ) as { offset: number; cards: { key: string }[] };
+      const fromMcp = (await callTool("board_list", { offset: first.nextOffset }, { pathOptions })) as typeof fromCli;
+      for (const page of [fromCli, fromMcp]) {
+        assert.equal(page.offset, 50);
+        assert.deepEqual(page.cards.map((card) => card.key), rest.cards.map((card) => card.key));
+      }
 
       const past = await runListCommand({ pathOptions, offset: 70 });
       assert.match(formatListHuman(past), /No cards at offset 70; 60 match\./);
@@ -103,6 +113,20 @@ describe("List paging, unmapped columns and diagnostics (FR-01, FR-03, FR-04)", 
 
       const doctor = await runDoctorCommand({ pathOptions });
       assert.match(doctor.checks.find((check) => check.id === "unmapped_columns")?.message ?? "", /\(1 cards\)/);
+    });
+  });
+
+  it("AC-222: doctor counts only the profile's project in a shared database", async () => {
+    await withSqlite(async (home) => {
+      const pathOptions = { env: home.env };
+      await runAddCommand({ pathOptions, title: "Mine", stage: "ready" });
+      await runInitCommand({ profileName: "other", access: "write", projectKey: "OTHER", pathOptions });
+      await runAddCommand({ pathOptions, profileName: "other", title: "Theirs", stage: "ready" });
+      await unmapStage(home, "ready");
+      const report = await runDoctorCommand({ pathOptions, profileName: "dev" });
+      const message = report.checks.find((check) => check.id === "unmapped_columns")?.message ?? "";
+      assert.match(message, /\(1 cards\)/);
+      assert.match(message, /--stage unmapped --profile dev/);
     });
   });
 
