@@ -40,12 +40,13 @@ try:
         if not data:
             break
         output += data
-        if steps and steps[0][0].encode() in output[start:]:
-            _, answer, *write = steps.pop(0)
+        while steps and steps[0][0].encode() in output[start:]:
+            prompt, answer, *write = steps.pop(0)
             if write:
                 with open(write[0], "w") as file:
                     file.write(write[1])
-            start = len(output)
+            # A step that only waits must not skip a prompt that arrived in the same read.
+            start = len(output) if answer else output.index(prompt.encode(), start) + len(prompt.encode())
             os.write(master, answer.encode())
     if steps or child.poll() is None and time.monotonic() >= deadline:
         missing = steps[0][0] if steps else "process exit"

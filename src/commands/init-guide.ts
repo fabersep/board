@@ -214,7 +214,6 @@ function mappingRows(binding: VikunjaBinding): readonly Row[] {
   });
 }
 
-/** Apply the address rule before any token is requested (FR-03). */
 /** Columns without a stage that hold cards, with their card counts (read only). */
 async function unmappedColumnRows(http: VikunjaHttp, binding: VikunjaBinding): Promise<readonly Row[]> {
   const mapped = new Set(Object.values(binding.stageMapping));
@@ -236,6 +235,7 @@ async function unmappedColumnRows(http: VikunjaHttp, binding: VikunjaBinding): P
   return rows.length === 0 ? [] : [["Unmapped columns", ""], ...rows];
 }
 
+/** Apply the address rule before any token is requested (FR-03). */
 async function askAddress(prompts: Prompts): Promise<string | undefined> {
   while (true) {
     const address = await prompts.askOrBack("Vikunja address");
