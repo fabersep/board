@@ -195,6 +195,21 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-225` | `FR-01` | Show an unset priority | Pending |
 | `AC-226` | `FR-04` | Show help for one command | Pending |
 | `AC-227` | `FR-04` | Show list filters in general help | Pending |
+| `AC-228` | `FR-03` | Offer saved connections first | Pending |
+| `AC-229` | `FR-03` | Set up something else | Pending |
+| `AC-230` | `FR-03` | Pick one of several connections | Pending |
+| `AC-231` | `FR-03` | Change only the mapping | Pending |
+| `AC-232` | `FR-03` | Keep unmapped stages unmapped | Pending |
+| `AC-233` | `FR-03` | Ask for a token when the address changes | Pending |
+| `AC-234` | `FR-03` | Ask again after a rejected token | Pending |
+| `AC-235` | `FR-03` | Replace the token by choice | Pending |
+| `AC-236` | `FR-03` | Choose again after a project change | Pending |
+| `AC-237` | `FR-03` | Offer another address when the server is unreachable | Pending |
+| `AC-238` | `FR-03` | Apply nothing without a change | Pending |
+| `AC-239` | `FR-03` | Cancel an update | Pending |
+| `AC-240` | `FR-03` | Remove a replaced token | Pending |
+| `AC-241` | `FR-03` | Keep a shared token | Pending |
+| `AC-242` | `FR-03` | Recheck a saved connection before writing | Pending |
 
 ### Deprecated scenarios
 
@@ -558,7 +573,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **THEN:** The plan includes exactly those two clients
 
 #### Scenario AC-194: Offer two providers first
-- **GIVEN:** A terminal is interactive and no provider flag is supplied
+- **GIVEN:** A terminal is interactive, no provider flag is supplied and no Vikunja connection is saved
 - **WHEN:** The user runs `faber-board init`
 - **THEN:** The first screen offers only Local SQLite and Vikunja
 
@@ -681,6 +696,81 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **GIVEN:** A profile with write access
 - **WHEN:** The user runs `faber-board doctor`
 - **THEN:** The credential result says the profile access is write and that the provider's write permission was not tested, and no write request is sent
+
+#### Scenario AC-228: Offer saved connections first
+- **GIVEN:** One Vikunja connection is saved
+- **WHEN:** The user runs `faber-board init` in a terminal
+- **THEN:** The first screen lists that connection with its address and project and an entry to set up something else
+
+#### Scenario AC-229: Set up something else
+- **GIVEN:** The list of saved connections is shown
+- **WHEN:** The user chooses to set up something else
+- **THEN:** The two provider choices are offered and the saved connection is unchanged
+
+#### Scenario AC-230: Pick one of several connections
+- **GIVEN:** Two Vikunja connections are saved
+- **WHEN:** The user picks the one that is not active and applies a mapping change
+- **THEN:** Only that profile changes, the review says it becomes active, and it is the active board
+
+#### Scenario AC-231: Change only the mapping
+- **GIVEN:** A saved connection with a working token
+- **WHEN:** The user changes one stage bucket and applies
+- **THEN:** No address or token is asked, the review shows that stage with old and new bucket, and address, project, view, access, key and other stages stay as saved
+
+#### Scenario AC-232: Keep unmapped stages unmapped
+- **GIVEN:** A saved mapping leaves out a stage that has a matching bucket name
+- **WHEN:** The user changes only the access and applies
+- **THEN:** The stage is still unmapped
+
+#### Scenario AC-233: Ask for a token when the address changes
+- **GIVEN:** A saved connection
+- **WHEN:** The user changes the address
+- **THEN:** A hidden token prompt appears and the saved token is not sent to the new address
+
+#### Scenario AC-234: Ask again after a rejected token
+- **GIVEN:** The server rejects the saved token
+- **WHEN:** The user opens the connection
+- **THEN:** The guide says the saved token was rejected, asks for a new one and continues with it
+
+#### Scenario AC-235: Replace the token by choice
+- **GIVEN:** A saved connection
+- **WHEN:** The user chooses to replace the token, enters one and applies
+- **THEN:** The review says the token is replaced without showing either token, and the board is read with the new one
+
+#### Scenario AC-236: Choose again after a project change
+- **GIVEN:** A saved connection and a second project with a Kanban view
+- **WHEN:** The user changes the project
+- **THEN:** The user picks a view and gets a suggested mapping and key to review
+
+#### Scenario AC-237: Offer another address when the server is unreachable
+- **GIVEN:** The saved server cannot be reached
+- **WHEN:** The user opens the connection
+- **THEN:** The guide says so and offers another address or exit, and nothing is written
+
+#### Scenario AC-238: Apply nothing without a change
+- **GIVEN:** A saved connection
+- **WHEN:** The user reviews without changing anything
+- **THEN:** The guide says there is nothing to apply and no file changes
+
+#### Scenario AC-239: Cancel an update
+- **GIVEN:** The user changed the mapping of a saved connection
+- **WHEN:** The user declines the review or presses Ctrl-C
+- **THEN:** Configuration, credentials and client files are unchanged
+
+#### Scenario AC-240: Remove a replaced token
+- **GIVEN:** A connection is reconnected and no other profile refers to its old token
+- **WHEN:** Activation succeeds
+- **THEN:** The old token file is gone and the board is read with the current one
+
+#### Scenario AC-241: Keep a shared token
+- **GIVEN:** Two profiles refer to the same token file
+- **WHEN:** One of them is reconnected
+- **THEN:** The token file remains and the other profile still reads its board
+
+#### Scenario AC-242: Recheck a saved connection before writing
+- **GIVEN:** The review of an update is shown
+- **WHEN:** The saved profile changes before the user confirms
+- **THEN:** Activation stops and the changed profile is not overwritten
 
 Automated checks for the list and diagnostics revision are in the [list and diagnostics suite](../../../tests/list-diagnostics.test.ts) (AC-216–AC-222, AC-224–AC-227) and the [terminal setup suite](../../../tests/init-guide.test.ts) (AC-223). The Vikunja checks for AC-222, AC-224 and AC-225 use an in-process stand-in server.
 
