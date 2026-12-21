@@ -26,7 +26,7 @@ Every backend implements `BoardProvider` (`src/providers/contract.ts`):
 - `getEffectiveAccess(): Promise<AccessMode>` — returns the effective access allowed by the backend or credential (`"read"` or `"write"`).
 - `ensureStarterProject(projectKey, projectName?)` — idempotently initializes storage and returns `{ project, created, databasePath? }`.
 - `getProject(projectKey)` / `listProjects(limit?)` — read-only project queries.
-- `listCards(filter, stageMapping)` / `showCard(cardKey, stageMapping)` — normalized read queries with SQL/backend filtering, canonical stages, and transparent unmapped-column surfacing.
+- `listCards(filter, stageMapping)` / `showCard(cardKey, stageMapping)` — normalized read queries (a list returns one page and the total match count) with SQL/backend filtering, canonical stages, and transparent unmapped-column surfacing.
 - `addCard(input, stageMapping)` / `editCard(input, stageMapping)` / `moveCard(input)` / `addComment(input)` / `addLink(input)` / `transferCard(input, stageMapping)` — provider-neutral task mutations enforcing validation, optimistic `version` checks, active ownership, dependency checks, and atomic `in_progress` start semantics.
 - `addCheckpoint(input)` — appends one validated checkpoint atomically; never changes stage, access or assignment. `showCard` returns the latest valid checkpoint, its history in provider order and a count of ignored invalid entries.
 - `changeDependency(input, stageMapping)` — idempotently adds or removes a same-project dependency, rejecting missing tasks, self-links and cycles.

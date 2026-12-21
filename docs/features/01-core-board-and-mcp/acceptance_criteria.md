@@ -183,6 +183,18 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-213` | `FR-03` | Refuse a redirect | Pending |
 | `AC-214` | `FR-03` | Stay readable in a narrow terminal | Pending |
 | `AC-215` | `FR-03` | Explain where to create a token | Pending |
+| `AC-216` | `FR-04` | Say when a list is cut off | Pending |
+| `AC-217` | `FR-04` | Reach the remaining cards | Pending |
+| `AC-218` | `FR-04` | Report a complete list | Pending |
+| `AC-219` | `FR-04` | Reject an invalid offset | Pending |
+| `AC-220` | `FR-01` | List cards in unmapped columns | Pending |
+| `AC-221` | `FR-01` | Refuse unmapped as a destination | Pending |
+| `AC-222` | `FR-03` | Name unmapped columns in doctor | Pending |
+| `AC-223` | `FR-03` | Name unmapped columns in the setup summary | Pending |
+| `AC-224` | `FR-03` | Report untested write access | Pending |
+| `AC-225` | `FR-01` | Show an unset priority | Pending |
+| `AC-226` | `FR-04` | Show help for one command | Pending |
+| `AC-227` | `FR-04` | Show list filters in general help | Pending |
 
 ### Deprecated scenarios
 
@@ -655,6 +667,23 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **WHEN:** The token prompt opens
 - **THEN:** The guide shows the menu path, a link to the token page on that server and the permissions the token needs
 
+#### Scenario AC-222: Name unmapped columns in doctor
+- **GIVEN:** One unmapped column holds 7 cards and another is empty
+- **WHEN:** The user runs `faber-board doctor`
+- **THEN:** A warning names the first column with 7 cards and does not name the empty one
+
+#### Scenario AC-223: Name unmapped columns in the setup summary
+- **GIVEN:** A chosen Vikunja view has an unmapped column that holds cards
+- **WHEN:** The guide shows its summary
+- **THEN:** The summary names that column with its card count
+
+#### Scenario AC-224: Report untested write access
+- **GIVEN:** A profile with write access
+- **WHEN:** The user runs `faber-board doctor`
+- **THEN:** The credential result says the profile access is write and that the provider's write permission was not tested, and no write request is sent
+
+Automated checks for the list and diagnostics revision are in the [list and diagnostics suite](../../../tests/list-diagnostics.test.ts) (AC-216–AC-222, AC-224–AC-227) and the [terminal setup suite](../../../tests/init-guide.test.ts) (AC-223). The Vikunja checks for AC-222, AC-224 and AC-225 use an in-process stand-in server.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide
@@ -782,7 +811,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 #### Scenario AC-01: List cards normalized into canonical stages and fields
 - **GIVEN:** A configured board backend containing cards across native columns mapped to `ready`, `in_progress`, and `done`
 - **WHEN:** A caller invokes `board_list` (via MCP or CLI `--json`)
-- **THEN:** The response returns structured card records using canonical stage names, normalized priority (1–5), labels, dependencies, and scheduling fields regardless of the underlying provider
+- **THEN:** The response returns structured card records using canonical stage names, normalized priority (1–5 or unset), labels, dependencies, and scheduling fields regardless of the underlying provider
 
 #### Scenario AC-02: Reading a card in an unmapped native column surfaces it transparently without crashing
 - **GIVEN:** A board backend containing a card in a native column that is not listed in the stage mapping config
@@ -818,6 +847,21 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **GIVEN:** The configured Vikunja view has more tasks than fit in one bucket page
 - **WHEN:** A caller requests a list large enough to include all those tasks
 - **THEN:** The list includes every matching task once
+
+#### Scenario AC-220: List cards in unmapped columns
+- **GIVEN:** Cards in both mapped and unmapped native columns
+- **WHEN:** The caller lists with the stage `unmapped` through the CLI or `board_list`
+- **THEN:** Only the cards in unmapped columns are returned, each with its native column name
+
+#### Scenario AC-221: Refuse unmapped as a destination
+- **GIVEN:** A writer and an existing card
+- **WHEN:** The writer creates or moves a card with the stage `unmapped`
+- **THEN:** The request fails with a validation error and the board is unchanged
+
+#### Scenario AC-225: Show an unset priority
+- **GIVEN:** A Vikunja card without a priority
+- **WHEN:** The caller reads it and then filters by priority 3
+- **THEN:** The card shows an unset priority and the filtered list does not include it
 
 ### FR-02 — Provider behavior
 
@@ -882,6 +926,36 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **GIVEN:** Two tasks in the same project are linked as a dependency
 - **WHEN:** The developer removes the blocker with `board_needs`
 - **THEN:** The blocker no longer appears in the dependent task
+
+#### Scenario AC-216: Say when a list is cut off
+- **GIVEN:** 60 cards match a list request
+- **WHEN:** The caller lists without a limit
+- **THEN:** 50 cards are returned with a total of 60 and the offset 50, and text output says that more cards exist and names `--offset 50`
+
+#### Scenario AC-217: Reach the remaining cards
+- **GIVEN:** 60 cards match a list request
+- **WHEN:** The caller lists with offset 50
+- **THEN:** The other 10 cards are returned and the result says nothing is left
+
+#### Scenario AC-218: Report a complete list
+- **GIVEN:** 10 cards match a list request
+- **WHEN:** The caller lists them
+- **THEN:** The result gives a total of 10, no next offset and no notice about more cards
+
+#### Scenario AC-219: Reject an invalid offset
+- **GIVEN:** A configured board
+- **WHEN:** The caller lists with a negative or non-integer offset
+- **THEN:** The request fails with a validation error
+
+#### Scenario AC-226: Show help for one command
+- **GIVEN:** Any configuration state
+- **WHEN:** The user runs `faber-board list --help`
+- **THEN:** The usage and options of `list` are shown without reading or changing configuration
+
+#### Scenario AC-227: Show list filters in general help
+- **GIVEN:** Any configuration state
+- **WHEN:** The user runs `faber-board --help`
+- **THEN:** The help includes the list filters, `--limit` and `--offset`
 
 ### FR-05 — Basic access
 

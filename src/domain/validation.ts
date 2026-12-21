@@ -3,6 +3,7 @@ import {
   CANONICAL_STAGES,
   LINK_KINDS,
   type CanonicalStage,
+  type StageFilter,
   type CardType,
   type LinkKind,
   type ProviderKind,
@@ -58,6 +59,23 @@ export function validateStage(raw: string): CanonicalStage {
     });
   }
   return normalized as CanonicalStage;
+}
+
+export function validateStageFilter(raw: string): StageFilter {
+  return raw.trim().toLowerCase() === "unmapped" ? "unmapped" : validateStage(raw);
+}
+
+export function validateOffset(value: number | undefined): number {
+  if (value === undefined) {
+    return 0;
+  }
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Invalid offset "${String(value)}". Expected an integer of 0 or more.`,
+    });
+  }
+  return value;
 }
 
 export function validateCardType(raw: string): CardType {

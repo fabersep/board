@@ -8,6 +8,7 @@ import type {
   DependencyChange,
   CardComment,
   CardDetail,
+  CardPage,
   CardLink,
   CardRecord,
   CreateCardInput,
@@ -61,9 +62,9 @@ export interface BoardProvider {
   listProjects(limit?: number): Promise<readonly ProjectSummary[]>;
 
   /**
-   * List cards matching provider-neutral filters, normalized into canonical stages and fields (FR-01, FR-04, AC-01).
+   * List one page of cards matching provider-neutral filters, with the total match count, normalized into canonical stages and fields (FR-01, FR-04, AC-01).
    */
-  listCards(filter: ListCardsFilter, stageMapping: StageMapping): Promise<readonly CardRecord[]>;
+  listCards(filter: ListCardsFilter, stageMapping: StageMapping): Promise<CardPage>;
 
   /**
    * Read a single card by stable key including comments and typed links (FR-01, FR-04, AC-02).
@@ -113,7 +114,7 @@ export interface BoardProvider {
   /**
    * Run non-mutating connectivity, credential, and readiness checks for `faber-board doctor` (AC-13).
    */
-  checkHealth(stageMapping: StageMapping): Promise<ProviderHealthReport>;
+  checkHealth(stageMapping: StageMapping, projectKey?: string): Promise<ProviderHealthReport>;
 
   /**
    * Release open database handles or network resources (NODE-06).

@@ -35,12 +35,14 @@ import type {
   LinkMutationResult,
   ListCardsResult,
   ShowCardResult,
+  StageFilter,
   TransferMutationResult,
 } from "../domain/types.js";
 import {
   getOwnershipBoundaryText,
   validateCardKey,
   validateLimit,
+  validateOffset,
 } from "../domain/validation.js";
 import { AccessGuard, resolveAccessProfile } from "../guard/access.js";
 import type { BoardProvider } from "../providers/contract.js";
@@ -67,7 +69,8 @@ export interface BaseTaskCommandOptions {
 
 export interface ListCommandOptions extends BaseTaskCommandOptions {
   readonly projectKey?: string;
-  readonly stage?: CanonicalStage;
+  readonly stage?: StageFilter;
+  readonly offset?: number;
   readonly active?: boolean;
   readonly parentKey?: string;
   readonly assignee?: string;
@@ -371,11 +374,13 @@ export async function runListCommand(options: ListCommandOptions = {}): Promise<
   const ctx = await openCommandContext(options, true);
   try {
     const limit = validateLimit(options.limit);
+    const offset = validateOffset(options.offset);
     const projectKey = options.projectKey ?? ctx.profile.projectKey;
-    const cards = await ctx.provider.listCards(
+    const { cards, total } = await ctx.provider.listCards(
       {
         projectKey,
         limit,
+        offset,
         ...(options.stage !== undefined ? { stage: options.stage } : {}),
         ...(options.active !== undefined ? { active: options.active } : {}),
         ...(options.parentKey !== undefined ? { parentKey: options.parentKey } : {}),
@@ -392,6 +397,9 @@ export async function runListCommand(options: ListCommandOptions = {}): Promise<
       ownershipBoundary: ctx.ownershipBoundary,
       cards,
       limit,
+      offset,
+      total,
+      nextOffset: offset + cards.length < total && cards.length > 0 ? offset + cards.length : null,
     };
   } finally {
     await ctx.provider.close();
@@ -799,7 +807,7 @@ export function formatListHuman(result: ListCardsResult): string {
   ];
 
   if (result.cards.length === 0) {
-    lines.push("No matching cards.");
+    lines.push(result.total === 0 ? "No matching cards." : `No cards at offset ${result.offset}; ${result.total} match.`);
     return lines.join("\n");
   }
 
@@ -810,8 +818,15 @@ export function formatListHuman(result: ListCardsResult): string {
     const ownerText = card.assignee !== null ? ` owner=${card.assignee}` : "";
     const labelsText = card.labels.length > 0 ? ` [${card.labels.join(", ")}]` : "";
     lines.push(
-      `${card.key}  [${stageText}]  p${card.priority}  ${card.title}${ownerText}${labelsText}`,
+      `${card.key}  [${stageText}]  p${card.priority ?? "-"}  ${card.title}${ownerText}${labelsText}`,
     );
+  }
+
+  if (result.offset > 0 || result.nextOffset !== null) {
+    const shown = `Showing ${result.offset + 1}–${result.offset + result.cards.length} of ${result.total} cards.`;
+    lines.push("", result.nextOffset === null ? shown : `${shown} More: --offset ${result.nextOffset}`);
+  } else {
+    lines.push("", `${result.total} ${result.total === 1 ? "card" : "cards"}.`);
   }
 
   return lines.join("\n");
@@ -829,7 +844,7 @@ export function formatShowHuman(result: ShowCardResult): string {
     `Title:       ${card.title}`,
     `Type:        ${card.type}`,
     `Stage:       ${stageText}`,
-    `Priority:    ${card.priority}`,
+    `Priority:    ${card.priority ?? "unset"}`,
     `Assignee:    ${card.assignee ?? "unassigned"}`,
     `Labels:      ${card.labels.length > 0 ? card.labels.join(", ") : "none"}`,
     `Depends on:  ${card.dependencies.length > 0 ? card.dependencies.join(", ") : "none"}`,

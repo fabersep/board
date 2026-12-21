@@ -16,6 +16,7 @@ import {
   type CanonicalStage,
   type CardComment,
   type CardDetail,
+  type CardPage,
   type CardHandoff,
   type CardLink,
   type CardRecord,
@@ -43,6 +44,8 @@ import {
   validateIsoDateOrTimestamp,
   validateLabels,
   validateLimit,
+  validateOffset,
+  validateStageFilter,
   validateLinkKind,
   validateLinkUrl,
   validatePriority,
@@ -162,6 +165,8 @@ interface Snapshot {
   readonly byTask: Map<number, Placement>;
   readonly buckets: readonly { readonly id: number; readonly title: string }[];
   readonly complete: boolean;
+  /** Cards per column: the larger of the reported and the retrieved count. */
+  readonly columnCounts: ReadonlyMap<number, number>;
 }
 
 export interface VikunjaProviderOptions {
@@ -261,12 +266,13 @@ export class VikunjaProvider implements BoardProvider {
 
   // ---------------------------------------------------------------- reads
 
-  public async listCards(filter: ListCardsFilter, stageMapping: StageMapping): Promise<readonly CardRecord[]> {
+  public async listCards(filter: ListCardsFilter, stageMapping: StageMapping): Promise<CardPage> {
     const limit = validateLimit(filter.limit);
+    const offset = validateOffset(filter.offset);
     if (filter.projectKey !== this.options.projectKey) {
-      return [];
+      return { cards: [], total: 0 };
     }
-    const stage = filter.stage !== undefined ? validateStage(filter.stage) : undefined;
+    const stage = filter.stage !== undefined ? validateStageFilter(filter.stage) : undefined;
     const parentId = filter.parentKey !== undefined ? this.parseKey(filter.parentKey) : undefined;
     const since = filter.updatedSince !== undefined
       ? Date.parse(validateIsoDateOrTimestamp(filter.updatedSince, "updatedSince"))
@@ -278,7 +284,7 @@ export class VikunjaProvider implements BoardProvider {
     const cards = [...snapshot.byTask.values()]
       .map((placement) => this.toRecord(placement.task, placement, stageMapping))
       .filter((card) => {
-        if (stage !== undefined && card.stage !== stage) return false;
+        if (stage !== undefined && card.stage !== (stage === "unmapped" ? null : stage)) return false;
         if (filter.active === true && (card.stage === null || !ACTIVE_STAGES.includes(card.stage))) return false;
         if (parentId !== undefined && card.parentKey !== this.keyFor(parentId)) return false;
         if (filter.assignee !== undefined && !(card.assignee ?? "").split(", ").includes(filter.assignee.trim())) return false;
@@ -288,7 +294,7 @@ export class VikunjaProvider implements BoardProvider {
         return true;
       })
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.key.localeCompare(b.key));
-    return cards.slice(0, limit);
+    return { cards: cards.slice(offset, offset + limit), total: cards.length };
   }
 
   public async showCard(cardKey: string, stageMapping: StageMapping): Promise<CardDetail | null> {
@@ -687,7 +693,12 @@ export class VikunjaProvider implements BoardProvider {
         .filter(([, bucket]) => bucket !== undefined && !bucketIds.has(bucket))
         .map(([stage]) => stage);
       const viewOk = view.view_kind === "kanban";
+      const mapped = new Set(Object.values(stageMapping));
       return {
+        unmappedColumns: snapshot.buckets
+          .filter((bucket) => !mapped.has(String(bucket.id)))
+          .map((bucket) => ({ name: bucket.title, cardCount: snapshot.columnCounts.get(bucket.id) ?? 0 }))
+          .filter((column) => column.cardCount > 0),
         reachable: viewOk && missing.length === 0,
         credentialValid: me.username === this.options.identity,
         effectiveAccess: await this.getEffectiveAccess(),
@@ -815,7 +826,11 @@ export class VikunjaProvider implements BoardProvider {
       }
       if (page > 1 && before === byTask.size) break;
     }
-    return { byTask, buckets: [...buckets].map(([id, title]) => ({ id, title })), complete };
+    const columnCounts = new Map(counts);
+    const retrieved = new Map<number, number>();
+    for (const { bucketId } of byTask.values()) retrieved.set(bucketId, (retrieved.get(bucketId) ?? 0) + 1);
+    for (const [id, count] of retrieved) columnCounts.set(id, Math.max(count, columnCounts.get(id) ?? 0));
+    return { byTask, buckets: [...buckets].map(([id, title]) => ({ id, title })), complete, columnCounts };
   }
 
   private stageFor(placement: Placement, stageMapping: StageMapping): CanonicalStage | null {
@@ -855,7 +870,7 @@ export class VikunjaProvider implements BoardProvider {
       unmappedStage: stage === null,
       type: metadata?.type ?? "task",
       assignee: assigned.length > 0 ? assigned.join(", ") : null,
-      priority: task.priority >= 1 && task.priority <= 5 ? task.priority : 3,
+      priority: task.priority >= 1 && task.priority <= 5 ? task.priority : null,
       labels: (task.labels ?? []).map((l) => l.title).sort(),
       dependencies: relatedIds(task, "blocked").map((id) => this.keyFor(id)).sort(),
       startDate: fromVikunjaDate(task.start_date),

@@ -37,7 +37,7 @@ Access defaults to read-only unless the profile or `--access` grants write acces
 
 | Tool | Purpose |
 | --- | --- |
-| `board_list` | List cards by project, stage, active state, parent epic, assignee, priority, label or update time |
+| `board_list` | List cards by project, stage (or `unmapped`), active state, parent epic, assignee, priority, label or update time; continue a cut-off list with `offset` |
 | `board_show` | Show a card with dependencies, comments, links, epic plan and latest checkpoint |
 | `board_add` | Create a task or epic |
 | `board_edit` | Edit card fields, with an optional stale-edit check |
@@ -45,6 +45,8 @@ Access defaults to read-only unless the profile or `--access` grants write acces
 | `board_comment` | Add a comment, or save a structured checkpoint with `checkpoint` |
 | `board_link` | Attach a pull request, spec, issue, commit, doc or evidence link |
 | `board_needs` | Add or remove a same-project dependency |
+
+`board_list` returns 50 cards by default and 200 at most, with `total`, `offset` and `nextOffset`. Pass `nextOffset` as `offset` to read on; it is null when nothing is left. A card's `priority` is null when the board has none for it.
 
 Each tool runs the same operation as its CLI command, with the same access checks, audit entries and error codes. Results are the same JSON as the CLI's `--json` output. Setup, credentials, transfers, service management, provider switching and deletion are not available over MCP.
 
