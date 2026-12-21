@@ -1,6 +1,8 @@
 import { assertUnmanagedProfileName } from "../provisioning/state.js";
+import { unlink } from "node:fs/promises";
+import { withFileLock } from "../audit/lock.js";
 import { randomUUID } from "node:crypto";
-import { assertCredentialStorageSupported, saveCredential } from "../config/credentials.js";
+import { assertCredentialStorageSupported, credentialFile, saveCredential } from "../config/credentials.js";
 import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
 import { ensurePrivateDir, ensurePrivateFile } from "../config/permissions.js";
 import { loadBoardConfig, activateProfile } from "../config/store.js";
@@ -38,6 +40,7 @@ export interface VikunjaConnectOptions {
   readonly preview?: boolean;
   readonly pathOptions?: PathResolverOptions;
   readonly timeoutMs?: number;
+  readonly verifyPlan?: (binding: VikunjaBinding, previous: ConnectionProfile | undefined) => void;
 }
 
 export interface VikunjaConnectPreview {
@@ -109,7 +112,7 @@ const NAME_HINTS: Readonly<Record<CanonicalStage, readonly string[]>> = {
 export const VIKUNJA_BACKUP_NOTE =
   "Vikunja owns this board's data. Back up the Vikunja database and attachment files with the Vikunja procedure (even if it uses SQLite internally), or confirm it with the server operator.";
 
-const PROJECT_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,15}$/;
+export const PROJECT_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,15}$/;
 
 function resolveBucket(buckets: readonly VBucket[], ref: string, stage: string): VBucket {
   const byId = /^\d+$/.test(ref) ? buckets.find((b) => String(b.id) === ref) : undefined;
@@ -149,6 +152,36 @@ export function buildStageMapping(
     }
   }
   return mapping;
+}
+
+export interface VikunjaBinding {
+  readonly project: VProject;
+  readonly view: VView;
+  readonly buckets: readonly VBucket[];
+  readonly stageMapping: StageMapping;
+  readonly identity: string;
+}
+
+export async function loadKanbanViews(http: VikunjaHttp, projectId: number): Promise<readonly VView[]> {
+  return ((await http.get<VView[] | null>(`/projects/${projectId}/views`)).data ?? [])
+    .filter((view) => view.view_kind === "kanban");
+}
+
+export async function loadVikunjaBinding(
+  http: VikunjaHttp, project: VProject, view: VView, identity: string,
+  overrides: Readonly<Record<string, string>>,
+): Promise<VikunjaBinding> {
+  const buckets = (await http.get<VBucket[] | null>(`/projects/${project.id}/views/${view.id}/buckets`)).data ?? [];
+  return { project, view, buckets, identity, stageMapping: buildStageMapping(buckets, view.done_bucket_id, overrides) };
+}
+
+export function suggestVikunjaKey(project: VProject): string {
+  return PROJECT_KEY_RE.test(project.identifier) ? project.identifier : `VK${project.id}`;
+}
+
+export async function listVikunjaProjects(http: VikunjaHttp, page: number) {
+  const result = await http.get<VProject[] | null>(`/projects?page=${page}&per_page=50`);
+  return { projects: result.data ?? [], hasNext: page < (result.totalPages ?? 1) };
 }
 
 async function resolveProject(http: VikunjaHttp, ref: string): Promise<VProject> {
@@ -214,9 +247,7 @@ export async function runVikunjaConnectCommand(
 
   const me = (await http.get<{ id: number; username: string }>("/user")).data;
   const project = await resolveProject(http, options.project);
-  const views = ((await http.get<VView[] | null>(`/projects/${project.id}/views`)).data ?? []).filter(
-    (v) => v.view_kind === "kanban",
-  );
+  const views = await loadKanbanViews(http, project.id);
   if (views.length === 0) {
     throw new BoardError({
       code: "CONFIG_INVALID",
@@ -244,15 +275,16 @@ export async function runVikunjaConnectCommand(
     throw new BoardError({ code: "CONFIG_INVALID", message: "No Kanban view selected." });
   }
 
-  const buckets = (await http.get<VBucket[] | null>(`/projects/${project.id}/views/${view.id}/buckets`)).data ?? [];
-  const stageMapping = buildStageMapping(buckets, view.done_bucket_id, options.mappings ?? {});
+  const binding = await loadVikunjaBinding(http, project, view, me.username, options.mappings ?? {});
+  options.verifyPlan?.(binding, previous);
+  const { buckets, stageMapping } = binding;
   const mappedIds = new Set(Object.values(stageMapping));
   const bucketTitles: Record<string, string> = {};
   for (const [stage, id] of Object.entries(stageMapping)) {
     bucketTitles[stage] = buckets.find((b) => String(b.id) === id)?.title ?? id;
   }
 
-  const projectKey = options.projectKey ?? (PROJECT_KEY_RE.test(project.identifier) ? project.identifier : `VK${project.id}`);
+  const projectKey = options.projectKey ?? suggestVikunjaKey(project);
   if (!PROJECT_KEY_RE.test(projectKey)) {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
@@ -281,7 +313,25 @@ export async function runVikunjaConnectCommand(
   await ensurePrivateDir(paths.stateDir);
   await ensurePrivateFile(paths.auditLogFile);
   await saveCredential(paths.credentialsDir, credentialRef, token);
-  await activateProfile(paths.configFile, profile, previous);
+  try {
+    await activateProfile(paths.configFile, profile, previous);
+  } catch (error) {
+    if (options.verifyPlan !== undefined) {
+      await withFileLock(paths.configFile, async () => {
+        const current = await loadBoardConfig(paths.configFile);
+        if (!Object.values(current?.profiles ?? {}).some((saved) => saved.credentialRef === credentialRef)) {
+          await unlink(credentialFile(paths.credentialsDir, credentialRef));
+        }
+      }).catch(() => {
+        throw new BoardError({
+          code: "CONFIG_INVALID",
+          message: "Activation failed and Board could not confirm safe cleanup of the staged token. Review the profile before retrying.",
+          cause: error,
+        });
+      });
+    }
+    throw error;
+  }
 
   return {
     preview: false,

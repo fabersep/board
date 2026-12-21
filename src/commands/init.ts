@@ -32,6 +32,7 @@ import { formatRegistrations, registerMcpClients, type ClientRegistration, type 
 
 export interface InitCommandOptions {
   readonly preview?: boolean;
+  readonly verifyProfile?: (profile: ConnectionProfile | undefined) => void;
   readonly provider?: ProviderKind;
   readonly profileName?: string;
   readonly projectKey?: string;
@@ -118,6 +119,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
   const profileName = options.profileName ?? existingConfig?.activeProfile ?? DEFAULT_PROFILE_NAME;
   await assertUnmanagedProfileName(paths.stateDir, profileName);
   const existingProfile = existingConfig?.profiles[profileName];
+  options.verifyProfile?.(existingProfile);
   if (existingProfile !== undefined && (existingProfile.provider !== "sqlite" || existingProfile.mode !== "embedded")) {
     throw new BoardError({
       code: "CONFLICT",

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
+import { runGuidedInit } from "./commands/init-guide.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
 import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
 import { normalizeVikunjaBaseUrl } from "./providers/vikunja/http.js";
@@ -106,6 +107,45 @@ function usage(): string {
     "  --json                 Output structured JSON",
     "  -h, --help             Show this help message",
     "  -v, --version          Show CLI version",
+  ].join("\n");
+}
+
+function initUsage(): string {
+  return [
+    "Usage: faber-board init [options]",
+    "",
+    "A terminal starts guided setup by default. An explicit provider or setup option,",
+    "--preview, --yes, --json or redirected input or output uses scripted setup.",
+    "",
+    "  --provider <sqlite|vikunja>    Select a provider explicitly",
+    "  --profile <name>               Select the profile to create or reuse",
+    "  --access <read|write>           Choose access (new profiles default to read)",
+    "  --project <key|id|identifier>  SQLite project key or existing Vikunja project",
+    "  --identity <name>              SQLite ownership identity",
+    "  --url <address>                Connect to an existing Vikunja server",
+    "  --view <id>                    Choose its Kanban view",
+    "  --project-key <key>            Override the project key for a Vikunja connection",
+    "  --map <stage>=<bucket>         Override a Vikunja bucket mapping (repeatable)",
+    "  --install <native|compose>     Install Vikunja with a qualified local method",
+    "  --port <n>                     Choose the loopback port for a new local install",
+    `  --mcp-client <${MCP_CLIENTS.join("|")}>  Register a client (repeatable)`,
+    "  --preview                      Show the setup plan without applying it",
+    "  --yes                          Confirm an explicit local installation",
+    "  --json                         Output structured JSON",
+    "  -h, --help                     Show init help",
+  ].join("\n");
+}
+
+function mcpRegisterUsage(): string {
+  return [
+    "Usage: faber-board mcp register --client <name> [options]",
+    "",
+    `  --client <${MCP_CLIENTS.join("|")}>  Client to register (repeatable, required)`,
+    "  --profile <name>               Select a configured profile (default: active)",
+    "  --access <read|write>          Access for the registered server (default: read)",
+    "  --preview                      Show the changes without writing them",
+    "  --json                         Output structured JSON",
+    "  -h, --help                     Show registration help",
   ].join("\n");
 }
 
@@ -326,13 +366,23 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
 
     if (parsed.values.help) {
-      process.stdout.write(`${usage()}\n`);
+      process.stdout.write(`${initUsage()}\n`);
       return 0;
     }
 
     const mcpClients = (parsed.values["mcp-client"] ?? []).map(parseMcpClient);
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
+
+    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "install", "port"] as const;
+    if (process.stdin.isTTY && process.stdout.isTTY && !parsed.values.json && !parsed.values.preview
+      && !parsed.values.yes && providerFlags.every((flag) => parsed.values[flag] === undefined)) {
+      return runGuidedInit({
+        ...(parsed.values.profile === undefined ? {} : { profileName: parsed.values.profile }),
+        ...(access === undefined ? {} : { access }),
+        ...(parsed.values["mcp-client"] === undefined ? {} : { clients: mcpClients }),
+      });
+    }
 
     if (provider === "vikunja" && parsed.values.install !== undefined) {
       const mode = parseInstallMode(parsed.values.install);
@@ -956,8 +1006,13 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           access: { type: "string" },
           preview: { type: "boolean", default: false },
           json: { type: "boolean", default: false },
+          help: { type: "boolean", short: "h", default: false },
         },
       });
+      if (parsed.values.help) {
+        process.stdout.write(`${mcpRegisterUsage()}\n`);
+        return 0;
+      }
       const clients = (parsed.values.client ?? []).map(parseMcpClient);
       if (clients.length === 0) {
         throw new BoardError({

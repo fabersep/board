@@ -106,6 +106,59 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-136` | `FR-03` | Preserve client configuration on unsafe registration | Pending |
 | `AC-137` | `FR-01` | Read beyond the first Vikunja bucket page | Pending |
 | `AC-138` | `FR-06` | Create tasks outside active work | Pending |
+| `AC-139` | `FR-03` | Select SQLite by default | Pending |
+| `AC-140` | `FR-03` | Select an accessible Vikunja project | Pending |
+| `AC-141` | `FR-03` | Select a Kanban view | Pending |
+| `AC-142` | `FR-03` | Hide the token while typing | Pending |
+| `AC-143` | `FR-03` | Review the suggested stage mapping | Pending |
+| `AC-144` | `FR-03` | Override a suggested bucket | Pending |
+| `AC-145` | `FR-03` | Suggest a project key | Pending |
+| `AC-146` | `FR-03` | Default the guided connection to read | Pending |
+| `AC-147` | `FR-03` | Preview the selected MCP changes | Pending |
+| `AC-148` | `FR-03` | Cancel guided setup before writes | Pending |
+| `AC-149` | `FR-03` | Decline the guided setup plan | Pending |
+| `AC-150` | `FR-03` | Preserve explicit and noninteractive behavior | Pending |
+| `AC-151` | `FR-03` | Identify a profile update before confirmation | Pending |
+| `AC-152` | `FR-12` | Filter local installation methods in the guide | Pending |
+| `AC-153` | `FR-12` | Confirm installation and registration together | Pending |
+| `AC-154` | `FR-03` | Show init-specific options | Pending |
+| `AC-155` | `FR-03` | Show setup follow-up commands | Pending |
+| `AC-156` | `FR-03` | Choose a different project key | Pending |
+| `AC-157` | `FR-03` | Opt in to write access | Pending |
+| `AC-158` | `FR-03` | Write to a guided SQLite board | Pending |
+| `AC-159` | `FR-03` | Suggest a usable SQLite profile | Pending |
+| `AC-160` | `FR-03` | Preserve guided reconnect access | Pending |
+| `AC-161` | `FR-03` | Cancel at credential EOF | Pending |
+| `AC-162` | `FR-12` | Choose another loopback port | Pending |
+| `AC-163` | `FR-03` | Refuse a stale connection plan | Pending |
+| `AC-164` | `FR-03` | Keep the activated board after registration failure | Pending |
+| `AC-165` | `FR-12` | Resume after managed account creation | Pending |
+| `AC-166` | `FR-03` | Explain an empty project list | Pending |
+| `AC-167` | `FR-03` | Keep an incompatible explicit profile | Pending |
+| `AC-168` | `FR-03` | Report a failed registration | Pending |
+| `AC-169` | `FR-03` | Report cancellation status before applying | Pending |
+| `AC-170` | `FR-03` | Print one cancellation message | Pending |
+| `AC-171` | `FR-03` | Preserve the active board on guided verification failure | Pending |
+| `AC-172` | `FR-03` | Clean up a newly staged connection token | Pending |
+| `AC-173` | `FR-03` | Protect saved credentials on failed connection setup | Pending |
+| `AC-174` | `FR-03` | Refuse a stale confirmed Vikunja mapping | Pending |
+| `AC-175` | `FR-03` | Skip prompts for explicit common selections | Pending |
+| `AC-176` | `FR-03` | Show explicit common selections in the guided plan | Pending |
+| `AC-177` | `FR-03` | Ask for a token in the guide when an environment token is set | Pending |
+| `AC-178` | `FR-03` | Explain a rejected token | Pending |
+| `AC-179` | `FR-03` | Offer another project without a Kanban view | Pending |
+| `AC-180` | `FR-03` | Ask again after an invalid project key | Pending |
+| `AC-181` | `FR-03` | Offer to leave an empty project selection | Pending |
+| `AC-182` | `FR-03` | Explain how to retry a failed MCP registration | Pending |
+| `AC-183` | `FR-03` | Keep the saved project key on reconnect | Pending |
+| `AC-184` | `FR-03` | Keep the saved stage mapping on reconnect | Pending |
+| `AC-185` | `FR-03` | Suggest afresh for a different binding | Pending |
+| `AC-186` | `FR-03` | Show a changed project key | Pending |
+| `AC-187` | `FR-03` | Show a changed stage bucket | Pending |
+| `AC-188` | `FR-03` | Show a removed saved bucket | Pending |
+| `AC-189` | `FR-03` | Offer only real Vikunja projects | Pending |
+| `AC-190` | `FR-03` | Report unsupported credential storage early | Pending |
+| `AC-191` | `FR-03` | Show MCP registration help | Pending |
 
 ### Deprecated scenarios
 
@@ -124,6 +177,8 @@ Earlier workflow-specific tests remain in revision history. The following IDs ar
 ## 2. BDD Authoring Rules
 
 Each scenario checks one observable result through the public CLI, MCP or setup interface. Run shared card scenarios against both providers. Use isolated disposable instances for provisioning tests. A pending scenario describes intended behavior.
+
+Drive the guided SQLite, existing Vikunja and cancellation paths through a pseudo-terminal. Use disposable Vikunja v2.9.1 for the existing connection. Compare redirected runs against the pre-change CLI and run the full suite at minimum on macOS arm64 with Node.js 24. FR-08 platform qualification also applies.
 
 ## 3. Detailed BDD Scenarios
 
@@ -209,7 +264,274 @@ Each scenario checks one observable result through the public CLI, MCP or setup 
 - **WHEN:** The user runs `faber-board doctor`
 - **THEN:** The report identifies the managed database and attachment locations
 
+Automated guided setup checks are in the [terminal setup suite](../../../tests/init-guide.test.ts). The suite covers the SQLite default and next steps (AC-139, AC-155), real Vikunja selection and hidden token input (AC-140, AC-142, AC-146, AC-177), cancellation (AC-148, AC-149, AC-161, AC-169, AC-170), dedicated help (AC-154), and explicit choices and registration failure (AC-164, AC-168, AC-175, AC-176, AC-182). Checks against an in-process stand-in server cover reconnect defaults and shown changes (AC-160, AC-183–AC-188), stale plans and staged-token cleanup (AC-163, AC-172–AC-174), token, project and key problems (AC-166, AC-178–AC-181), filtering of saved filters (AC-189), unsupported credential storage (AC-190) and registration help (AC-191). POSIX terminal checks require Python 3. The real Vikunja check also requires the pinned v2.9.1 test archive.
+
+#### Scenario AC-139: Select SQLite by default
+- **GIVEN:** A clean environment has interactive input and output
+- **WHEN:** The user runs bare `faber-board init`, presses Enter at provider selection and confirms setup
+- **THEN:** A persistent Local SQLite project is active
+
+#### Scenario AC-140: Select an accessible Vikunja project
+- **GIVEN:** An existing Vikunja token can access several projects, including projects with identical titles
+- **WHEN:** The user reaches project selection in guided setup
+- **THEN:** The accessible projects are selectable by distinct IDs with their titles shown
+
+#### Scenario AC-141: Select a Kanban view
+- **GIVEN:** The chosen Vikunja project has multiple Kanban views and a non-Kanban view
+- **WHEN:** The user reaches view selection
+- **THEN:** Only the project's Kanban views are selectable, with titles and IDs shown
+
+#### Scenario AC-142: Hide the token while typing
+- **GIVEN:** Guided setup has accepted a valid Vikunja URL
+- **WHEN:** The user types the API token into the credential prompt
+- **THEN:** No character of the entered token is echoed to the terminal
+
+#### Scenario AC-143: Review the suggested stage mapping
+- **GIVEN:** The selected Kanban view has recognized bucket names and no bucket matching at least one stage
+- **WHEN:** The user reaches mapping review in guided setup
+- **THEN:** The preview identifies suggested buckets and explicitly labels stages with no match
+
+#### Scenario AC-144: Override a suggested bucket
+- **GIVEN:** The guide displays a suggested bucket for a stage and another selectable bucket exists
+- **WHEN:** The user replaces the suggestion and confirms setup
+- **THEN:** The active connection uses the chosen bucket for that stage
+
+#### Scenario AC-145: Suggest a project key
+- **GIVEN:** The selected Vikunja project has an empty identifier and numeric ID 42
+- **WHEN:** The user reaches project-key selection
+- **THEN:** The guide suggests `VK42`
+
+#### Scenario AC-146: Default the guided connection to read
+- **GIVEN:** Guided setup is connecting an existing Vikunja with no access flag
+- **WHEN:** The user accepts the access default and confirms
+- **THEN:** The active connection has read access
+
+#### Scenario AC-147: Preview the selected MCP changes
+- **GIVEN:** The user chooses a subset of Claude Code, Codex and Antigravity in guided setup
+- **WHEN:** The user reaches final confirmation
+- **THEN:** The preview identifies the affected configuration paths only for the selected clients
+
+#### Scenario AC-148: Cancel guided setup before writes
+- **GIVEN:** The guide has collected settings for SQLite, an existing Vikunja connection or a qualified local install
+- **WHEN:** The user presses Ctrl-C at a selection, credential or confirmation prompt
+- **THEN:** The attempt leaves local files, client settings and provider resources unchanged
+
+#### Scenario AC-149: Decline the guided setup plan
+- **GIVEN:** The final setup plan is displayed
+- **WHEN:** The user declines or closes the input
+- **THEN:** Setup exits without applying the plan
+
+#### Scenario AC-150: Preserve explicit and noninteractive behavior
+- **GIVEN:** Matching fixtures are available for pre-change and revised commands
+- **WHEN:** The user runs init with redirected input or output, `--json`, a provider-specific flag, `--preview` or `--yes`
+- **THEN:** For each invocation the revised invocation matches the previous CLI's behavior, standard output, standard error and exit status without entering the guide
+
+#### Scenario AC-151: Identify a profile update before confirmation
+- **GIVEN:** The chosen name belongs to an existing Vikunja connection profile and the selected project differs
+- **WHEN:** The user reaches final confirmation
+- **THEN:** The summary identifies the profile by name and states that its project binding will change
+
+#### Scenario AC-154: Show init-specific options
+- **GIVEN:** The CLI is installed
+- **WHEN:** The user runs `faber-board init --help`
+- **THEN:** Setup help lists every accepted init option, including `--profile`, `--project-key`, `--view` and `--map`
+
+#### Scenario AC-155: Show setup follow-up commands
+- **GIVEN:** The user successfully completes guided setup
+- **WHEN:** The user reads the completion report
+- **THEN:** The report suggests `faber-board doctor`, `faber-board list` and `faber-board mcp register`
+
+#### Scenario AC-156: Choose a different project key
+- **GIVEN:** The guide suggests `VK42` for a project with an empty identifier
+- **WHEN:** The user enters `WORK` as the project key and confirms
+- **THEN:** The active connection uses `WORK` as its project key
+
+#### Scenario AC-157: Opt in to write access
+- **GIVEN:** The token supports writes and the guided access prompt defaults to read
+- **WHEN:** The user explicitly chooses write and confirms
+- **THEN:** The active connection has write access
+
+#### Scenario AC-158: Write to a guided SQLite board
+- **GIVEN:** The user selected a new SQLite profile and opted into write access in the guide
+- **WHEN:** The user confirms setup and runs `faber-board add` with a valid title
+- **THEN:** The task is created in the starter project
+
+#### Scenario AC-159: Suggest a usable SQLite profile
+- **GIVEN:** A Vikunja profile is active and the default SQLite profile name is unused
+- **WHEN:** The user selects SQLite in guided setup without a profile flag
+- **THEN:** The guide suggests `local-sqlite`
+
+#### Scenario AC-160: Preserve guided reconnect access
+- **GIVEN:** An existing Vikunja connection profile has write access and no access flag is supplied
+- **WHEN:** The user reconnects the same profile through the guide and accepts its access default
+- **THEN:** The active profile retains write access
+
+#### Scenario AC-161: Cancel at credential EOF
+- **GIVEN:** The guide is waiting for a hidden Vikunja API token
+- **WHEN:** The user closes standard input
+- **THEN:** The CLI exits with cancellation status 1
+
+#### Scenario AC-163: Refuse a stale connection plan
+- **GIVEN:** Another process changes the profile named in a displayed connection summary
+- **WHEN:** The user confirms the stale plan
+- **THEN:** The guide reports a conflict without activating the stale plan
+
+#### Scenario AC-164: Keep the activated board after registration failure
+- **GIVEN:** The board activates and a selected client configuration becomes unwritable during registration
+- **WHEN:** Guided setup finishes with a registration failure
+- **THEN:** The verified board remains active
+
+#### Scenario AC-166: Explain an empty project list
+- **GIVEN:** An accepted token exposes no accessible Vikunja projects
+- **WHEN:** Guided discovery lists projects
+- **THEN:** The guide explains that project access is needed
+
+#### Scenario AC-167: Keep an incompatible explicit profile
+- **GIVEN:** An explicit profile name belongs to a different setup mode
+- **WHEN:** The user selects an incompatible provider in the guide
+- **THEN:** The guide reports a profile conflict before applying changes
+
+#### Scenario AC-168: Report a failed registration
+- **GIVEN:** Guided setup has activated its board but a selected client could not be registered
+- **WHEN:** The command exits
+- **THEN:** The command returns a nonzero status
+
+#### Scenario AC-169: Report cancellation status before applying
+- **GIVEN:** The guide is waiting for provider selection or final confirmation
+- **WHEN:** The user presses Ctrl-C or Ctrl-D, closes input, or declines confirmation where applicable
+- **THEN:** Each cancellation exits with status 1
+
+#### Scenario AC-170: Print one cancellation message
+- **GIVEN:** A guided setup plan is awaiting confirmation
+- **WHEN:** The user declines the plan
+- **THEN:** The CLI prints exactly one cancellation message
+
+#### Scenario AC-171: Preserve the active board on guided verification failure
+- **GIVEN:** Another board is active and a guided existing-Vikunja connection fails verification after confirmation
+- **WHEN:** The guided setup exits
+- **THEN:** The previous profile is still the active board
+
+#### Scenario AC-172: Clean up a newly staged connection token
+- **GIVEN:** A guided existing-Vikunja connection staged a new token and activation fails without any saved profile referencing the token
+- **WHEN:** The guided setup exits
+- **THEN:** The new token is absent from credential storage
+
+#### Scenario AC-173: Protect saved credentials on failed connection setup
+- **GIVEN:** An existing profile has a working token and a separate guided connection with a newly staged token fails to activate
+- **WHEN:** The user reads the existing board through its saved profile
+- **THEN:** The read succeeds using the saved credentials
+
+#### Scenario AC-174: Refuse a stale confirmed Vikunja mapping
+- **GIVEN:** The selected Kanban buckets change the proposed mapping while a guided existing-Vikunja summary is displayed
+- **WHEN:** The user confirms that summary
+- **THEN:** The connection is rejected as stale before activation
+
+#### Scenario AC-175: Skip prompts for explicit common selections
+- **GIVEN:** Both terminal streams are interactive and at least one of `--profile`, `--access` or `--mcp-client` supplies a valid selection with no guide-bypass flag
+- **WHEN:** The user runs init and selects a compatible provider in the guide
+- **THEN:** The prompt corresponding to each explicitly supplied value is skipped
+
+#### Scenario AC-176: Show explicit common selections in the guided plan
+- **GIVEN:** The user starts guided setup with a valid explicit profile, write access and one MCP client
+- **WHEN:** The user reaches final confirmation
+- **THEN:** The plan displays those explicit selections
+
+#### Scenario AC-177: Ask for a token in the guide when an environment token is set
+- **GIVEN:** An environment token is set and the user has entered an allowed address in guided existing-Vikunja setup
+- **WHEN:** The guide proceeds to authentication
+- **THEN:** The guide opens a hidden API token prompt
+
+#### Scenario AC-178: Explain a rejected token
+- **GIVEN:** The guide accepts an allowed Vikunja address but the server rejects the entered token
+- **WHEN:** The user reads the failure
+- **THEN:** The message explains how to retry with a valid token
+
+#### Scenario AC-179: Offer another project without a Kanban view
+- **GIVEN:** The selected project has no Kanban view and another accessible project exists
+- **WHEN:** The guide checks views
+- **THEN:** The guide offers to select another project
+
+#### Scenario AC-180: Ask again after an invalid project key
+- **GIVEN:** The guided project-key prompt is open
+- **WHEN:** The user enters a key containing a space
+- **THEN:** The guide asks for a valid key again
+
+#### Scenario AC-181: Offer to leave an empty project selection
+- **GIVEN:** An accepted token exposes no accessible Vikunja projects
+- **WHEN:** Guided discovery lists projects
+- **THEN:** The guide offers to return to provider selection or exit
+
+#### Scenario AC-182: Explain how to retry a failed MCP registration
+- **GIVEN:** A verified guided setup activates but registering one selected MCP client fails
+- **WHEN:** The user reads the completion report
+- **THEN:** The report identifies the failed client and how to retry its registration
+
+#### Scenario AC-183: Keep the saved project key on reconnect
+- **GIVEN:** An existing Vikunja connection profile has a project key that differs from the suggestion
+- **WHEN:** The user reconnects the same server, project and view through the guide and accepts the key default
+- **THEN:** The active profile retains its saved project key
+
+#### Scenario AC-184: Keep the saved stage mapping on reconnect
+- **GIVEN:** An existing Vikunja connection profile has bucket choices that differ from the suggestions
+- **WHEN:** The user reconnects the same server, project and view through the guide and accepts the mapping
+- **THEN:** The active profile retains its saved stage mapping
+
+#### Scenario AC-185: Suggest afresh for a different binding
+- **GIVEN:** The chosen Vikunja connection profile points at another server, project or view
+- **WHEN:** The user reaches the project-key prompt
+- **THEN:** The guide offers the suggestion for the selected project instead of the saved key
+
+#### Scenario AC-186: Show a changed project key
+- **GIVEN:** The chosen existing connection profile has a saved project key
+- **WHEN:** The user enters a different key and reaches final confirmation
+- **THEN:** The summary shows the old and new keys
+
+#### Scenario AC-187: Show a changed stage bucket
+- **GIVEN:** The chosen existing connection profile maps a stage to a bucket
+- **WHEN:** The user selects a different bucket and reaches final confirmation
+- **THEN:** The summary shows the old and new buckets for that stage
+
+#### Scenario AC-188: Show a removed saved bucket
+- **GIVEN:** A bucket in the saved stage mapping no longer exists on the saved view
+- **WHEN:** The user reconnects that profile and reaches final confirmation
+- **THEN:** The summary shows the change for the affected stage
+
+#### Scenario AC-189: Offer only real Vikunja projects
+- **GIVEN:** The server lists Favorites or saved filters together with projects
+- **WHEN:** Guided discovery lists projects
+- **THEN:** Favorites and saved filters are not selectable
+
+#### Scenario AC-190: Report unsupported credential storage early
+- **GIVEN:** Private credential storage is unsupported on the platform
+- **WHEN:** The user chooses existing Vikunja in the guide
+- **THEN:** The guide reports that the option is unavailable before asking for an address or token
+
+#### Scenario AC-191: Show MCP registration help
+- **GIVEN:** The CLI is installed
+- **WHEN:** The user runs `faber-board mcp register --help` or `faber-board mcp register -h`
+- **THEN:** Registration help lists `--client`, `--profile`, `--access`, `--preview` and `--json` and exits successfully without reading or changing configuration
+
 ### FR-12 — Managed local installation
+
+#### Scenario AC-152: Filter local installation methods in the guide
+- **GIVEN:** Installation qualification differs by method on the current platform
+- **WHEN:** The developer opens guided provider selection
+- **THEN:** The guide does not offer any unqualified local method for that platform
+
+#### Scenario AC-153: Confirm installation and registration together
+- **GIVEN:** A qualified local installer and a selected MCP client are included in the final plan
+- **WHEN:** The user confirms the plan
+- **THEN:** The installation and client registration proceed under a single explicit confirmation
+
+#### Scenario AC-162: Choose another loopback port
+- **GIVEN:** A new guided installation's planned loopback port is occupied
+- **WHEN:** The user enters a different available port
+- **THEN:** The final installation plan shows the explicitly selected port
+
+#### Scenario AC-165: Resume after managed account creation
+- **GIVEN:** A guided local install failed after account creation and retains its recorded resources and credentials
+- **WHEN:** The user repeats setup for the same managed profile after resolving the failure
+- **THEN:** Setup resumes with the original private account
 
 #### Scenario AC-93: Missing container runtime
 - **GIVEN:** Docker Compose is unavailable and no qualified native build exists
