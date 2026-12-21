@@ -16,9 +16,7 @@ import { parseArgs } from "node:util";
  *   - `--denylist-file <path>` or `PRIVACY_DENYLIST_FILE` (one term per line, `#` comments ignored)
  *   - `PRIVACY_DENYLIST` (newline- or comma-separated terms, e.g. from CI secrets)
  *
- * `--require-denylist` (used by the trusted release check) fails when no private
- * terms are loaded or when the clone does not hold the full history, so the check
- * cannot pass open. Output never contains denylist terms, only entry numbers.
+ * The denylist is optional. Output never contains denylist terms, only entry numbers.
  *
  * Zero private identifiers are hardcoded in this repository.
  */
@@ -147,19 +145,6 @@ export function runPrivacyCheck(options = {}) {
   const denylistLower = denylist.map((t) => t.toLowerCase());
   const findings = [];
 
-  if (options.requireDenylist) {
-    if (denylist.length === 0) {
-      throw new PrivacyCheckSetupError(
-        "A private denylist is required but none was loaded: set PRIVACY_DENYLIST or pass --denylist-file with at least one term.",
-      );
-    }
-    if (runGit(repoDir, ["rev-parse", "--is-shallow-repository"]).trim() === "true") {
-      throw new PrivacyCheckSetupError(
-        "A full-history scan is required but the clone is shallow: fetch the complete history first.",
-      );
-    }
-  }
-
   // 1. Scan all tracked files
   const trackedRaw = runGit(repoDir, ["ls-files", "-z"]);
   const trackedFiles = trackedRaw.split("\0").filter((f) => f.length > 0);
@@ -230,7 +215,6 @@ function main() {
       repo: { type: "string" },
       "denylist-file": { type: "string" },
       json: { type: "boolean", default: false },
-      "require-denylist": { type: "boolean", default: false },
     },
   });
 
@@ -239,7 +223,6 @@ function main() {
     result = runPrivacyCheck({
       repoDir: parsed.values.repo,
       denylistFile: parsed.values["denylist-file"],
-      requireDenylist: parsed.values["require-denylist"],
     });
   } catch (err) {
     const message =

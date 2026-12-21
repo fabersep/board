@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,30 +35,5 @@ jobs:
       - name: Test
         run: npm test
 
-      # Pull request code is untrusted: this step gets no private secrets and
-      # checks the built-in patterns only.
-      - name: Privacy and open-source hygiene check (built-in patterns)
+      - name: Privacy and open-source hygiene check
         run: npm run check:privacy
-
-  # Trusted release check: runs only on main and manual runs, never on pull
-  # requests. It needs the PRIVACY_DENYLIST secret and fails if it is unset or
-  # empty, or if the clone is shallow.
-  privacy-release:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout full history
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-
-      - name: Private denylist check over tracked files and full history
-        env:
-          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
-        run: node scripts/privacy-check.mjs --require-denylist

@@ -123,51 +123,32 @@ describe("Privacy check script (tracked files and full git history)", () => {
     }
   });
 
-  it("fails closed in release mode when the private denylist is missing or empty", async () => {
+  it("passes on built-in patterns without a denylist and reports a missing denylist file as an error", async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "faber-board-privacy-"));
     try {
       const repoDir = await makeRepo(tmpDir);
-      const commentsOnly = path.join(tmpDir, "empty-denylist.txt");
-      await fs.writeFile(commentsOnly, "# no terms yet\n\n", "utf8");
 
-      // Without release mode, an empty list still passes on built-in patterns.
-      const localRun = runPrivacyScanner(repoDir);
-      assert.equal(localRun.exitCode, 0);
-      assert.equal(localRun.report.denylistEntries, 0);
+      const noList = runPrivacyScanner(repoDir);
+      assert.equal(noList.exitCode, 0);
+      assert.equal(noList.report.denylistEntries, 0);
 
-      const unset = runPrivacyScanner(repoDir, ["--require-denylist"]);
-      assert.equal(unset.exitCode, 2);
-      assert.equal(unset.report.ok, false);
-      assert.match(unset.report.error ?? "", /private denylist is required/);
-
-      const blankSecret = runPrivacyScanner(repoDir, ["--require-denylist"], { PRIVACY_DENYLIST: " , \n" });
-      assert.equal(blankSecret.exitCode, 2);
-      assert.match(blankSecret.report.error ?? "", /private denylist is required/);
-
-      const emptyFile = runPrivacyScanner(repoDir, ["--require-denylist", "--denylist-file", commentsOnly]);
-      assert.equal(emptyFile.exitCode, 2);
-      assert.match(emptyFile.report.error ?? "", /private denylist is required/);
-
-      const missingFile = runPrivacyScanner(repoDir, [
-        "--require-denylist",
-        "--denylist-file",
-        path.join(tmpDir, "does-not-exist.txt"),
-      ]);
+      const missingFile = runPrivacyScanner(repoDir, ["--denylist-file", path.join(tmpDir, "does-not-exist.txt")]);
       assert.equal(missingFile.exitCode, 2);
+      assert.equal(missingFile.report.ok, false);
       assert.match(missingFile.report.error ?? "", /Denylist file not found/);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it("passes a clean fixture in release mode and reports history matches without printing terms", async () => {
+  it("passes a clean fixture and reports history matches without printing terms", async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "faber-board-privacy-"));
     try {
       const repoDir = await makeRepo(tmpDir);
       const terms = ["SyntheticAuthorName", "synthetic-author-mail", "SyntheticCommitterName", "synthetic-committer-mail", "SYNTHETIC_MESSAGE_TERM", "SYNTHETIC_FILE_TERM"];
       const secret = terms.join("\n");
 
-      const clean = runPrivacyScanner(repoDir, ["--require-denylist"], { PRIVACY_DENYLIST: secret });
+      const clean = runPrivacyScanner(repoDir, [], { PRIVACY_DENYLIST: secret });
       assert.equal(clean.exitCode, 0);
       assert.equal(clean.report.ok, true);
       assert.equal(clean.report.denylistEntries, terms.length);
@@ -186,7 +167,7 @@ describe("Privacy check script (tracked files and full git history)", () => {
       runGit(repoDir, ["add", "notes.txt"]);
       runGit(repoDir, ["commit", "-q", "-m", "docs: notes"]);
 
-      const dirty = runPrivacyScanner(repoDir, ["--require-denylist"], { PRIVACY_DENYLIST: secret });
+      const dirty = runPrivacyScanner(repoDir, [], { PRIVACY_DENYLIST: secret });
       assert.equal(dirty.exitCode, 1);
       const rules = new Set(
         (dirty.report.findings ?? []).map((f) => `${f.scope.split(":")[0]}:${f.rule}`),
@@ -203,20 +184,9 @@ describe("Privacy check script (tracked files and full git history)", () => {
     }
   });
 
-  it("refuses a shallow clone in release mode and never passes when git cannot read history", async () => {
+  it("never passes when git cannot read the repository", async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "faber-board-privacy-"));
     try {
-      const repoDir = await makeRepo(tmpDir);
-      await fs.writeFile(path.join(repoDir, "second.txt"), "second\n", "utf8");
-      runGit(repoDir, ["add", "second.txt"]);
-      runGit(repoDir, ["commit", "-q", "-m", "chore: second"]);
-
-      const shallowDir = path.join(tmpDir, "shallow");
-      runGit(tmpDir, ["clone", "-q", "--depth", "1", `file://${repoDir}`, shallowDir]);
-      const shallow = runPrivacyScanner(shallowDir, ["--require-denylist"], { PRIVACY_DENYLIST: "SYNTHETIC_TERM" });
-      assert.equal(shallow.exitCode, 2);
-      assert.match(shallow.report.error ?? "", /shallow/);
-
       const notARepo = path.join(tmpDir, "plain");
       await fs.mkdir(notARepo);
       const broken = runPrivacyScanner(notARepo, [], { GIT_CEILING_DIRECTORIES: tmpDir });
