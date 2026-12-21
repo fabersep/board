@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as path from "node:path";
 import { it } from "node:test";
-import { promisify } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
 import { runVikunjaConnectCommand } from "../src/commands/connect-vikunja.js";
 import { loadCredential } from "../src/config/credentials.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
@@ -15,10 +15,12 @@ import { createDisposableHome, type DisposableHome } from "./helpers/disposable.
 import { resolveVikunjaArchive, startDisposableVikunja } from "./helpers/vikunja.js";
 
 const PTY_DRIVER = String.raw`
-import errno, json, os, pty, select, subprocess, sys, time
+import errno, fcntl, json, os, pty, select, struct, subprocess, sys, termios, time
 
-steps = json.load(sys.stdin)
+request = json.load(sys.stdin)
+steps = request["steps"]
 master, slave = pty.openpty()
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", request["rows"], request["columns"], 0, 0))
 child = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave)
 os.close(slave)
 output = b""
@@ -56,11 +58,15 @@ finally:
     os.close(master)
 `;
 
+const DOWN = "\u001b[B";
+const UP = "\u001b[A";
+const ESC = "\u001b";
+
 /** A step answers a prompt, optionally rewriting a file just before the answer is sent. */
 type Step = readonly [prompt: string, answer: string, file?: string, content?: string];
 
-function runGuide(home: DisposableHome, steps: readonly Step[], flags: readonly string[] = []) {
-  return new Promise<{ status: number; output: string }>((resolve, reject) => {
+function runGuide(home: DisposableHome, steps: readonly Step[], flags: readonly string[] = [], size = { rows: 60, columns: 200 }) {
+  return new Promise<{ status: number; output: string; raw: string }>((resolve, reject) => {
     const cli = path.resolve("dist/cli.js");
     const child = spawn("python3", ["-c", PTY_DRIVER, process.execPath, cli, "init", ...flags], {
       cwd: home.rootDir, env: home.env, stdio: ["pipe", "pipe", "pipe"],
@@ -72,21 +78,25 @@ function runGuide(home: DisposableHome, steps: readonly Step[], flags: readonly 
     child.once("error", reject);
     child.once("close", (status) => {
       if (status !== 0) reject(new Error(error));
-      else resolve(JSON.parse(output) as { status: number; output: string });
+      else {
+        const result = JSON.parse(output) as { status: number; output: string };
+        resolve({ ...result, raw: result.output, output: stripVTControlCharacters(result.output) });
+      }
     });
     child.stdin.on("error", reject);
-    child.stdin.end(JSON.stringify(steps.map((step) => step.filter((part) => part !== undefined))));
+    child.stdin.end(JSON.stringify({ ...size, steps: steps.map((step) => step.filter((part) => part !== undefined)) }));
   });
 }
 
+const APPLY: Step = ["Apply this setup?", `${DOWN}\r`];
 const noPty = process.platform === "win32" ? "POSIX PTY required" : false;
 
 it("AC-139, AC-155: bare terminal init defaults to a persistent SQLite board", { skip: noPty }, async () => {
   const home = await createDisposableHome();
   try {
     const result = await runGuide(home, [
-      ["Choose a provider", "\r"], ["Profile [", "\r"], ["Access (read/write)", "\r"],
-      ["MCP clients (", "\r"], ["Apply this setup", "y\r"],
+      ["Where should", "\r"], ["Profile name", "\r"], ["Access", "\r"],
+      ["MCP clients to connect", "\r"], APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
     const locations = resolveBoardPaths({ env: home.env });
@@ -106,7 +116,7 @@ it("AC-148, AC-149, AC-169, AC-170: cancelling or declining writes nothing and r
     const home = await createDisposableHome();
     try {
       const result = await runGuide(home, [
-        ["Choose a provider", "\r"], ["MCP clients (", "codex\r"], ["Apply this setup", answer],
+        ["Where should", "\r"], ["MCP clients to connect", `${DOWN} \r`], ["Apply this setup?", answer],
       ], ["--profile", "test", "--access", "write"]);
       assert.equal(result.status, 1, result.output);
       assert.equal(result.output.match(/Setup cancelled/g)?.length, 1);
@@ -126,11 +136,11 @@ it("AC-164, AC-168, AC-175, AC-176, AC-182: a selected client can fail without l
     await fs.mkdir(configDir);
     const original = "[malformed";
     await fs.writeFile(file, original);
-    const result = await runGuide(home, [["Choose a provider", "\r"], ["Apply this setup", "y\r"]], [
+    const result = await runGuide(home, [["Where should", "\r"], APPLY], [
       "--profile", "custom", "--access", "write", "--mcp-client", "codex",
     ]);
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /Profile: custom \| Access: write/);
+    assert.match(result.output, /custom, write access/);
     assert.ok(result.output.includes(file));
     assert.match(result.output, /codex: registration failed/);
     assert.match(result.output, /faber-board mcp register --client codex --profile custom --access write/);
@@ -149,7 +159,7 @@ it("AC-154: init help lists all setup flags without starting setup", async () =>
     });
     assert.match(stdout, /^Usage: faber-board init/);
     for (const flag of ["provider", "profile", "access", "project", "identity", "url", "view", "project-key",
-      "map", "install", "port", "mcp-client", "preview", "yes", "json", "help"]) {
+      "map", "install", "port", "allow-insecure-http", "mcp-client", "preview", "yes", "json", "help"]) {
       assert.ok(stdout.includes(`--${flag}`), `missing --${flag}`);
     }
     assert.deepEqual(await fs.readdir(home.rootDir), []);
@@ -162,7 +172,7 @@ it("AC-161: EOF at the hidden credential prompt cancels before writing", { skip:
   const home = await createDisposableHome();
   try {
     const result = await runGuide(home, [
-      ["Choose a provider", "2\r"], ["Vikunja URL", "http://127.0.0.1:1\r"], ["input hidden", "\u0004"],
+      ...connectSteps("http://127.0.0.1:1").slice(0, 3), ["API token", "\u0004"],
     ]);
     assert.equal(result.status, 1, result.output);
     assert.equal(result.output.match(/Setup cancelled/g)?.length, 1);
@@ -185,11 +195,12 @@ it("AC-140, AC-142, AC-146, AC-177: terminal init discovers and connects to disp
     const proxy = await startRecordingProxy(vikunja.baseUrl);
     try {
       home.env["FABER_BOARD_VIKUNJA_TOKEN"] = "unused-environment-token";
+      const listed = (await vikunja.api("GET", "/projects?page=1&per_page=50", undefined, project.token)).json as { id: number }[];
+      const position = listed.filter(({ id }) => id > 0).findIndex(({ id }) => id === project.projectId);
+      assert.ok(position >= 0);
       const result = await runGuide(home, [
-        ["Choose a provider", "2\r"], ["Vikunja URL", `${proxy.url}\r`], ["input hidden", `${project.token}\r`],
-        ["Project ID", `${project.projectId}\r`], ["Kanban view ID", "\r"],
-        ["Profile [", "\r"], ["Access (read/write)", "\r"],
-        ["Override stage=", "\r"], ["Project key [", "\r"], ["MCP clients (", "\r"], ["Apply this setup", "yes\r"],
+        ...connectSteps(proxy.url, project.token),
+        ["Project", `${DOWN.repeat(position)}\r`], ["Kanban view", "\r"], ...profileSteps, ...defaultSteps, APPLY,
       ]);
       assert.ok(!result.output.includes(project.token), "the token is never echoed");
       assert.equal(result.status, 0, result.output);
@@ -232,7 +243,7 @@ async function startFakeVikunja() {
       const token = request.headers.authorization?.replace("Bearer ", "");
       if (token !== SAVED_TOKEN && token !== NEW_TOKEN) return send(401, { message: "invalid token" });
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      const [, , , , projectId, views, , buckets] = url.pathname.split("/");
+      const [, , , , projectId, views, viewId, buckets] = url.pathname.split("/");
       if (url.pathname === "/api/v1/user") return send(200, { id: 1, username: "owner" });
       if (url.pathname === "/api/v1/projects") {
         return send(200, state.pages[Number(url.searchParams.get("page") ?? 1) - 1] ?? [],
@@ -242,6 +253,8 @@ async function startFakeVikunja() {
         await state.onBucketRead(state.bucketReads += 1);
         return send(200, state.buckets);
       }
+      if (buckets === "tasks") return send(200, state.buckets.map((bucket) => ({ ...bucket, count: 0, tasks: [] })));
+      if (viewId !== undefined) return send(200, state.views.get(Number(projectId))?.find(({ id }) => String(id) === viewId));
       if (views === "views") return send(200, state.views.get(Number(projectId)) ?? []);
       const project = state.pages.flat().find((entry) => String(entry.id) === projectId);
       return project === undefined ? send(404, {}) : send(200, project);
@@ -292,18 +305,18 @@ async function saveConnection(fake: FakeVikunja, home: DisposableHome) {
 }
 
 const connectSteps = (url: string, token = NEW_TOKEN): readonly Step[] => [
-  ["Choose a provider", "2\r"], ["Vikunja URL", `${url}\r`], ["input hidden", `${token}\r`],
+  ["Where should", `${DOWN}\r`], ["How do you want", "\r"], ["Vikunja address", `${url}\r`], ["API token", `${token}\r`],
 ];
-const selectSteps: readonly Step[] = [["Project ID", "3\r"], ["Kanban view ID", "\r"]];
-const profileSteps: readonly Step[] = [["Profile [", "\r"], ["Access (read/write)", "\r"]];
-const defaultSteps: readonly Step[] = [["Override stage=", "\r"], ["Project key [", "\r"], ["MCP clients (", "\r"]];
-const quitSteps: readonly Step[] = [["Choose a provider", "quit\r"]];
+const selectSteps: readonly Step[] = [["Project", "\r"], ["Kanban view", "\r"]];
+const profileSteps: readonly Step[] = [["Profile name", "\r"], ["Access", "\r"]];
+const defaultSteps: readonly Step[] = [["Use this mapping", "\r"], ["Project key", "\r"], ["MCP clients to connect", "\r"]];
+const quitSteps: readonly Step[] = [["How do you want", "\u0003"]];
 
 it("AC-160, AC-183, AC-184: reconnect defaults keep write access, key and mapping", { skip: noPty }, async () => {
   await withFake(async (fake, home) => {
     const saved = await saveConnection(fake, home);
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, ["Apply this setup", "y\r"],
+      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /Project key \[WORK\]/);
@@ -321,8 +334,8 @@ it("AC-186, AC-187, AC-188: the summary shows a changed key, bucket and removed 
     fake.state.buckets = fake.state.buckets.filter((bucket) => bucket.id !== 9);
     const result = await guideAndCheckTokens(home, [
       ...connectSteps(fake.url), ...selectSteps, ...profileSteps,
-      ["Override stage=", "ready=12\r"], ["Override stage=", "\r"], ["Project key [", "NEXT\r"],
-      ["MCP clients (", "\r"], ["Apply this setup", "y\r"],
+      ["Use this mapping", `${DOWN}\r`], ["Stage to change", `${DOWN}${DOWN}\r`], ["Bucket for ready", `${DOWN}${DOWN}\r`],
+      ["Use this mapping", "\r"], ["Project key", "NEXT\r"], ["MCP clients to connect", "\r"], APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /Project key: WORK → NEXT/);
@@ -340,8 +353,8 @@ it("AC-185: a saved profile for another project keeps the suggestions", { skip: 
   await withFake(async (fake, home) => {
     const saved = await saveConnection(fake, home);
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ["Project ID", "4\r"], ["Kanban view ID", "\r"], ...profileSteps, ...defaultSteps,
-      ["Apply this setup", "y\r"],
+      ...connectSteps(fake.url), ["Project", `${DOWN}\r`], ["Kanban view", "\r"], ...profileSteps, ...defaultSteps,
+      APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /Project key: WORK → VK4/);
@@ -358,7 +371,7 @@ it("AC-163: a profile changed while the summary is shown is not overwritten", { 
     const changed = JSON.stringify({ ...saved.config, profiles: { vikunja: { ...saved.profile, projectKey: "ELSE" } } });
     const result = await guideAndCheckTokens(home, [
       ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps,
-      ["Apply this setup", "y\r", saved.locations.configFile, changed],
+      ["Apply this setup?", `${DOWN}\r`, saved.locations.configFile, changed],
     ]);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /CONFLICT.*confirmed setup plan changed/);
@@ -376,7 +389,7 @@ it("AC-172, AC-173: failed activation removes only the newly staged token", { sk
       if (read === 2) await fs.writeFile(saved.locations.configFile, changed);
     };
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, ["Apply this setup", "y\r"],
+      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
     ]);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /profile changed while Board was configuring it/);
@@ -392,7 +405,7 @@ it("AC-174: a mapped bucket changed after the summary stops activation", { skip:
       if (read === 2) fake.state.buckets = fake.state.buckets.filter((bucket) => bucket.id !== 12);
     };
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, ["Apply this setup", "y\r"],
+      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
     ]);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /CONFLICT.*confirmed setup plan changed/);
@@ -405,7 +418,7 @@ it("AC-178: a rejected token explains how to retry", { skip: noPty }, async () =
     const result = await guideAndCheckTokens(home, [...connectSteps(fake.url, "wrong-token"), ...quitSteps]);
     assert.equal(result.status, 1, result.output);
     assert.ok(!result.output.includes("wrong-token"));
-    assert.match(result.output, /Vikunja rejected the credentials.*choose existing Vikunja again to retry/);
+    assert.match(result.output, /Vikunja rejected the credentials.*connect to the existing server again to retry/);
     assert.deepEqual(await fs.readdir(home.rootDir), []);
   });
 });
@@ -414,9 +427,9 @@ it("AC-179, AC-180: another project and another key can be chosen", { skip: noPt
   await withFake(async (fake, home) => {
     fake.state.views.set(4, []);
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ["Project ID", "4\r"], ...selectSteps, ...profileSteps,
-      ["Override stage=", "\r"], ["Project key [", "BAD KEY\r"], ["Project key [", "GOOD\r"],
-      ["MCP clients (", "\r"], ["Apply this setup", "y\r"],
+      ...connectSteps(fake.url), ["Project", `${DOWN}\r`], ["no Kanban view", ""], ...selectSteps, ...profileSteps,
+      ["Use this mapping", "\r"], ["Project key", "BAD KEY\r"], ["Project key", "GOOD\r"],
+      ["MCP clients to connect", "\r"], APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /no Kanban view\. Choose another project/);
@@ -434,25 +447,23 @@ it("AC-166, AC-181, AC-189: an empty or filter-only project list offers a way ou
   for (const projects of [[], [favorites, filter]]) {
     await withFake(async (fake, home) => {
       fake.state.pages = [projects];
-      const result = await guideAndCheckTokens(home, [...connectSteps(fake.url), ["[back/quit]", "quit\r"]]);
+      const result = await guideAndCheckTokens(home, [...connectSteps(fake.url), ["No accessible Vikunja projects", `${DOWN}\r`]]);
       assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /No accessible Vikunja projects\. Ask the operator for access/);
+      assert.match(result.output, /No accessible Vikunja projects\. Ask the operator for access[^]*Quit setup/);
       assert.ok(!result.output.includes("My filter"));
       assert.deepEqual(await fs.readdir(home.rootDir), []);
     });
   }
 });
 
-it("AC-189: saved filters are neither listed nor selectable and do not block paging", { skip: noPty }, async () => {
+it("AC-189, AC-201: saved filters are neither listed nor selectable and do not block paging", { skip: noPty }, async () => {
   await withFake(async (fake, home) => {
     fake.state.pages = [[favorites, filter], [filter, ...(fake.state.pages[0] ?? [])]];
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ["Project ID or next", "next\r"], ["Project ID", "-2\r"],
-      ["Project ID", "\u0003"],
+      ...connectSteps(fake.url), ["Next page", "\r"], ["Previous page", "\u0003"],
     ]);
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /3: Work/);
-    assert.match(result.output, /Choose a listed project ID/);
+    assert.match(result.output, /Work +#3/);
     assert.ok(!result.output.includes("My filter") && !result.output.includes("Favorites"));
     assert.deepEqual(await fs.readdir(home.rootDir), []);
   });
@@ -462,10 +473,10 @@ it("AC-190: unsupported credential storage is reported before the token prompt",
   const home = await createDisposableHome();
   try {
     home.env["NODE_OPTIONS"] = "--import=data:text/javascript,Object.defineProperty(process,'platform',{value:'win32'})";
-    const result = await runGuide(home, [["Choose a provider", "2\r"], ["Choose a provider", "quit\r"]]);
+    const result = await runGuide(home, [["Where should", `${DOWN}\r`], ["Back", "\r"], ["Where should", "\u0003"]]);
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /Connecting an existing Vikunja is unavailable on this platform/);
-    assert.ok(!result.output.includes("Vikunja URL") && !result.output.includes("input hidden"));
+    assert.match(result.output, /Connect an existing server +unavailable: /);
+    assert.ok(!result.output.includes("Vikunja address") && !result.output.includes("API token (hidden"));
     assert.deepEqual(await fs.readdir(home.rootDir), []);
   } finally {
     await home.cleanup();
@@ -492,4 +503,199 @@ it("AC-191: MCP registration help lists its options without reading configuratio
   } finally {
     await home.cleanup();
   }
+});
+
+const PRIVATE = "http://192.168.1.20:3456";
+const REMOTE = "http://board.example.com";
+
+/** Send requests for the example addresses to the stand-in server. */
+function routeTo(home: DisposableHome, url: string): void {
+  const code = `const send=globalThis.fetch;globalThis.fetch=(u,o)=>send(String(u).replace(/^http:\\/\\/(192\\.168\\.1\\.20:3456|board\\.example\\.com)/,"${url}"),o)`;
+  home.env["NODE_OPTIONS"] = `--import=data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+}
+
+async function runCli(home: DisposableHome, args: readonly string[]) {
+  try {
+    const done = await promisify(execFile)(process.execPath, [path.resolve("dist/cli.js"), ...args], { cwd: home.rootDir, env: home.env });
+    return { status: 0, ...done };
+  } catch (error) {
+    const failed = error as { code: number; stdout: string; stderr: string };
+    return { status: failed.code, stdout: failed.stdout, stderr: failed.stderr };
+  }
+}
+
+it("AC-192, AC-193, AC-194: keys choose the provider and toggle clients", { skip: noPty }, async () => {
+  const home = await createDisposableHome();
+  try {
+    const result = await runGuide(home, [
+      ["Where should", `${DOWN}${UP}\r`], ["Profile name", "\r"], ["Access", `${DOWN}\r`],
+      ["MCP clients to connect", ` ${DOWN}${DOWN} \r`], ["Apply this setup?", "\r"],
+    ]);
+    assert.equal(result.status, 1, result.output);
+    const first = result.output.slice(result.output.indexOf("Where should"), result.output.indexOf("↑↓"));
+    assert.equal(first.trim().split("\n").length, 3, "the first screen has a title and two entries");
+    assert.match(result.output, /local-sqlite, write access/);
+    assert.match(result.output, /MCP client +Claude Code/);
+    assert.match(result.output, /MCP client +Antigravity/);
+    assert.ok(!/MCP client +Codex/.test(result.output));
+    assert.deepEqual(await fs.readdir(home.rootDir), []);
+  } finally {
+    await home.cleanup();
+  }
+});
+
+it("AC-152, AC-195, AC-196, AC-197: the Vikunja screen skips unavailable entries and goes back", { skip: noPty }, async () => {
+  const home = await createDisposableHome();
+  try {
+    home.env["DOCKER_HOST"] = "tcp://127.0.0.1:1";
+    const result = await runGuide(home, [
+      ["Where should", `${DOWN}\r`], ["How do you want", `${UP}${UP}`], ["↑↓", ESC], ["Where should", "\u0003"],
+    ]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Connect an existing server[^]*Install locally [^]*Install locally with Docker +unavailable: [^]*Back/);
+    assert.ok(!result.output.includes("❯ Install locally with Docker"));
+  } finally {
+    await home.cleanup();
+  }
+});
+
+it("AC-198: NO_COLOR keeps the markers and drops color codes", { skip: noPty }, async () => {
+  const home = await createDisposableHome();
+  try {
+    delete home.env["FORCE_COLOR"];
+    for (const noColor of [false, true]) {
+      if (noColor) home.env["NO_COLOR"] = "1";
+      else { delete home.env["NO_COLOR"]; home.env["TERM"] = "xterm-256color"; }
+      const result = await runGuide(home, [["Where should", "\u0003"]]);
+      assert.match(result.output, /❯ Local SQLite/);
+      assert.equal(/\u001b\[[0-9;]*m/.test(result.raw), !noColor);
+    }
+  } finally {
+    await home.cleanup();
+  }
+});
+
+/** Replay cursor movement and erasing to get the text a person sees. */
+function screen(raw: string, columns: number, rows: number): string[] {
+  const lines = [""];
+  let row = 0;
+  let column = 0;
+  for (const [token] of raw.matchAll(/\u001b\[[?0-9;]*[A-Za-z]|[^]/gu)) {
+    const up = /^\u001b\[(\d+)A$/.exec(token);
+    if (up !== null) row -= Number(up[1]);
+    else if (token === "\u001b[J") { lines[row] = (lines[row] ?? "").slice(0, column); lines.length = row + 1; }
+    else if (token === "\r") column = 0;
+    else if (token === "\n") { row += 1; lines[row] ??= ""; }
+    else if (!token.startsWith("\u001b")) {
+      assert.ok(column < columns, "a drawn line fits the terminal");
+      const line = (lines[row] ?? "").padEnd(column);
+      lines[row] = line.slice(0, column) + token + line.slice(column + 1);
+      column += 1;
+    }
+  }
+  return lines.slice(-rows);
+}
+
+it("AC-199, AC-214: a long list scrolls and stays readable in a narrow terminal", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const title = "A project with a name that is longer than forty columns";
+    fake.state.pages = [[
+      ...Array.from({ length: 30 }, (_, index) => ({ id: index + 10, title: `Item ${index + 10}`, identifier: "" })),
+      { id: 50, title, identifier: "" },
+    ]];
+    const size = { rows: 14, columns: 40 };
+    const result = await runGuide(home, [
+      ...connectSteps(fake.url), ["Project", DOWN.repeat(5)], ["❯ Item 15", `${UP.repeat(7)}`], ["❯ A project", "\u0003"],
+    ], [], size);
+    assert.equal(result.status, 1, result.output);
+    const list = result.raw.slice(result.raw.lastIndexOf("\u001b[?25l")).split("Setup cancelled")[0] ?? "";
+    const visible = screen(list, size.columns, size.rows).join("\n");
+    assert.match(visible.replace(/\s+/g, " "), new RegExp(`❯ ${title}`));
+    assert.equal(visible.match(/A project with/g)?.length, 1);
+    assert.match(visible, /↑ more/);
+    assert.ok(!visible.includes("Item 10"));
+  });
+});
+
+it("AC-200: a stage gets the bucket picked from the lists", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const result = await runGuide(home, [
+      ...connectSteps(fake.url), ...selectSteps, ...profileSteps,
+      ["Use this mapping", `${DOWN}\r`], ["Stage to change", "\r"], ["Bucket for ideas", `${DOWN}\r`],
+      ["Changed stage mapping", ""], ...defaultSteps, APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /Changed stage mapping\s+ideas +Icebox \(#9\)/);
+    const config = await loadBoardConfig(resolveBoardPaths({ env: home.env }).configFile);
+    assert.equal(config?.profiles["vikunja"]?.stageMapping["ideas"], "9");
+  });
+});
+
+it("AC-202, AC-210, AC-211, AC-215: a private address without a scheme connects with a note", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    routeTo(home, fake.url);
+    const result = await guideAndCheckTokens(home, [
+      ...connectSteps("192.168.1.20:3456"), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.ok(result.output.includes(`Using ${PRIVATE}`));
+    assert.match(result.output, /not encrypted: the token is readable on this network/);
+    assert.ok(!result.output.includes("Continue?"));
+    assert.match(result.output, /Settings > API Tokens/);
+    assert.ok(result.output.includes(`${PRIVATE}/user/settings/api-tokens`));
+    assert.match(result.output, /Tick every "read" entry/);
+    assert.match(result.output, /Server +http:\/\/192\.168\.1\.20:3456 +not encrypted, private address/);
+    const profile = (await loadBoardConfig(resolveBoardPaths({ env: home.env }).configFile))?.profiles["vikunja"];
+    assert.equal(profile?.baseUrl, PRIVATE);
+    assert.equal(profile?.insecureHttpConsent, undefined);
+  });
+});
+
+it("AC-203 to AC-207, AC-212: remote plain HTTP needs consent for the exact address", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    routeTo(home, fake.url);
+    const result = await guideAndCheckTokens(home, [
+      ["Where should", `${DOWN}\r`], ["How do you want", "\r"],
+      ["Vikunja address", "http://192.168.1.1.example.com\r"], ["Continue?", "\r"],
+      ["Vikunja address", `${REMOTE}\r`], ["Continue?", `${DOWN}\r`], ["API token", `${NEW_TOKEN}\r`],
+      ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /❯ No /);
+    assert.ok(result.output.indexOf("API token (hidden") > result.output.lastIndexOf("Continue?"));
+    const { configFile } = resolveBoardPaths({ env: home.env });
+    const config = await loadBoardConfig(configFile);
+    const profile = config?.profiles["vikunja"];
+    assert.equal(profile?.insecureHttpConsent, REMOTE);
+
+    const doctor = JSON.parse((await runCli(home, ["doctor", "--json"])).stdout) as { checks: { id: string; status: string }[] };
+    assert.equal(doctor.checks.find(({ id }) => id === "encryption")?.status, "warn");
+    assert.equal(doctor.checks.find(({ id }) => id === "connectivity")?.status, "pass");
+    assert.equal((await runCli(home, ["list"])).status, 0);
+
+    await fs.writeFile(configFile, JSON.stringify({ ...config, profiles: { vikunja: { ...profile, baseUrl: `${REMOTE}:8080` } } }));
+    const refused = await runCli(home, ["list"]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /needs your consent.*No credentials were sent/);
+  });
+});
+
+it("AC-112, AC-208, AC-209: scripted setup warns on private HTTP and needs a flag for remote HTTP", async () => {
+  await withFake(async (fake, home) => {
+    routeTo(home, fake.url);
+    home.env["FABER_BOARD_VIKUNJA_TOKEN"] = NEW_TOKEN;
+    const connect = (url: string, ...flags: string[]) =>
+      runCli(home, ["init", "--provider", "vikunja", "--url", url, "--project", "3", "--json", ...flags]);
+    const refused = await connect(REMOTE);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /--allow-insecure-http/);
+    assert.deepEqual(await fs.readdir(home.rootDir), []);
+    for (const [url, network, ...flags] of [[PRIVATE, "private"], [REMOTE, "remote", "--allow-insecure-http"]] as const) {
+      const connected = await connect(url, ...flags);
+      assert.equal(connected.status, 0, connected.stderr);
+      assert.match(connected.stderr, /Warning: .* is not encrypted/);
+      assert.equal((JSON.parse(connected.stdout) as { unencrypted: string }).unencrypted, network);
+    }
+    assert.equal((await connect(fake.url)).stderr, "");
+  });
 });

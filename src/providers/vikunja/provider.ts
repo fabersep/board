@@ -166,6 +166,7 @@ interface Snapshot {
 
 export interface VikunjaProviderOptions {
   readonly baseUrl: string;
+  readonly insecureHttpConsent?: string;
   readonly loadToken: () => Promise<string>;
   readonly projectId: number;
   readonly viewId: number;
@@ -719,6 +720,7 @@ export class VikunjaProvider implements BoardProvider {
       this.http = new VikunjaHttp({
         baseUrl: this.options.baseUrl,
         token: await this.options.loadToken(),
+        ...(this.options.insecureHttpConsent !== undefined ? { insecureHttpConsent: this.options.insecureHttpConsent } : {}),
         ...(this.options.timeoutMs !== undefined ? { timeoutMs: this.options.timeoutMs } : {}),
         ...(this.options.backoffMs !== undefined ? { backoffMs: this.options.backoffMs } : {}),
       });

@@ -14,6 +14,7 @@ import {
 } from "../domain/types.js";
 import type { BoardProvider } from "../providers/contract.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
+import { unencryptedNetwork } from "../providers/vikunja/http.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
 import { identifyManagedService, matchesManagedProfile } from "../provisioning/connection.js";
 import { loadManagedRecord, type ManagedRecord } from "../provisioning/state.js";
@@ -172,6 +173,18 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     status: "pass",
     message: `Loaded valid configuration (${paths.configFile}); active profile "${profile.name}".`,
   });
+
+  const network = profile.baseUrl !== undefined && URL.canParse(profile.baseUrl) ? unencryptedNetwork(profile.baseUrl) : null;
+  if (network !== null) {
+    checks.push({
+      id: "encryption",
+      label: "Connection encryption",
+      status: network === "private" ? "pass" : "warn",
+      message: network === "private"
+        ? `${profile.baseUrl} is not encrypted; the API token is readable on this private network.`
+        : `${profile.baseUrl} is a remote address without encryption; others may read the API token. Use HTTPS where possible.`,
+    });
+  }
 
   // Managed installs: report where the data lives and how to resume (AC-131).
   let managed: ManagedRecord | null = null;

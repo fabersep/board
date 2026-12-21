@@ -1,12 +1,10 @@
 import * as path from "node:path";
-import { createInterface } from "node:readline/promises";
-import { Writable } from "node:stream";
-import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
+import { isDeepStrictEqual } from "node:util";
 import { assertCredentialStorageSupported } from "../config/credentials.js";
 import { resolveBoardPaths } from "../config/paths.js";
 import { DEFAULT_PROFILE_NAME, loadBoardConfig } from "../config/store.js";
 import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
-import { CANONICAL_STAGES, type AccessMode, type ConnectionProfile, type SetupMode } from "../domain/types.js";
+import { CANONICAL_STAGES, type AccessMode, type CanonicalStage, type ConnectionProfile, type SetupMode } from "../domain/types.js";
 import { MCP_CLIENTS, clientConfigFile, formatRegistrations, registerMcpClients, type McpClientKind } from "../mcp/clients.js";
 import { STARTER_PROJECT_IDENTIFIER } from "../provisioning/bootstrap.js";
 import { getInstallMethods } from "../provisioning/methods.js";
@@ -15,7 +13,7 @@ import { currentPlatform } from "../provisioning/plans.js";
 import { isLoopbackPortFree } from "../provisioning/preflight.js";
 import { loadManagedRecord } from "../provisioning/state.js";
 import type { InstallMode } from "../provisioning/types.js";
-import { normalizeVikunjaBaseUrl, VikunjaHttp } from "../providers/vikunja/http.js";
+import { parseVikunjaAddress, unencryptedNetwork, VikunjaHttp } from "../providers/vikunja/http.js";
 import {
   buildStageMapping,
   formatVikunjaConnectHuman,
@@ -28,6 +26,7 @@ import {
   type VikunjaBinding,
 } from "./connect-vikunja.js";
 import { formatInitHuman, runInitCommand } from "./init.js";
+import { BACK, createPrompts, print, printDetail, printHeading, printRow, SetupCancelled, type Choice, type Prompts } from "./prompts.js";
 
 interface GuidedOptions {
   readonly profileName?: string;
@@ -35,54 +34,8 @@ interface GuidedOptions {
   readonly clients?: readonly McpClientKind[];
 }
 
-class SetupCancelled extends Error {}
+type Row = readonly [label: string, value: string, detail?: string];
 
-function print(value: string): void {
-  process.stdout.write(`${stripVTControlCharacters(value).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "")}\n`);
-}
-
-function createPrompts() {
-  const abort = new AbortController();
-  let hidden = false;
-  const output = new Writable({
-    write(chunk: Buffer, _encoding, callback) {
-      if (!hidden) process.stdout.write(chunk);
-      callback();
-    },
-  });
-  const input = process.stdin;
-  const terminal = createInterface({ input, output, terminal: true, historySize: 0 });
-  const checkKey = (_character: string, key?: { ctrl?: boolean; name?: string }): void => {
-    if (key?.ctrl && key.name === "d") terminal.close();
-  };
-  input.prependListener("keypress", checkKey);
-  terminal.on("SIGINT", () => terminal.close());
-  terminal.once("close", () => {
-    input.off("keypress", checkKey);
-    abort.abort();
-  });
-
-  return {
-    close: () => terminal.close(),
-    signal: abort.signal,
-    async ask(label: string, secret = false): Promise<string> {
-      if (abort.signal.aborted) throw new SetupCancelled();
-      hidden = secret;
-      if (secret) process.stdout.write(label);
-      try {
-        return (await terminal.question(secret ? "" : label, { signal: abort.signal })).trim();
-      } catch (error) {
-        if (abort.signal.aborted) throw new SetupCancelled();
-        throw error;
-      } finally {
-        if (secret) process.stdout.write("\n");
-        hidden = false;
-      }
-    },
-  };
-}
-
-type Prompts = ReturnType<typeof createPrompts>;
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const providerDefaults: Readonly<Record<SetupMode, string>> = {
   embedded: DEFAULT_PROFILE_NAME,
@@ -103,7 +56,7 @@ async function selectProfile(prompts: Prompts, mode: SetupMode, options: GuidedO
     ? active
     : providerDefaults[mode];
   while (true) {
-    const name = options.profileName ?? ((await prompts.ask(`Profile [${suggested}]: `)) || suggested);
+    const name = options.profileName ?? await prompts.ask("Profile name", suggested);
     const valid = PROFILE_NAME.test(name) && !(name in Object.prototype);
     const previous = config?.profiles[name];
     const managed = valid ? await loadManagedRecord(locations.stateDir, name) : null;
@@ -111,13 +64,10 @@ async function selectProfile(prompts: Prompts, mode: SetupMode, options: GuidedO
     const compatible = valid && (previous === undefined || previous.mode === mode)
       && (install ? (managed?.mode === mode || (managed === null && previous === undefined)) : managed === null);
     if (compatible) {
-      const defaultAccess = previous?.access ?? "read";
-      let access = options.access;
-      while (access === undefined) {
-        const answer = (await prompts.ask(`Access (read/write) [${defaultAccess}]: `)) || defaultAccess;
-        if (answer === "read" || answer === "write") access = answer;
-        else print("Enter read or write.");
-      }
+      const access = options.access ?? await prompts.select<AccessMode>("Access", [
+        { value: "read", name: "Read", detail: "agents can only read cards" },
+        { value: "write", name: "Read and write", detail: "agents can add and change cards" },
+      ], previous?.access ?? "read");
       return { name, access, previous, managed };
     }
     const message = valid
@@ -129,39 +79,45 @@ async function selectProfile(prompts: Prompts, mode: SetupMode, options: GuidedO
   }
 }
 
+const clientNames: Readonly<Record<McpClientKind, string>> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
+
 async function selectClients(prompts: Prompts, explicit: GuidedOptions["clients"]): Promise<readonly McpClientKind[]> {
-  if (explicit !== undefined) return explicit;
-  while (true) {
-    const answer = await prompts.ask(`MCP clients (comma-separated: ${MCP_CLIENTS.join(", ")}) [none]: `);
-    if (answer === "") return [];
-    const selected = answer.split(",").map((item) => item.trim());
-    if (selected.every((item): item is McpClientKind => MCP_CLIENTS.some((client) => client === item))) return selected;
-    print("Choose client names from the list, separated by commas.");
-  }
+  return explicit ?? prompts.selectMany("MCP clients to connect", MCP_CLIENTS.map((client) => ({
+    value: client, name: clientNames[client], detail: clientConfigFile(client),
+  })));
 }
 
 async function confirm(
   prompts: Prompts,
   profile: Awaited<ReturnType<typeof selectProfile>>,
   clients: readonly McpClientKind[],
-  summary: string,
+  title: string,
+  rows: readonly Row[],
 ): Promise<void> {
-  print(`\n${summary}`);
+  printHeading(title);
+  for (const row of rows) printRow(...row);
   if (profile.previous !== undefined) {
     const previous = profile.previous;
     print(`Existing profile "${profile.name}" will be reused or updated. Current project: ${previous.projectKey}${previous.remoteProjectId === undefined ? "" : ` (#${previous.remoteProjectId}, view #${previous.remoteViewId}, ${previous.baseUrl})`}. Access: ${previous.access} → ${profile.access}.`);
   }
-  if (clients.length === 0) print("MCP clients: none selected");
+  if (clients.length === 0) printRow("MCP clients", "none selected");
   for (const client of new Set(clients)) {
     const options = { clients: [client], profileName: profile.name, access: profile.access, preview: true };
     try {
-      print(formatRegistrations(await registerMcpClients(options)).join("\n"));
+      printRow("MCP client", clientNames[client], formatRegistrations(await registerMcpClients(options)).join(" ").replace(`${client}: `, ""));
     } catch (error) {
-      print(`${client}: cannot plan registration for ${clientConfigFile(client, options)}. ${getErrorMessage(error)}`);
+      print(`${client}: cannot plan registration for ${clientConfigFile(client)}. ${getErrorMessage(error)}`);
     }
   }
-  const answer = (await prompts.ask("Apply this setup? [y/N]: ")).toLowerCase();
-  if (answer !== "y" && answer !== "yes") throw new SetupCancelled();
+  const apply = await prompts.select("Apply this setup?", [
+    { value: false, name: "Cancel", detail: "nothing is changed" },
+    { value: true, name: "Apply this setup" },
+  ]);
+  if (!apply) throw new SetupCancelled();
   prompts.close();
 }
 
@@ -192,14 +148,14 @@ async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<nu
   };
   const plan = await runInitCommand({ ...args, preview: true });
   if (!plan.preview) throw new Error("Expected a SQLite setup preview.");
-  await confirm(prompts, profile, clients, [
-    "Local SQLite Setup Plan",
-    `Profile: ${plan.profileName} | Access: ${plan.access}`,
-    `Project: ${plan.projectKey} | Identity: ${plan.identity}`,
-    `Config: ${plan.configFile}`,
-    `Database: ${plan.databasePath}`,
-    `Audit log: ${plan.auditLogFile}`,
-  ].join("\n"));
+  await confirm(prompts, profile, clients, "Local SQLite Setup Plan", [
+    ["Profile", `${plan.profileName}, ${plan.access} access`],
+    ["Project", plan.projectKey, `identity ${plan.identity}`],
+    ["Database", plan.databasePath, "this computer only"],
+    ["Config", "", plan.configFile],
+    ["Audit log", "", plan.auditLogFile],
+    ["License", "", "SQLite is public domain (https://www.sqlite.org/copyright.html)"],
+  ]);
   print(formatInitHuman(await runInitCommand(args)));
   return finish(profile.name, profile.access, clients);
 }
@@ -207,35 +163,35 @@ async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<nu
 async function discover(prompts: Prompts, http: VikunjaHttp, identity: string): Promise<VikunjaBinding | undefined> {
   let page = 1;
   while (true) {
-    const listed = await listVikunjaProjects(http, page);
-    const { hasNext } = listed;
+    const { projects: listed, hasNext } = await listVikunjaProjects(http, page);
     // Vikunja also lists Favorites and saved filters here, with negative IDs.
-    const projects = listed.projects.filter((project) => project.id > 0);
+    const projects = listed.filter((project) => project.id > 0);
     if (projects.length === 0 && page === 1 && !hasNext) {
-      print("No accessible Vikunja projects. Ask the operator for access to a project with a Kanban view.");
-      if ((await prompts.ask("Return to provider selection or quit? [back/quit]: ")).toLowerCase() === "quit") throw new SetupCancelled();
+      const quit = await prompts.select("No accessible Vikunja projects. Ask the operator for access to a project with a Kanban view.", [
+        { value: false, name: "Back", detail: "choose another way to use Vikunja", back: true },
+        { value: true, name: "Quit setup" },
+      ]);
+      if (quit) throw new SetupCancelled();
       return undefined;
     }
-    for (const project of projects) print(`  ${project.id}: ${project.title}`);
-    const choice = (await prompts.ask(`Project ID${hasNext ? " or next" : ""}${page > 1 ? " or previous" : ""} (or back): `)).toLowerCase();
-    if (choice === "back") return undefined;
-    if (choice === "next" && hasNext) { page += 1; continue; }
-    if (choice === "previous" && page > 1) { page -= 1; continue; }
-    const project = projects.find((entry) => String(entry.id) === choice);
-    if (project === undefined) { print("Choose a listed project ID."); continue; }
+    const project = await prompts.select<(typeof projects)[number] | "next" | "previous" | undefined>("Project", [
+      ...projects.map((entry) => ({ value: entry, name: entry.title, detail: `#${entry.id}` })),
+      ...(hasNext ? [{ value: "next" as const, name: "Next page" }] : []),
+      ...(page > 1 ? [{ value: "previous" as const, name: "Previous page" }] : []),
+      BACK,
+    ]);
+    if (project === undefined) return undefined;
+    if (project === "next") { page += 1; continue; }
+    if (project === "previous") { page -= 1; continue; }
     const views = await loadKanbanViews(http, project.id);
     if (views.length === 0) {
       print("This project has no Kanban view. Choose another project or exit with Ctrl-C.");
       continue;
     }
-    for (const view of views) print(`  ${view.id}: ${view.title}`);
-    while (true) {
-      const selected = await prompts.ask(`Kanban view ID${views.length === 1 ? ` [${views[0]?.id}]` : ""} (or back): `);
-      if (selected === "back") break;
-      const view = selected === "" && views.length === 1 ? views[0] : views.find((item) => String(item.id) === selected);
-      if (view !== undefined) return loadVikunjaBinding(http, project, view, identity, {});
-      print("Choose a listed Kanban view ID.");
-    }
+    const view = await prompts.select("Kanban view", [
+      ...views.map((entry) => ({ value: entry, name: entry.title, detail: `#${entry.id}` })), BACK,
+    ]);
+    if (view !== undefined) return loadVikunjaBinding(http, project, view, identity, {});
   }
 }
 
@@ -246,12 +202,89 @@ function connectionFailure(error: unknown, token: string): BoardError {
   });
 }
 
-function mappingSummary(binding: VikunjaBinding): string {
+function bucketLabel(binding: VikunjaBinding, stage: CanonicalStage): string {
+  const bucket = binding.buckets.find((entry) => String(entry.id) === binding.stageMapping[stage]);
+  return bucket === undefined ? "not mapped" : `${bucket.title} (#${bucket.id})`;
+}
+
+function mappingRows(binding: VikunjaBinding): readonly Row[] {
   return CANONICAL_STAGES.map((stage) => {
-    const id = binding.stageMapping[stage];
-    const bucket = binding.buckets.find((entry) => String(entry.id) === id);
-    return `  ${stage}: ${bucket === undefined ? "(unmapped)" : `${bucket.title} (#${bucket.id})`}`;
-  }).join("\n");
+    const label = bucketLabel(binding, stage);
+    return binding.stageMapping[stage] === undefined ? [`  ${stage}`, "", label] : [`  ${stage}`, label];
+  });
+}
+
+/** Apply the address rule before any token is requested (FR-03). */
+async function askAddress(prompts: Prompts): Promise<string | undefined> {
+  while (true) {
+    const address = await prompts.askOrBack("Vikunja address");
+    if (address === undefined) return undefined;
+    let baseUrl: string;
+    try {
+      baseUrl = parseVikunjaAddress(address);
+    } catch (error) {
+      print(getErrorMessage(error));
+      continue;
+    }
+    if (baseUrl !== address) printDetail(`  Using ${baseUrl}`);
+    const network = unencryptedNetwork(baseUrl);
+    if (network === "private") printDetail("  Private network, not encrypted: the token is readable on this network.");
+    if (network !== "remote") return baseUrl;
+    const accepted = await prompts.select(`Warning: ${baseUrl} is a remote address without encryption. Others may read your token. Continue?`, [
+      { value: false, name: "No", detail: "enter another address", back: true },
+      { value: true, name: "Yes", detail: "continue without encryption; saved for this address only" },
+    ]);
+    if (accepted) return baseUrl;
+  }
+}
+
+/** Ask for the server and its token; Escape at the token returns to the address. */
+async function askServer(prompts: Prompts): Promise<{ baseUrl: string; token: string } | undefined> {
+  while (true) {
+    const baseUrl = await askAddress(prompts);
+    if (baseUrl === undefined) return undefined;
+    printDetail([
+      "  Create a token in Vikunja under Settings > API Tokens:",
+      `  ${baseUrl}/user/settings/api-tokens`,
+      '  Tick every "read" entry, "user" under Other, and "views buckets" and "views buckets tasks" under Projects.',
+      "  To let agents change cards, add the write permissions listed in the Board README.",
+    ].join("\n"));
+    while (true) {
+      const token = await prompts.askOrBack("API token", { secret: true });
+      if (token === undefined) break;
+      if (token !== "") return { baseUrl, token };
+      print("A Vikunja API token is required.");
+    }
+  }
+}
+
+async function reviewMapping(
+  prompts: Prompts, discovered: VikunjaBinding, overrides: Record<string, string>, saved: boolean,
+): Promise<VikunjaBinding> {
+  let last: CanonicalStage | undefined;
+  while (true) {
+    const binding: VikunjaBinding = {
+      ...discovered,
+      stageMapping: buildStageMapping(discovered.buckets, discovered.view.done_bucket_id, overrides),
+    };
+    printHeading(`${last !== undefined ? "Changed" : saved ? "Saved" : "Suggested"} stage mapping`);
+    for (const row of mappingRows(binding)) printRow(...row);
+    const accepted = await prompts.select("Stage mapping", [
+      { value: true, name: "Use this mapping" },
+      ...(binding.buckets.length === 0 ? [] : [{ value: false, name: "Change a stage", detail: "pick a stage, then a bucket" }]),
+    ]);
+    if (accepted) return binding;
+    const stage = await prompts.select<CanonicalStage | undefined>("Stage to change", [
+      ...CANONICAL_STAGES.map((entry) => ({ value: entry, name: entry, detail: bucketLabel(binding, entry) })), BACK,
+    ], last);
+    if (stage === undefined) continue;
+    const bucket = await prompts.select<string | undefined>(`Bucket for ${stage}`, [
+      ...binding.buckets.map((entry) => ({ value: String(entry.id), name: entry.title, detail: `#${entry.id}` })), BACK,
+    ], binding.stageMapping[stage]);
+    if (bucket === undefined) continue;
+    overrides[stage] = bucket;
+    last = stage;
+  }
 }
 
 function sameConnection(previous: ConnectionProfile, baseUrl: string, binding: VikunjaBinding): boolean {
@@ -278,29 +311,15 @@ function profileChanges(previous: ConnectionProfile, baseUrl: string, binding: V
 }
 
 async function setupConnection(prompts: Prompts, options: GuidedOptions): Promise<number | undefined> {
-  try {
-    assertCredentialStorageSupported();
-  } catch (error) {
-    print(`Connecting an existing Vikunja is unavailable on this platform. ${getErrorMessage(error)}`);
-    return undefined;
-  }
-  let baseUrl: string;
-  while (true) {
-    const address = await prompts.ask("Vikunja URL (or back): ");
-    if (address === "back") return undefined;
-    try {
-      baseUrl = normalizeVikunjaBaseUrl(address);
-      break;
-    } catch (error) {
-      print(getErrorMessage(error));
-    }
-  }
-  const token = await prompts.ask("Vikunja API token (input hidden): ", true);
-  if (token === "") {
-    print("A Vikunja API token is required. Choose existing Vikunja again to retry.");
-    return undefined;
-  }
-  const http = new VikunjaHttp({ baseUrl, token, signal: prompts.signal });
+  const server = await askServer(prompts);
+  if (server === undefined) return undefined;
+  const { baseUrl, token } = server;
+  const network = unencryptedNetwork(baseUrl);
+  // askServer returns a remote plain HTTP address only after the user accepted it.
+  const allowInsecureHttp = network === "remote";
+  const http = new VikunjaHttp({
+    baseUrl, token, signal: prompts.signal, ...(allowInsecureHttp ? { insecureHttpConsent: baseUrl } : {}),
+  });
   let discovered: VikunjaBinding | undefined;
   try {
     const me = (await http.get<{ username: string }>("/user")).data;
@@ -310,7 +329,7 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
     if (!isBoardError(error) || error.code !== "ACCESS_DENIED") {
       throw connectionFailure(error, token);
     }
-    print("Vikunja rejected the credentials or permissions. Check Settings > API Tokens and choose existing Vikunja again to retry.");
+    print("Vikunja rejected the credentials or permissions. Check Settings > API Tokens, then connect to the existing server again to retry.");
     return undefined;
   }
   if (discovered === undefined) return undefined;
@@ -322,51 +341,33 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
   for (const [stage, id] of Object.entries(saved?.stageMapping ?? {})) {
     if (discovered.buckets.some((bucket) => String(bucket.id) === id)) overrides[stage] = id;
   }
-  let binding: VikunjaBinding = {
-    ...discovered,
-    stageMapping: buildStageMapping(discovered.buckets, discovered.view.done_bucket_id, overrides),
-  };
-  print(`${saved === undefined ? "Suggested" : "Saved"} stage mapping:\n${mappingSummary(binding)}`);
-  for (const bucket of binding.buckets) print(`  Bucket ${bucket.id}: ${bucket.title}`);
-  while (true) {
-    const entry = await prompts.ask("Override stage=bucket ID [Enter to continue]: ");
-    if (entry === "") break;
-    const [stage, ...parts] = entry.split("=");
-    const bucket = parts.join("=").trim();
-    const next = { ...overrides, [stage?.trim() ?? ""]: bucket };
-    try {
-      const stageMapping = buildStageMapping(binding.buckets, binding.view.done_bucket_id, next);
-      Object.assign(overrides, next);
-      binding = { ...binding, stageMapping };
-      print(mappingSummary(binding));
-    } catch (error) {
-      print(getErrorMessage(error));
-    }
-  }
+  const binding = await reviewMapping(prompts, discovered, overrides, saved !== undefined);
   const suggested = saved?.projectKey ?? suggestVikunjaKey(binding.project);
   let key: string;
   while (true) {
-    key = (await prompts.ask(`Project key [${suggested}]: `)) || suggested;
+    key = await prompts.ask("Project key", suggested);
     if (PROJECT_KEY_RE.test(key)) break;
     print("Use 1–16 letters and digits, starting with a letter.");
   }
   const changes = profile.previous === undefined ? [] : profileChanges(profile.previous, baseUrl, binding, key);
   const clients = await selectClients(prompts, options.clients);
   const locations = resolveBoardPaths();
-  await confirm(prompts, profile, clients, [
-    "Vikunja Connection Plan",
-    `Server: ${baseUrl}`,
-    `Project: ${binding.project.title} (#${binding.project.id}) as ${key}`,
-    `Kanban view: ${binding.view.title} (#${binding.view.id})`,
-    `Profile: ${profile.name} | Access: ${profile.access}`,
-    profile.previous !== undefined && profile.previous.remoteProjectId !== binding.project.id ? "The saved project binding will change." : "",
-    `Config: ${locations.configFile}`,
-    `Private credential storage: ${locations.credentialsDir}`,
-    `Stage mapping:\n${mappingSummary(binding)}`,
-    changes.length === 0 ? "" : `Changes to the saved profile:\n${changes.join("\n")}`,
-  ].filter(Boolean).join("\n"));
+  await confirm(prompts, profile, clients, "Vikunja Connection Plan", [
+    ["Server", baseUrl, network === null ? "" : `not encrypted, ${network} address`],
+    ["Project", `${binding.project.title} (#${binding.project.id}) as ${key}`],
+    ["Kanban view", `${binding.view.title} (#${binding.view.id})`],
+    ["Profile", `${profile.name}, ${profile.access} access`],
+    ...(profile.previous !== undefined && profile.previous.remoteProjectId !== binding.project.id
+      ? [["", "The saved project binding will change."] as const] : []),
+    ["Config", "", locations.configFile],
+    ["Credentials", "", `${locations.credentialsDir} (user-only)`],
+    ["Data", "", "cards stay on the Vikunja server"],
+    ["Stage mapping", ""],
+    ...mappingRows(binding),
+    ...(changes.length === 0 ? [] : [["Changes to the saved profile", ""] as const, ...changes.map((change) => ["", change] as const)]),
+  ]);
   const result = await runVikunjaConnectCommand({
-    baseUrl, readToken: async () => token, project: String(binding.project.id), viewId: binding.view.id,
+    baseUrl, allowInsecureHttp, readToken: async () => token, project: String(binding.project.id), viewId: binding.view.id,
     profileName: profile.name, projectKey: key, mappings: overrides, access: profile.access,
     verifyPlan(current, previous) {
       const snapshot = (value: VikunjaBinding) => ({
@@ -386,8 +387,8 @@ async function setupManaged(prompts: Prompts, mode: InstallMode, options: Guided
   const profile = await selectProfile(prompts, mode, options);
   let port = profile.managed?.port ?? DEFAULT_MANAGED_PORT;
   while (profile.managed === null && !(await isLoopbackPortFree(port))) {
-    const answer = await prompts.ask(`Port ${port} is occupied. Enter a different port or back: `);
-    if (answer === "back") return undefined;
+    const answer = await prompts.askOrBack(`Port ${port} is occupied. Enter a different port`);
+    if (answer === undefined) return undefined;
     const candidate = Number(answer);
     if (/^\d+$/.test(answer) && candidate >= 1 && candidate <= 65535) port = candidate;
     else print("Enter a port between 1 and 65535.");
@@ -395,7 +396,15 @@ async function setupManaged(prompts: Prompts, mode: InstallMode, options: Guided
   const args = { mode, profileName: profile.name, access: profile.access, port };
   const preview = await runProvisionCommand({ ...args, preview: true, confirm: async () => false });
   const clients = await selectClients(prompts, options.clients);
-  await confirm(prompts, profile, clients, `${formatProvisionHuman(preview)}\nProject: ${profile.previous?.projectKey ?? `${STARTER_PROJECT_IDENTIFIER} (starter project)`}`);
+  const background = new Set(["Upstream", "License", "Downloads", "Storage", "Credentials"]);
+  const [title = "", ...planLines] = formatProvisionHuman(preview).split("\n").filter(Boolean);
+  await confirm(prompts, profile, clients, title, [
+    ...planLines.map((line): Row => {
+      const [, label = "", value = ""] = /^([^:]+):\s+(.*)$/.exec(line) ?? ["", "", line];
+      return background.has(label) ? [label, "", value] : [label, value];
+    }),
+    ["Project", profile.previous?.projectKey ?? STARTER_PROJECT_IDENTIFIER, profile.previous === undefined ? "starter project" : ""],
+  ]);
   const result = await runProvisionCommand({
     ...args,
     confirm: async (plan) => {
@@ -411,47 +420,64 @@ async function setupManaged(prompts: Prompts, mode: InstallMode, options: Guided
   return finish(profile.name, profile.access, clients);
 }
 
+const installChoices: Readonly<Record<InstallMode, { name: string; detail: string }>> = {
+  "install-native": { name: "Install locally", detail: "runs on this computer, no Docker" },
+  "install-compose": { name: "Install locally with Docker", detail: "runs in Docker on this computer" },
+};
+
+/** List every way to use Vikunja; unavailable ones carry their reason (AC-152, AC-190). */
+async function vikunjaChoices(options: GuidedOptions): Promise<readonly Choice<SetupMode | undefined>[]> {
+  const locations = resolveBoardPaths();
+  const platform = currentPlatform();
+  let storageProblem: string | undefined;
+  try {
+    assertCredentialStorageSupported();
+  } catch (error) {
+    storageProblem = getErrorMessage(error);
+  }
+  const installs = await Promise.all(getInstallMethods().map(async (method) => {
+    const choice = { value: method.mode, ...installChoices[method.mode] };
+    const qualification = method.qualification(platform);
+    if (!qualification.qualified || !qualification.automaticFirstAccess) {
+      return { ...choice, unavailable: qualification.reason ?? "not qualified on this platform" };
+    }
+    const profileName = options.profileName && PROFILE_NAME.test(options.profileName)
+      ? options.profileName
+      : providerDefaults[method.mode];
+    const preflight = await method.preflight({
+      profileName, platform, port: DEFAULT_MANAGED_PORT, baseUrl: `http://127.0.0.1:${DEFAULT_MANAGED_PORT}`,
+      instanceDir: path.join(locations.dataDir, "managed", profileName),
+    });
+    return preflight.available ? choice : { ...choice, unavailable: preflight.reason ?? "prerequisites not met" };
+  }));
+  return [
+    {
+      value: "connect", name: "Connect an existing server", detail: "needs its address and an API token",
+      ...(storageProblem === undefined ? {} : { unavailable: storageProblem }),
+    },
+    ...installs,
+    BACK,
+  ];
+}
+
 export async function runGuidedInit(options: GuidedOptions): Promise<number> {
   const prompts = createPrompts();
   try {
     print("FaberSEP Board — Guided Setup");
-    const locations = resolveBoardPaths();
-    const platform = currentPlatform();
-    const methods = [];
-    for (const method of getInstallMethods()) {
-      const qualification = method.qualification(platform);
-      if (!qualification.qualified || !qualification.automaticFirstAccess) {
-        print(`${method.displayName} unavailable: ${qualification.reason ?? "unqualified on this platform"}.`);
-        continue;
-      }
-      const profileName = options.profileName && PROFILE_NAME.test(options.profileName)
-        ? options.profileName
-        : providerDefaults[method.mode];
-      const preflight = await method.preflight({
-        profileName, platform, port: DEFAULT_MANAGED_PORT, baseUrl: `http://127.0.0.1:${DEFAULT_MANAGED_PORT}`,
-        instanceDir: path.join(locations.dataDir, "managed", profileName),
-      });
-      if (preflight.available) methods.push(method);
-      else print(`${method.displayName} unavailable: ${preflight.reason ?? "prerequisites not met"}.`);
-    }
     while (true) {
-      print(`  1. Local SQLite — private database at ${locations.defaultDatabaseFile}, single machine, no server required (https://www.sqlite.org/copyright.html)`);
-      print(`  2. Connect existing Vikunja — requires HTTPS (except loopback), an API token and a Kanban project. Data stays on that server (https://vikunja.io/).`);
-      for (const [index, method] of methods.entries()) {
-        print(`  ${index + 3}. Install local Vikunja (${method.displayName}) — loopback only, data under ${locations.dataDir} (https://vikunja.io/).`);
-      }
-      const choice = (await prompts.ask("Choose a provider [1] (or quit): ")) || "1";
-      if (choice === "quit") throw new SetupCancelled();
-      if (choice === "1") return await setupSqlite(prompts, options);
-      if (choice === "2") {
-        const result = await setupConnection(prompts, options);
+      const provider = await prompts.select("Where should your board live?", [
+        { value: "sqlite", name: "Local SQLite", detail: "private file on this computer, no server" },
+        { value: "vikunja", name: "Vikunja", detail: "web board on your own server or this computer" },
+      ]);
+      if (provider === "sqlite") return await setupSqlite(prompts, options);
+      while (true) {
+        const mode = await prompts.select("How do you want to use Vikunja?", await vikunjaChoices(options));
+        if (mode === undefined || mode === "embedded") break;
+        const result = mode === "connect"
+          ? await setupConnection(prompts, options)
+          : await setupManaged(prompts, mode, options);
         if (result !== undefined) return result;
-        continue;
       }
-      const method = /^\d+$/.test(choice) ? methods[Number(choice) - 3] : undefined;
-      if (method === undefined) { print("Choose a listed provider number."); continue; }
-      const result = await setupManaged(prompts, method.mode, options);
-      if (result !== undefined) return result;
     }
   } catch (error) {
     if (!(error instanceof SetupCancelled)) throw error;

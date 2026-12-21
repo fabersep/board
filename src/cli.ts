@@ -4,7 +4,7 @@ import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { runGuidedInit } from "./commands/init-guide.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
 import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
-import { normalizeVikunjaBaseUrl } from "./providers/vikunja/http.js";
+import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork } from "./providers/vikunja/http.js";
 import { formatProvisionHuman, runProvisionCommand, type ProvisionPlan } from "./provisioning/orchestrator.js";
 import type { InstallMode } from "./provisioning/types.js";
 import * as readline from "node:readline/promises";
@@ -71,6 +71,7 @@ function usage(): string {
     "  faber-board init --provider vikunja --url <address> --project <id-or-identifier>",
     "                   [--view <id>] [--map <stage>=<bucket>]... [--access read|write]",
     "                   (token from FABER_BOARD_VIKUNJA_TOKEN or a hidden prompt)",
+    "                   (plain HTTP to a remote address also needs --allow-insecure-http)",
     "  faber-board init --provider vikunja --install <native|compose> [--port <n>] [--preview] [--yes]",
     "                   (offered only where the method is qualified for this platform)",
     "  faber-board doctor [options]",
@@ -123,6 +124,7 @@ function initUsage(): string {
     "  --project <key|id|identifier>  SQLite project key or existing Vikunja project",
     "  --identity <name>              SQLite ownership identity",
     "  --url <address>                Connect to an existing Vikunja server",
+    "  --allow-insecure-http          Accept plain HTTP to a remote Vikunja address",
     "  --view <id>                    Choose its Kanban view",
     "  --project-key <key>            Override the project key for a Vikunja connection",
     "  --map <stage>=<bucket>         Override a Vikunja bucket mapping (repeatable)",
@@ -358,6 +360,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         map: { type: "string", multiple: true },
         install: { type: "string" },
         port: { type: "string" },
+        "allow-insecure-http": { type: "boolean" },
         yes: { type: "boolean", default: false },
         "mcp-client": { type: "string", multiple: true },
         json: { type: "boolean", default: false },
@@ -374,7 +377,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
 
-    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "install", "port"] as const;
+    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "install", "port", "allow-insecure-http"] as const;
     if (process.stdin.isTTY && process.stdout.isTTY && !parsed.values.json && !parsed.values.preview
       && !parsed.values.yes && providerFlags.every((flag) => parsed.values[flag] === undefined)) {
       return runGuidedInit({
@@ -424,10 +427,15 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         });
       }
       // Refuse insecure addresses before asking for or sending any credential (AC-112).
-      normalizeVikunjaBaseUrl(url);
+      const allowInsecureHttp = parsed.values["allow-insecure-http"] === true;
+      const baseUrl = normalizeVikunjaBaseUrl(url, allowInsecureHttp ? parseVikunjaAddress(url) : undefined);
+      if (unencryptedNetwork(baseUrl) !== null) {
+        process.stderr.write(`Warning: ${baseUrl} is not encrypted. The API token can be read on the network.\n`);
+      }
       const rawView = parseIntFlag(parsed.values.view, "--view");
       const result = await runVikunjaConnectCommand({
-        baseUrl: url,
+        baseUrl,
+        allowInsecureHttp,
         project,
         readToken: readVikunjaToken,
         preview: parsed.values.preview,

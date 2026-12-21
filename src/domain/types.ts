@@ -78,6 +78,8 @@ export interface ConnectionProfile {
   readonly stageMapping: StageMapping;
   readonly databasePath?: string;
   readonly baseUrl?: string;
+  /** Remote plain HTTP address the user accepted; valid only while it equals baseUrl. */
+  readonly insecureHttpConsent?: string;
   readonly credentialRef?: string;
   /** Native project and Kanban view bound to this connection (Vikunja). */
   readonly remoteProjectId?: number;
