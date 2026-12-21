@@ -127,6 +127,7 @@ interface VBucket {
   readonly id: number;
   readonly title: string;
   readonly tasks?: readonly VTask[] | null;
+  readonly count?: number;
 }
 
 interface VView {
@@ -172,6 +173,7 @@ export interface VikunjaProviderOptions {
   /** Native username of the authenticated account (ownership identity). */
   readonly identity: string;
   readonly readOnly?: boolean;
+  readonly stageMapping?: StageMapping;
   readonly timeoutMs?: number;
   readonly backoffMs?: number;
 }
@@ -221,7 +223,12 @@ export class VikunjaProvider implements BoardProvider {
   }
 
   public async getEffectiveAccess(): Promise<AccessMode> {
-    return this.options.readOnly === true ? "read" : "write";
+    if (this.options.readOnly === true) return "read";
+    const me = await this.currentUser();
+    if (me.username !== this.options.identity) {
+      throw new BoardError({ code: "ACCESS_DENIED", message: "The Vikunja credential does not match the configured account. Reconnect the profile before writing." });
+    }
+    return "write";
   }
 
   public async ensureStarterProject(): Promise<StarterProjectResult> {
@@ -266,6 +273,7 @@ export class VikunjaProvider implements BoardProvider {
     const priority = filter.priority !== undefined ? validatePriority(filter.priority) : undefined;
     const snapshot = await this.loadSnapshot();
 
+    if (!snapshot.complete) this.incompleteView();
     const cards = [...snapshot.byTask.values()]
       .map((placement) => this.toRecord(placement.task, placement, stageMapping))
       .filter((card) => {
@@ -295,6 +303,8 @@ export class VikunjaProvider implements BoardProvider {
     }
     const snapshot = await this.loadSnapshot();
     const base = this.toRecord(task, snapshot.byTask.get(id) ?? null, stageMapping);
+    const warnings = [...(base.providerWarnings ?? [])];
+    if (!snapshot.complete) warnings.push({ code: "INCOMPLETE_VIEW", message: "Vikunja did not return the complete Kanban view. Stage and epic progress may be incomplete." });
     const comments = await this.loadComments(id);
     const parsed = parseDescription(task.description);
     const links = parsed.status === "valid" ? this.toLinks(base.key, parsed.metadata) : [];
@@ -307,10 +317,12 @@ export class VikunjaProvider implements BoardProvider {
         ? summarizeEpicProgress(
             relatedIds(task, "subtask").map((childId) => {
               const placement = snapshot.byTask.get(childId);
+              const conflict = placement !== undefined && this.completionConflict(placement.task, placement, stageMapping);
+              if (conflict) warnings.push({ ...conflict, message: `${this.keyFor(childId)}: ${conflict.message}` });
               return {
                 key: this.keyFor(childId),
                 title: placement?.task.title ?? "(not in the configured view)",
-                stage: placement !== undefined ? this.stageFor(placement, stageMapping) : null,
+                stage: placement !== undefined && !conflict ? this.stageFor(placement, stageMapping) : null,
               };
             }),
             snapshot.complete,
@@ -319,6 +331,7 @@ export class VikunjaProvider implements BoardProvider {
 
     return {
       ...base,
+      ...(warnings.length > 0 ? { providerWarnings: warnings } : {}),
       comments: comments.map((c) => this.toComment(base.key, c)),
       links,
       handoff: this.buildHandoff(base.key, comments),
@@ -480,9 +493,12 @@ export class VikunjaProvider implements BoardProvider {
     this.assertVersion(task, input.expectedVersion);
     const snapshot = await this.loadSnapshot();
     const placement = snapshot.byTask.get(id) ?? null;
-    const currentStage = placement !== null ? this.stageFor(placement, input.stageMapping) : null;
+    if (!snapshot.complete || placement === null) this.incompleteView();
+    const currentStage = this.stageFor(placement, input.stageMapping);
     const me = await this.currentUser();
-    this.assertOwnerAt(task, currentStage, input.actorIdentity);
+    if (toStage !== "in_progress" || usernames(task).length !== 0) {
+      this.assertOwnerAt(task, currentStage, input.actorIdentity);
+    }
 
     const assigned = usernames(task);
     if (toStage === "in_progress") {
@@ -526,10 +542,10 @@ export class VikunjaProvider implements BoardProvider {
     }
     const warnings: BoardWarning[] = [];
     const afterAssigned = usernames(after);
-    if (toStage === "in_progress" && afterAssigned.some((u) => u !== me.username)) {
+    if (toStage === "in_progress" && (afterAssigned.length !== 1 || afterAssigned[0] !== me.username)) {
       warnings.push({
         code: "ASSIGNMENT_CONFLICT",
-        message: `Another account (${afterAssigned.filter((u) => u !== me.username).join(", ")}) was assigned while starting; resolve the assignment before continuing.`,
+        message: `The current account is not the sole verified assignee (${afterAssigned.join(", ") || "unassigned"}). Resolve the assignment before continuing.`,
       });
     }
     const record = this.toRecord(after, afterPlacement, input.stageMapping);
@@ -647,7 +663,15 @@ export class VikunjaProvider implements BoardProvider {
     const previous = (task.assignees ?? [])[0];
     await http.write("PUT", `/tasks/${id}/assignees`, { user_id: target.id });
     if (previous !== undefined) {
-      await http.write("DELETE", `/tasks/${id}/assignees/${previous.id}`);
+      try {
+        await http.write("DELETE", `/tasks/${id}/assignees/${previous.id}`);
+      } catch (cause: unknown) {
+        throw new BoardError({
+          code: "WRITE_UNCERTAIN",
+          message: `The target was assigned to ${this.keyFor(id)}, but removing the previous owner could not be confirmed. Re-read the assignment before retrying.`,
+          cause,
+        });
+      }
     }
     return this.readRecord(id, stageMapping);
   }
@@ -762,23 +786,32 @@ export class VikunjaProvider implements BoardProvider {
     const http = await this.client();
     const byTask = new Map<number, Placement>();
     const buckets = new Map<number, string>();
-    let complete = true;
-    for (let page = 1; ; page += 1) {
+    const counts = new Map<number, number>();
+    let complete = false;
+    let totalPages = 1;
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const before = byTask.size;
       const res = await http.get<VBucket[] | null>(
         `/projects/${this.options.projectId}/views/${this.options.viewId}/tasks?page=${page}&per_page=${PAGE_SIZE}`,
       );
+      totalPages = Math.max(totalPages, res.totalPages ?? 1);
       for (const bucket of res.data ?? []) {
         buckets.set(bucket.id, bucket.title);
+        if (Number.isSafeInteger(bucket.count) && bucket.count !== undefined && bucket.count >= 0) {
+          counts.set(bucket.id, Math.max(bucket.count, counts.get(bucket.id) ?? 0));
+        }
         for (const task of bucket.tasks ?? []) {
           byTask.set(task.id, { bucketId: bucket.id, bucketTitle: bucket.title, task });
         }
       }
-      const totalPages = res.totalPages ?? 1;
-      if (page >= totalPages) break;
-      if (page >= MAX_PAGES) {
-        complete = false;
+      const observed = new Map<number, number>();
+      for (const { bucketId } of byTask.values()) observed.set(bucketId, (observed.get(bucketId) ?? 0) + 1);
+      const reconciled = [...counts].every(([id, count]) => (observed.get(id) ?? 0) >= count);
+      if (page >= totalPages && reconciled) {
+        complete = true;
         break;
       }
+      if (page > 1 && before === byTask.size) break;
     }
     return { byTask, buckets: [...buckets].map(([id, title]) => ({ id, title })), complete };
   }
@@ -867,34 +900,30 @@ export class VikunjaProvider implements BoardProvider {
     }
   }
 
+  private incompleteView(): never {
+    throw new BoardError({ code: "PROVIDER_ERROR", message: "Vikunja did not return the complete configured Kanban view. Re-read before relying on task stages or changing work." });
+  }
+
   private assertOwnerAt(task: VTask, stage: CanonicalStage | null, actorIdentity: string): void {
-    const others = usernames(task).filter((u) => u !== actorIdentity);
-    if (stage === "in_progress" && others.length > 0 && !usernames(task).includes(actorIdentity)) {
+    const assigned = usernames(task);
+    if (stage === "in_progress" && (assigned.length !== 1 || assigned[0] !== actorIdentity)) {
       throw new BoardError({
         code: "CONFLICT",
-        message: `${this.keyFor(task.id)} is actively owned by "${others.join(", ")}". A confirmed transfer is needed before "${actorIdentity}" can modify it.`,
-        details: { cardKey: this.keyFor(task.id), currentOwner: others.join(", "), actorIdentity },
+        message: `${this.keyFor(task.id)} requires one verified current owner. Assigned: ${assigned.join(", ") || "unassigned"}. Resolve the assignment before continuing.`,
+        details: { cardKey: this.keyFor(task.id), currentOwner: assigned.join(", "), actorIdentity },
       });
     }
   }
 
-  /** Only reads bucket placement when another account is assigned (keeps writes cheap). */
-  private async assertActiveOwner(task: VTask, actorIdentity: string, stageMapping?: StageMapping): Promise<void> {
-    if (!usernames(task).some((u) => u !== actorIdentity)) return;
-    if (stageMapping === undefined) {
-      const placement = (await this.loadSnapshot()).byTask.get(task.id);
-      // Without the mapping, treat any assignment by another account as active ownership.
-      if (placement !== undefined && !usernames(task).includes(actorIdentity)) {
-        throw new BoardError({
-          code: "CONFLICT",
-          message: `${this.keyFor(task.id)} is assigned to "${usernames(task).join(", ")}" in Vikunja. A confirmed transfer is needed before "${actorIdentity}" can modify it.`,
-          details: { cardKey: this.keyFor(task.id), currentOwner: usernames(task).join(", "), actorIdentity },
-        });
-      }
-      return;
+  private async assertActiveOwner(task: VTask, actorIdentity: string, stageMapping = this.options.stageMapping): Promise<void> {
+    const snapshot = await this.loadSnapshot();
+    const placement = snapshot.byTask.get(task.id);
+    if (!snapshot.complete || placement === undefined) this.incompleteView();
+    const assigned = usernames(task);
+    if (stageMapping === undefined && (assigned.length !== 1 || assigned[0] !== actorIdentity)) {
+      throw new BoardError({ code: "CONFLICT", message: "Cannot verify the task owner without the configured stage mapping." });
     }
-    const placement = (await this.loadSnapshot()).byTask.get(task.id) ?? null;
-    this.assertOwnerAt(task, placement !== null ? this.stageFor(placement, stageMapping) : null, actorIdentity);
+    if (stageMapping !== undefined) this.assertOwnerAt(task, this.stageFor(placement, stageMapping), actorIdentity);
   }
 
   private async assertDependenciesComplete(task: VTask, snapshot: Snapshot, stageMapping: StageMapping): Promise<void> {

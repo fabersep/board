@@ -467,11 +467,10 @@ describe("Everyday SQLite tasks, filters, ownership, conflicts, and transfer (FR
       assert.equal(started.card.assignee, "worker-alpha");
 
       // AC-120: fresh CLI process with the SAME profile identity resumes and writes cleanly
-      const sameIdentityComment = await runCliSubprocess(
-        ["comment", created.card.key, "Resumed in fresh process under same identity", "--profile", "alpha", "--json"],
-        { cwd: home.rootDir, env: home.env },
-      );
-      assert.equal(sameIdentityComment.exitCode, 0, sameIdentityComment.stderr);
+      const checkpoint = ["comment", created.card.key, "--checkpoint", "--done", "Work done", "--check", "passed:local check",
+        "--remaining", "Review", "--next", "Resume", "--code", "none", "--profile", "alpha", "--json"];
+      const sameIdentityCheckpoint = await runCliSubprocess(checkpoint, { cwd: home.rootDir, env: home.env });
+      assert.equal(sameIdentityCheckpoint.exitCode, 0, sameIdentityCheckpoint.stderr);
 
       // AC-123: noninteractive CLI subprocess invoking transfer MUST be refused
       const nonInteractiveTransfer = await runCliSubprocess(
@@ -527,6 +526,10 @@ describe("Everyday SQLite tasks, filters, ownership, conflicts, and transfer (FR
       assert.equal(transferred.previousOwner, "worker-alpha");
       assert.equal(transferred.newOwner, "worker-beta");
       assert.equal(transferred.card.assignee, "worker-beta");
+
+      const staleCheckpoint = await runCliSubprocess(checkpoint, { cwd: home.rootDir, env: home.env });
+      assert.equal(staleCheckpoint.exitCode, 1);
+      assert.match(staleCheckpoint.stderr, /CONFLICT/);
 
       // AC-69: former owner (alpha) is rejected on comment, edit, link, and move
       await assert.rejects(

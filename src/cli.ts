@@ -9,7 +9,7 @@ import type { InstallMode } from "./provisioning/types.js";
 import * as readline from "node:readline/promises";
 import { resolveBoardPaths } from "./config/paths.js";
 import { loadBoardConfig } from "./config/store.js";
-import { resolveAccessProfile } from "./guard/access.js";
+
 import {
   formatCardMutationHuman,
   formatCheckpointHuman,
@@ -19,6 +19,7 @@ import {
   formatNeedsHuman,
   formatShowHuman,
   formatTransferHuman,
+  resolveTaskConnection,
   runAddCommand,
   runCheckpointCommand,
   runCommentCommand,
@@ -339,6 +340,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       const yes = parsed.values.yes;
       const result = await runProvisionCommand({
         mode,
+        ...(access !== undefined ? { access } : {}),
         preview: parsed.values.preview,
         confirm: (plan) => confirmInstall(plan, yes, parsed.values.json),
         ...(rawPort !== undefined ? { port: validatePort(rawPort) } : {}),
@@ -351,7 +353,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           : await registerMcpClients({
               clients: mcpClients,
               profileName: result.plan.profileName,
-              access: "write",
+              access: result.plan.access,
               preview: result.status === "preview",
             });
       writeOutput(
@@ -996,25 +998,16 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       },
     });
     const access = parseAccess(parsed.values.access);
-    // Resolve the startup profile once, so a missing board fails before the protocol starts.
-    const config = await loadBoardConfig(resolveBoardPaths().configFile);
-    if (config === null) {
-      throw new BoardError({ code: "CONFIG_MISSING", message: "No board configuration found. Run `faber-board init` first." });
-    }
-    const startup = resolveAccessProfile(config, {
+    const startupOptions = {
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
       ...(access !== undefined ? { access } : {}),
       ...(parsed.values.caller !== undefined ? { caller: parsed.values.caller } : {}),
-    });
+    };
+    const { binding } = await resolveTaskConnection(startupOptions);
+    const startup = binding.accessProfile;
     process.stderr.write(`[faber-board mcp] profile ${startup.profileName} (${startup.provider}), ${startup.access} access as "${startup.caller}"\n`);
     const write = reserveStdoutForProtocol();
-    await runMcpServer({
-      version: PACKAGE_VERSION,
-      write,
-      ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
-      ...(access !== undefined ? { access } : {}),
-      ...(parsed.values.caller !== undefined ? { caller: parsed.values.caller } : {}),
-    });
+    await runMcpServer({ version: PACKAGE_VERSION, write, ...startupOptions, startupBinding: binding });
     return 0;
   }
 

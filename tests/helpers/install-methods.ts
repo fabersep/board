@@ -52,7 +52,7 @@ export interface StubOptions {
   readonly mode?: "install-native" | "install-compose";
 }
 
-/** Records calls; `start` serves a minimal /info and /register on the context port. */
+/** Records calls; `start` serves a minimal /info on the context port. */
 export class StubMethod implements ProvisioningMethod {
   public readonly mode: "install-native" | "install-compose";
   public readonly displayName: string;
@@ -97,12 +97,7 @@ export class StubMethod implements ProvisioningMethod {
       this.server = http.createServer((req, res) => {
         if (req.url === "/api/v1/info") {
           res.writeHead(200, { "content-type": "application/json" });
-          res.end('{"version":"v2.9.1"}');
-          return;
-        }
-        if (req.url === "/api/v1/register") {
-          res.writeHead(behavior === "registration-open" ? 200 : 404, { "content-type": "application/json" });
-          res.end("{}");
+          res.end(JSON.stringify({ version: "v2.9.1", auth: { local: { registration_enabled: behavior === "registration-open" } } }));
           return;
         }
         res.writeHead(404);
@@ -114,7 +109,8 @@ export class StubMethod implements ProvisioningMethod {
     return { kind: "process", ref: "stub", startedAt: new Date().toISOString(), configPath: ctx.instanceDir, pid: process.pid };
   }
 
-  public async identify(ctx: ProvisioningContext): Promise<IdentityStatus> {
+  public async identify(ctx: ProvisioningContext, recorded: ManagedIdentity | null): Promise<IdentityStatus> {
+    if (this.server?.listening && recorded !== null) return { state: "owned-running", identity: recorded };
     return fs.existsSync(ctx.instanceDir) ? { state: "owned-stopped" } : { state: "absent" };
   }
 

@@ -48,7 +48,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     kind: "vikunja",
     displayName: "Vikunja",
     description:
-      "Self-hosted visual Kanban board. Connect an existing Vikunja project and Kanban view; managed local installation follows in a later v0.1 milestone.",
+      "Self-hosted visual Kanban board. Connect an existing Vikunja project and Kanban view; install a managed local instance on a qualified platform.",
     defaultSelected: false,
     licenseName: "AGPL-3.0 (Vikunja upstream)",
     licenseUrl: "https://vikunja.io/",

@@ -1,3 +1,4 @@
+import { assertUnmanagedProfileName } from "../provisioning/state.js";
 import * as path from "node:path";
 import { ensurePrivateDir, ensurePrivateFile } from "../config/permissions.js";
 import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
@@ -7,12 +8,11 @@ import {
   DEFAULT_PROFILE_NAME,
   DEFAULT_PROJECT_KEY,
   loadBoardConfig,
-  saveBoardConfig,
+  activateProfile,
 } from "../config/store.js";
 import { BoardError } from "../domain/errors.js";
 import type {
   AccessMode,
-  BoardConfig,
   ConnectionProfile,
   ProjectSummary,
   ProviderCatalogEntry,
@@ -116,7 +116,14 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
   const existingConfig = await loadBoardConfig(paths.configFile);
 
   const profileName = options.profileName ?? existingConfig?.activeProfile ?? DEFAULT_PROFILE_NAME;
+  await assertUnmanagedProfileName(paths.stateDir, profileName);
   const existingProfile = existingConfig?.profiles[profileName];
+  if (existingProfile !== undefined && (existingProfile.provider !== "sqlite" || existingProfile.mode !== "embedded")) {
+    throw new BoardError({
+      code: "CONFLICT",
+      message: `Profile "${profileName}" belongs to another setup. Choose a different --profile for SQLite.`,
+    });
+  }
 
   const projectKey =
     options.projectKey ?? existingProfile?.projectKey ?? DEFAULT_PROJECT_KEY;
@@ -177,15 +184,6 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
           now,
         });
 
-  const nextConfig: BoardConfig = {
-    schemaVersion: 1,
-    activeProfile: profileName,
-    profiles: {
-      ...(existingConfig?.profiles ?? {}),
-      [profileName]: profile,
-    },
-  };
-
   await ensurePrivateDir(paths.configDir);
   await ensurePrivateDir(paths.dataDir);
   await ensurePrivateDir(paths.stateDir);
@@ -200,7 +198,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
     await sqliteProvider.close();
   }
 
-  await saveBoardConfig(paths.configFile, nextConfig);
+  await activateProfile(paths.configFile, profile, existingProfile);
   // Only after the board is verified and active, and only in the selected clients.
   const clientRegistrations = await registerMcpClients(registrationOptions(false));
 

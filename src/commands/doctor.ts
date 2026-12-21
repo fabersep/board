@@ -1,3 +1,4 @@
+import { credentialFile } from "../config/credentials.js";
 import { JsonlAuditLogger } from "../audit/logger.js";
 import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
 import { checkPrivatePermissions } from "../config/permissions.js";
@@ -14,8 +15,7 @@ import {
 import type { BoardProvider } from "../providers/contract.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
-import { getInstallMethods } from "../provisioning/methods.js";
-import { currentPlatform } from "../provisioning/plans.js";
+import { identifyManagedService, matchesManagedProfile } from "../provisioning/connection.js";
 import { loadManagedRecord, type ManagedRecord } from "../provisioning/state.js";
 import { createDefaultProvider as createTaskProvider } from "./tasks.js";
 
@@ -173,6 +173,39 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     message: `Loaded valid configuration (${paths.configFile}); active profile "${profile.name}".`,
   });
 
+  // Managed installs: report where the data lives and how to resume (AC-131).
+  let managed: ManagedRecord | null = null;
+  let service: DiagnosticCheck | undefined;
+  if (profile.mode === "install-native" || profile.mode === "install-compose") {
+    try {
+      const record = await loadManagedRecord(paths.stateDir, profile.name);
+      managed = record;
+      checks.push(
+        record === null
+          ? {
+              id: "managed_storage",
+              label: "Managed storage",
+              status: "warn",
+              message: "No managed setup record found; repeat `faber-board init` for this profile to resume.",
+            }
+          : {
+              id: "managed_storage",
+              label: "Managed storage",
+              status: "pass",
+              message: `Managed ${record.mode} instance at ${record.baseUrl}. Database: ${record.storage.database}. Attachments: ${record.storage.attachments}. After a reboot or crash, repeat \`faber-board init\` for profile "${record.profileName}" to resume.`,
+              details: { ...record.storage, instanceDir: record.instanceDir },
+            },
+      );
+      service = record !== null && matchesManagedProfile(profile, record)
+        ? await checkManagedService(record)
+        : { id: "managed_service", label: "Managed service", status: "fail", message: "The profile does not match a managed setup record." };
+      checks.push(service);
+    } catch (err: unknown) {
+      service = { id: "managed_service", label: "Managed service", status: "fail", message: getErrorMessage(err) };
+      checks.push(service);
+    }
+  }
+
   // 2. Connectivity & 3. Credentials & Capabilities
   let capabilities: ProviderCapabilities | undefined;
   let databasePath: string | undefined = profile.databasePath;
@@ -181,6 +214,9 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     options.providerFactory ?? ((p: ConnectionProfile) => createDefaultProvider(p, options.pathOptions));
   let provider: DoctorProvider | null = null;
   try {
+    if (service !== undefined && service.status !== "pass") {
+      throw new Error("Managed service verification did not pass. See its status for recovery instructions.");
+    }
     provider = factory(profile);
     capabilities = provider.getCapabilities();
     const health = await provider.checkHealth(profile.stageMapping);
@@ -250,34 +286,6 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     }
   }
 
-  // Managed installs: report where the data lives and how to resume (AC-131).
-  if (profile.mode === "install-native" || profile.mode === "install-compose") {
-    try {
-      const record = await loadManagedRecord(paths.stateDir, profile.name);
-      checks.push(
-        record === null
-          ? {
-              id: "managed_storage",
-              label: "Managed storage",
-              status: "warn",
-              message: "No managed setup record found; repeat `faber-board init` for this profile to resume.",
-            }
-          : {
-              id: "managed_storage",
-              label: "Managed storage",
-              status: "pass",
-              message: `Managed ${record.mode} instance at ${record.baseUrl}. Database: ${record.storage.database}. Attachments: ${record.storage.attachments}. After a reboot or crash, repeat \`faber-board init\` for profile "${record.profileName}" to resume.`,
-              details: { ...record.storage, instanceDir: record.instanceDir },
-            },
-      );
-      if (record !== null) {
-        checks.push(await checkManagedService(record));
-      }
-    } catch (err: unknown) {
-      checks.push({ id: "managed_storage", label: "Managed storage", status: "fail", message: getErrorMessage(err) });
-    }
-  }
-
   // 4. Stage mappings
   checks.push(evaluateStageMappings(profile));
 
@@ -287,12 +295,16 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     paths.configFile,
     ...(databasePath !== undefined ? [databasePath] : []),
     paths.auditLogFile,
+    ...(profile.credentialRef !== undefined ? [paths.credentialsDir, credentialFile(paths.credentialsDir, profile.credentialRef)] : []),
+    ...(managed !== null ? [managed.loginFile, managed.instanceDir] : []),
   ];
   const permResults = await Promise.all(pathsToCheck.map((p) => checkPrivatePermissions(p)));
   const insecure = permResults.filter((r) => r.exists && !r.secure);
   const missingPermPaths = permResults.filter((r) => !r.exists);
 
-  if (insecure.length > 0) {
+  if (process.platform === "win32") {
+    checks.push({ id: "permissions", label: "Private storage permissions", status: "warn", message: "Board cannot verify current-user-only Windows ACLs." });
+  } else if (insecure.length > 0) {
     checks.push({
       id: "permissions",
       label: "Private storage permissions",
@@ -385,22 +397,15 @@ export function formatDoctorHuman(report: DoctorReport): string {
 async function checkManagedService(record: ManagedRecord): Promise<DiagnosticCheck> {
   const label = "Managed service";
   const resume = `repeat \`faber-board init --provider vikunja --install ${record.mode.replace("install-", "")} --profile ${record.profileName}\` to start it again`;
-  const method = getInstallMethods().find((m) => m.mode === record.mode);
-  if (method === undefined) {
-    return { id: "managed_service", label, status: "warn", message: `The ${record.mode} method is not available in this release; its data in ${record.instanceDir} is untouched.` };
-  }
   try {
-    const status = await method.identify(
-      { profileName: record.profileName, instanceDir: record.instanceDir, port: record.port, baseUrl: record.baseUrl, platform: currentPlatform() },
-      record.identity,
-    );
+    const { status, method, context } = await identifyManagedService(record);
     switch (status.state) {
       case "owned-running":
         return {
           id: "managed_service",
           label,
           status: "pass",
-          message: `Running at ${record.baseUrl} as verified process ${status.identity.pid ?? status.identity.ref}. To stop it: kill ${status.identity.pid ?? "<process ID>"}. Later, ${resume}.`,
+          message: `Running at ${record.baseUrl} as verified process ${status.identity.pid ?? status.identity.ref}. To stop it: ${status.identity.pid === undefined ? method.describe(context).stopProcedure : `kill ${status.identity.pid}`}. Later, ${resume}.`,
           details: { pid: status.identity.pid ?? null, startedAt: status.identity.startedAt },
         };
       case "owned-stopped":

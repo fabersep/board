@@ -94,6 +94,18 @@ describe("Vikunja transport rules (FR-03, FR-08)", () => {
     }
   });
 
+  it("FR-08: a gateway timeout leaves the write uncertain without replay", async () => {
+    const server = await startFakeServer((_req, res) => { res.writeHead(504); res.end(); });
+    try {
+      const client = new VikunjaHttp({ baseUrl: server.url, token: "t" });
+      await assert.rejects(() => client.write("PUT", "/tasks/1/comments", { comment: "hello" }),
+        (err: unknown) => isBoardError(err) && err.code === "WRITE_UNCERTAIN");
+      assert.equal(server.requests.length, 1);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("AC-75: sends a comment only once when the connection stalls past the timeout", async () => {
     // The server accepts the request and never answers, as if the response was lost.
     const server = await startFakeServer(() => undefined);

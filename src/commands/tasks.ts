@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import * as readline from "node:readline/promises";
 import { JsonlAuditLogger } from "../audit/logger.js";
 import { loadCredential } from "../config/credentials.js";
@@ -44,6 +45,7 @@ import {
 import { AccessGuard, resolveAccessProfile } from "../guard/access.js";
 import type { BoardProvider } from "../providers/contract.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
+import { assertManagedConnection } from "../provisioning/connection.js";
 import { VikunjaProvider } from "../providers/vikunja/provider.js";
 
 /**
@@ -55,6 +57,7 @@ export interface BaseTaskCommandOptions {
   readonly access?: AccessMode;
   readonly caller?: string;
   readonly pathOptions?: PathResolverOptions;
+  readonly startupBinding?: StartupBinding;
   readonly providerFactory?: (
     profile: ConnectionProfile,
     readOnly: boolean,
@@ -183,7 +186,11 @@ export function createDefaultProvider(
     const credentialRef = profile.credentialRef;
     return new VikunjaProvider({
       baseUrl: profile.baseUrl,
-      loadToken: () => loadCredential(paths.credentialsDir, credentialRef),
+      loadToken: async () => {
+        await assertManagedConnection(profile, paths.stateDir);
+        return loadCredential(paths.credentialsDir, credentialRef);
+      },
+      stageMapping: profile.stageMapping,
       projectId: profile.remoteProjectId,
       viewId: profile.remoteViewId,
       projectKey: profile.projectKey,
@@ -245,10 +252,13 @@ function withCardWarnings(card: CardRecord, warnings: readonly BoardWarning[]): 
   return [...warnings, ...(card.providerWarnings ?? [])];
 }
 
-async function openCommandContext(
-  options: BaseTaskCommandOptions,
-  readOnlyProvider: boolean,
-): Promise<CommandContext> {
+export interface StartupBinding {
+  readonly configFile: string;
+  readonly profile: ConnectionProfile;
+  readonly accessProfile: AccessProfile;
+}
+
+export async function resolveTaskConnection(options: BaseTaskCommandOptions) {
   const paths = resolveBoardPaths(options.pathOptions);
   const config = await loadBoardConfig(paths.configFile);
   if (config === null) {
@@ -274,6 +284,18 @@ async function openCommandContext(
     });
   }
 
+  const binding: StartupBinding = { configFile: paths.configFile, profile, accessProfile };
+  if (options.startupBinding !== undefined && !isDeepStrictEqual(options.startupBinding, binding)) {
+    throw new BoardError({ code: "CONFLICT", message: "The Board profile changed. Restart the MCP session before continuing." });
+  }
+  return { binding, config, paths, env };
+}
+
+async function openCommandContext(
+  options: BaseTaskCommandOptions,
+  readOnlyProvider: boolean,
+): Promise<CommandContext> {
+  const { binding: { profile, accessProfile }, config, paths, env } = await resolveTaskConnection(options);
   const factory = options.providerFactory ?? createDefaultProvider;
   const provider = factory(profile, readOnlyProvider, paths);
   const secrets = collectEnvSecrets(env);
@@ -408,8 +430,11 @@ export async function runAddCommand(options: AddCommandOptions): Promise<CardMut
     ]);
     const guarded = await ctx.guard.executeWrite(
       { operation: "add", projectKey },
-      () =>
-        ctx.provider.addCard(
+      () => {
+        if (options.stage === "in_progress") {
+          throw new BoardError({ code: "INVALID_ARGUMENT", message: "Create the card outside In Progress, then move it to In Progress to start work." });
+        }
+        return ctx.provider.addCard(
           {
             projectKey,
             title: options.title,
@@ -425,7 +450,8 @@ export async function runAddCommand(options: AddCommandOptions): Promise<CardMut
             ...(options.effortHint !== undefined ? { effortHint: options.effortHint } : {}),
           },
           ctx.profile.stageMapping,
-        ),
+        );
+      },
     );
 
     return {

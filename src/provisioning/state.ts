@@ -38,6 +38,12 @@ export interface ManagedRecord {
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
+export async function assertUnmanagedProfileName(stateDir: string, profileName: string): Promise<void> {
+  if (NAME_RE.test(profileName) && await loadManagedRecord(stateDir, profileName) !== null) {
+    throw new BoardError({ code: "CONFLICT", message: `Profile "${profileName}" is reserved by a managed installation. Choose a different --profile.` });
+  }
+}
+
 export function managedRecordFile(stateDir: string, profileName: string): string {
   if (!NAME_RE.test(profileName)) {
     throw new BoardError({ code: "INVALID_ARGUMENT", message: `Invalid profile name "${profileName}".` });
@@ -65,6 +71,8 @@ function isRecordShape(value: unknown): value is ManagedRecord {
     steps !== null &&
     typeof steps["prepared"] === "boolean" &&
     typeof steps["accountCreated"] === "boolean" &&
+    (v["projectId"] === null || (Number.isSafeInteger(v["projectId"]) && Number(v["projectId"]) > 0)) &&
+    (v["viewId"] === null || (Number.isSafeInteger(v["viewId"]) && Number(v["viewId"]) > 0)) &&
     typeof steps["bootstrapped"] === "boolean" &&
     typeof steps["activated"] === "boolean" &&
     Array.isArray(v["created"])

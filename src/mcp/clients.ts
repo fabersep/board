@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { parse } from "smol-toml";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -84,23 +87,30 @@ export function boardMcpEntry(options: RegisterOptions): McpEntry {
 
 async function readIfExists(file: string): Promise<string | null> {
   try {
+    if (!(await fs.lstat(file)).isFile()) {
+      throw new BoardError({ code: "CONFIG_INVALID", message: `Not a regular MCP client config file: ${file}. It was left unchanged.` });
+    }
     return await fs.readFile(file, "utf8");
   } catch (err: unknown) {
+    if (err instanceof BoardError) throw err;
     if ((err as { code?: unknown }).code === "ENOENT") return null;
     throw new BoardError({ code: "STORAGE_ERROR", message: `Cannot read MCP client configuration ${file}.`, cause: err });
   }
 }
 
-async function writePreservingMode(file: string, content: string): Promise<void> {
-  let mode = 0o600;
-  try {
-    mode = (await fs.stat(file)).mode & 0o777;
-  } catch {
-    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  }
-  const tmp = `${file}.faber-board-${process.pid}.tmp`;
+async function writePreservingMode(file: string, content: string, expected: string | null): Promise<void> {
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const mode = expected === null ? 0o600 : (await fs.lstat(file)).mode & 0o777;
+  const tmp = `${file}.faber-board-${randomUUID()}.tmp`;
   await fs.writeFile(tmp, content, { mode, flag: "wx" });
-  await fs.rename(tmp, file);
+  try {
+    if (await readIfExists(file) !== expected) {
+      throw new BoardError({ code: "CONFLICT", message: `${file} changed during registration. Retry after saving client settings.` });
+    }
+    await fs.rename(tmp, file);
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
 }
 
 // ---- JSON clients (Claude Code, Antigravity): `mcpServers` object ----
@@ -156,25 +166,50 @@ function planToml(existing: string | null, entry: McpEntry): { action: ClientReg
   const kept: string[] = [];
   let skipping = false;
   let found = false;
-  for (const line of lines) {
-    const header = TABLE_HEADER.exec(line);
-    if (header !== null) {
-      skipping = isBoardTable(header[1] ?? "");
-      if (skipping) found = true;
+  try {
+    const before = parse(existing ?? "");
+    const servers = before["mcp_servers"];
+    if (typeof servers === "object" && servers !== null && Object.hasOwn(servers, MCP_ENTRY_NAME)) {
+      for (const line of lines) {
+        const header = TABLE_HEADER.exec(line);
+        if (header !== null) {
+          skipping = isBoardTable(header[1] ?? "");
+          if (skipping) found = true;
+        }
+        if (!skipping) kept.push(line);
+      }
+    } else {
+      kept.push(...lines);
     }
-    if (!skipping) kept.push(line);
+    while (kept.length > 0 && kept[kept.length - 1]?.trim() === "") kept.pop();
+    const block = [
+      `[mcp_servers.${MCP_ENTRY_NAME}]`,
+      `command = ${tomlString(entry.command)}`,
+      `args = [${entry.args.map(tomlString).join(", ")}]`,
+    ];
+    if (Object.keys(entry.env).length > 0) {
+      block.push("", `[mcp_servers.${MCP_ENTRY_NAME}.env]`, ...Object.entries(entry.env).map(([k, v]) => `${k} = ${tomlString(v)}`));
+    }
+    const content = `${[...kept, ...(kept.length > 0 ? [""] : []), ...block].join("\n")}\n`;
+    const after = parse(content);
+    // The parser validates syntax and checks that text surgery changed only Board's entry.
+    const expected = parse([...block].join("\n"))["mcp_servers"];
+    const expectedServers = {
+      ...(typeof servers === "object" && servers !== null ? servers : {}),
+      ...(typeof expected === "object" && expected !== null ? expected : {}),
+    };
+    const afterServers = after["mcp_servers"];
+    if (
+      typeof afterServers !== "object" || afterServers === null ||
+      !isDeepStrictEqual(expectedServers, { ...afterServers }) ||
+      !isDeepStrictEqual({ ...before, mcp_servers: null }, { ...after, mcp_servers: null })
+    ) {
+      throw new Error("Registration would change unrelated TOML settings.");
+    }
+    return { action: existing === null ? "create" : found ? "update" : "add", content };
+  } catch (cause: unknown) {
+    throw new BoardError({ code: "CONFIG_INVALID", message: "Cannot safely update the Codex TOML configuration. It was left unchanged.", cause });
   }
-  while (kept.length > 0 && kept[kept.length - 1]?.trim() === "") kept.pop();
-  const block = [
-    `[mcp_servers.${MCP_ENTRY_NAME}]`,
-    `command = ${tomlString(entry.command)}`,
-    `args = [${entry.args.map(tomlString).join(", ")}]`,
-  ];
-  if (Object.keys(entry.env).length > 0) {
-    block.push("", `[mcp_servers.${MCP_ENTRY_NAME}.env]`, ...Object.entries(entry.env).map(([k, v]) => `${k} = ${tomlString(v)}`));
-  }
-  const content = `${[...kept, ...(kept.length > 0 ? [""] : []), ...block].join("\n")}\n`;
-  return { action: existing === null ? "create" : found ? "update" : "add", content };
 }
 
 /** Register (or preview registering) Board in exactly the selected clients. */
@@ -187,11 +222,11 @@ export async function registerMcpClients(options: RegisterOptions): Promise<read
     const file = clientConfigFile(client, options);
     const existing = await readIfExists(file);
     const plan = client === "codex" ? planToml(existing, entry) : planJson(client, file, existing, entry);
-    plans.push({ client, file, ...plan });
+    plans.push({ client, file, existing, ...plan });
   }
   const results: ClientRegistration[] = [];
   for (const plan of plans) {
-    if (options.preview !== true) await writePreservingMode(plan.file, plan.content);
+    if (options.preview !== true) await writePreservingMode(plan.file, plan.content, plan.existing);
     results.push({ client: plan.client, file: plan.file, action: plan.action, entry, written: options.preview !== true });
   }
   return results;

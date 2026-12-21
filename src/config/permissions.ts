@@ -96,13 +96,16 @@ export async function writePrivateFileAtomic(filePath: string, content: string):
 
 export async function checkPrivatePermissions(targetPath: string): Promise<PermissionCheckResult> {
   try {
-    const stat = await fs.stat(targetPath);
+    const stat = await fs.lstat(targetPath);
+    if (!stat.isFile() && !stat.isDirectory()) {
+      return { path: targetPath, exists: true, secure: false, message: "Expected a regular file or directory." };
+    }
     if (process.platform === "win32") {
       return {
         path: targetPath,
         exists: true,
-        secure: true,
-        message: "Windows user-profile storage path exists (verify ACLs are current-user only).",
+        secure: false,
+        message: "Current-user-only Windows ACLs could not be verified.",
       };
     }
 
@@ -110,6 +113,9 @@ export async function checkPrivatePermissions(targetPath: string): Promise<Permi
     const modeOctal = `0${perms.toString(8).padStart(3, "0")}`;
     const hasGroupOrOther = (perms & 0o077) !== 0;
 
+    if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+      return { path: targetPath, exists: true, secure: false, message: "The current user does not own this path." };
+    }
     if (hasGroupOrOther) {
       return {
         path: targetPath,

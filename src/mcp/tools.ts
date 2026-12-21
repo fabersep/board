@@ -20,6 +20,7 @@ import {
   runNeedsCommand,
   runShowCommand,
   type BaseTaskCommandOptions,
+  type StartupBinding,
 } from "../commands/tasks.js";
 
 /**
@@ -37,6 +38,7 @@ export interface ToolContext {
   readonly access?: AccessMode;
   readonly caller?: string;
   readonly pathOptions?: PathResolverOptions;
+  readonly startupBinding?: StartupBinding;
 }
 
 export interface ToolDefinition {
@@ -327,6 +329,7 @@ export async function callTool(name: string, rawArgs: unknown, ctx: ToolContext)
     ...opt("access", ctx.access),
     ...opt("caller", ctx.caller),
     ...opt("pathOptions", ctx.pathOptions),
+    ...opt("startupBinding", ctx.startupBinding),
   };
   const priority = (): number | undefined => {
     const p = int(args, "priority");

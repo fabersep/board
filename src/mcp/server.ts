@@ -1,4 +1,5 @@
 import * as readline from "node:readline";
+import { resolveTaskConnection } from "../commands/tasks.js";
 import { getErrorMessage, isBoardError } from "../domain/errors.js";
 import { collectEnvSecrets, redactText } from "../domain/redact.js";
 import { callTool, TOOL_DEFINITIONS, type ToolContext } from "./tools.js";
@@ -58,7 +59,9 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
   const write = options.write ?? ((data: string) => void process.stdout.write(data));
   const log = options.log ?? ((line: string) => process.stderr.write(`[faber-board mcp] ${line}\n`));
   const secrets = collectEnvSecrets(options.pathOptions?.env ?? process.env);
+  const startupBinding = options.startupBinding ?? (await resolveTaskConnection(options)).binding;
   const ctx: ToolContext = {
+    startupBinding,
     ...(options.profileName !== undefined ? { profileName: options.profileName } : {}),
     ...(options.access !== undefined ? { access: options.access } : {}),
     ...(options.caller !== undefined ? { caller: options.caller } : {}),

@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { BoardError, getErrorMessage } from "../domain/errors.js";
 import { shippedQualification, VIKUNJA_RELEASE, type NativeArtifact } from "./plans.js";
-import { pathExists } from "./preflight.js";
+import { isLoopbackPortFree, pathExists } from "./preflight.js";
 import { answerPasswordPrompts } from "./pty.js";
 import type {
   IdentityStatus,
@@ -47,7 +47,7 @@ const START_SETTLE_MS = 750;
 const ENDPOINT_CHECK_MS = 5_000;
 
 /** System tools the native method relies on. All ship with macOS. */
-const DARWIN_TOOLS = ["/bin/sh", "/bin/cat", "/usr/bin/script", "/usr/bin/unzip", "/bin/ps"] as const;
+const DARWIN_TOOLS = ["/bin/sh", "/bin/cat", "/usr/bin/script", "/usr/bin/unzip", "/bin/ps", "/usr/sbin/lsof"] as const;
 
 export type ArchiveDownloader = (url: string, destination: string) => Promise<void>;
 
@@ -103,8 +103,8 @@ export async function readProcessInfo(pid: number): Promise<ProcessInfo | null> 
   try {
     const env = { ...process.env, LC_ALL: "C", TZ: "UTC" };
     const [start, cmd] = await Promise.all([
-      execFileAsync("/bin/ps", ["-p", String(pid), "-o", "lstart="], { env }),
-      execFileAsync("/bin/ps", ["-p", String(pid), "-o", "command="], { env }),
+      execFileAsync("/bin/ps", ["-p", String(pid), "-o", "lstart="], { env, timeout: 5_000 }),
+      execFileAsync("/bin/ps", ["-p", String(pid), "-o", "command="], { env, timeout: 5_000 }),
     ]);
     const startedAt = start.stdout.trim();
     const command = cmd.stdout.trim();
@@ -113,6 +113,24 @@ export async function readProcessInfo(pid: number): Promise<ProcessInfo | null> 
     // ps exits non-zero when the process does not exist.
     return null;
   }
+}
+
+async function loopbackListenerPid(port: number): Promise<number | null> {
+  try {
+    const { stdout } = await execFileAsync("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpn"], { timeout: 5_000 });
+    const lines = stdout.trim().split("\n").filter((line) => !line.startsWith("f"));
+    const [processLine, address] = lines;
+    if (lines.length === 2 && processLine !== undefined && /^p[1-9][0-9]*$/.test(processLine) && address === `n127.0.0.1:${port}`) {
+      return Number(processLine.slice(1));
+    }
+  } catch {
+    // A missing or unreadable listener cannot establish ownership.
+  }
+  return null;
+}
+
+function runsInstance(info: ProcessInfo | null, files: InstanceFiles): boolean {
+  return info?.command === `${files.binary} --config ${files.config} web`;
 }
 
 function quoteYaml(value: string): string {
@@ -360,19 +378,26 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
   public async identify(ctx: ProvisioningContext, recorded: ManagedIdentity | null): Promise<IdentityStatus> {
     const f = this.files(ctx);
     if (!(await pathExists(f.config))) return { state: "absent" };
-    if (recorded === null || recorded.pid === undefined) return { state: "owned-stopped" };
+    if (recorded === null || recorded.pid === undefined) {
+      if (await isLoopbackPortFree(ctx.port)) return { state: "owned-stopped" };
+      const pid = await loopbackListenerPid(ctx.port);
+      if (pid !== null && runsInstance(await readProcessInfo(pid), f)) {
+        return { state: "ambiguous", reason: `process ${pid} is listening with the managed executable and config, but its identity was not recorded. Verify that process locally, stop it by PID, then repeat setup` };
+      }
+      return { state: "ambiguous", reason: "the loopback port is occupied and there is no recorded process identity" };
+    }
     if (recorded.kind !== "process" || recorded.ref !== f.binary || recorded.configPath !== f.config) {
       return { state: "ambiguous", reason: "the recorded identity does not describe this profile's native install" };
     }
     const info = await readProcessInfo(recorded.pid);
     // The recorded process is gone, or its PID now belongs to an unrelated program.
-    if (info === null || !info.command.includes(f.binary) || !info.command.includes(f.config)) {
+    if (info === null || !runsInstance(info, f)) {
       return { state: "owned-stopped" };
     }
     if (info.startedAt !== recorded.startedAt) {
       return { state: "ambiguous", reason: `process ${recorded.pid} runs the managed files but its start time differs from the record` };
     }
-    if (!(await answersAsVikunja(ctx.baseUrl))) {
+    if (await loopbackListenerPid(ctx.port) !== recorded.pid || !(await answersAsVikunja(ctx.baseUrl))) {
       return { state: "ambiguous", reason: `the managed process does not answer as Vikunja ${VIKUNJA_RELEASE.version} at ${ctx.baseUrl}` };
     }
     return { state: "owned-running", identity: recorded };
@@ -388,7 +413,7 @@ async function answersAsVikunja(baseUrl: string): Promise<boolean> {
   const deadline = Date.now() + ENDPOINT_CHECK_MS;
   for (;;) {
     try {
-      const res = await fetch(`${baseUrl}/api/v1/info`, { signal: AbortSignal.timeout(2_000) });
+      const res = await fetch(`${baseUrl}/api/v1/info`, { signal: AbortSignal.timeout(2_000), redirect: "error" });
       if (res.ok) {
         const body = (await res.json()) as { version?: unknown };
         return body.version === VIKUNJA_RELEASE.version;

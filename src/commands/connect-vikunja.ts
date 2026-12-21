@@ -1,12 +1,13 @@
-import { saveCredential } from "../config/credentials.js";
+import { assertUnmanagedProfileName } from "../provisioning/state.js";
+import { randomUUID } from "node:crypto";
+import { assertCredentialStorageSupported, saveCredential } from "../config/credentials.js";
 import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
 import { ensurePrivateDir, ensurePrivateFile } from "../config/permissions.js";
-import { loadBoardConfig, saveBoardConfig } from "../config/store.js";
+import { loadBoardConfig, activateProfile } from "../config/store.js";
 import { BoardError } from "../domain/errors.js";
 import {
   CANONICAL_STAGES,
   type AccessMode,
-  type BoardConfig,
   type CanonicalStage,
   type ConnectionProfile,
   type StageMapping,
@@ -173,7 +174,17 @@ export async function runVikunjaConnectCommand(
   const baseUrl = normalizeVikunjaBaseUrl(options.baseUrl);
   const paths = resolveBoardPaths(options.pathOptions);
   const profileName = options.profileName ?? "vikunja";
+  await assertUnmanagedProfileName(paths.stateDir, profileName);
   const access: AccessMode = options.access ?? "read";
+
+  const existing = await loadBoardConfig(paths.configFile);
+  const previous = existing?.profiles[profileName];
+  if (previous !== undefined && (previous.provider !== "vikunja" || previous.mode !== "connect")) {
+    throw new BoardError({
+      code: "CONFLICT",
+      message: `Profile "${profileName}" belongs to another setup. Choose a different --profile for this connection.`,
+    });
+  }
 
   if (options.preview === true) {
     return {
@@ -194,6 +205,7 @@ export async function runVikunjaConnectCommand(
     };
   }
 
+  assertCredentialStorageSupported();
   const token = (await options.readToken()).trim();
   if (token.length === 0) {
     throw new BoardError({ code: "INVALID_ARGUMENT", message: "A Vikunja API token is required." });
@@ -248,10 +260,8 @@ export async function runVikunjaConnectCommand(
     });
   }
 
-  const credentialRef = `vikunja-${profileName}`.replace(/[^A-Za-z0-9._-]/g, "-");
+  const credentialRef = `vikunja-${randomUUID()}`;
   const now = new Date().toISOString();
-  const existing = await loadBoardConfig(paths.configFile);
-  const previous = existing?.profiles[profileName];
   const profile: ConnectionProfile = {
     name: profileName,
     provider: "vikunja",
@@ -267,17 +277,11 @@ export async function runVikunjaConnectCommand(
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
-  const nextConfig: BoardConfig = {
-    schemaVersion: 1,
-    activeProfile: profileName,
-    profiles: { ...(existing?.profiles ?? {}), [profileName]: profile },
-  };
-
   await ensurePrivateDir(paths.configDir);
   await ensurePrivateDir(paths.stateDir);
   await ensurePrivateFile(paths.auditLogFile);
   await saveCredential(paths.credentialsDir, credentialRef, token);
-  await saveBoardConfig(paths.configFile, nextConfig);
+  await activateProfile(paths.configFile, profile, previous);
 
   return {
     preview: false,

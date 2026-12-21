@@ -376,8 +376,12 @@ export class ComposeVikunjaMethod implements ProvisioningMethod {
     if (foreign !== undefined) {
       return { state: "ambiguous", reason: `Compose project ${composeProjectName(ctx.profileName)} contains a container this setup did not create` };
     }
-    const running = containers.find((c) => c.running);
+    const runningContainers = containers.filter((c) => c.running);
+    const [running] = runningContainers;
     if (running === undefined) return { state: "owned-stopped" };
+    if (runningContainers.length !== 1 || recorded === null || running.id !== recorded.ref) {
+      return { state: "ambiguous", reason: "the running container does not uniquely match the recorded managed identity" };
+    }
     if (!(await answersAsVikunja(ctx.baseUrl))) {
       return { state: "ambiguous", reason: `the managed container does not answer as Vikunja ${VIKUNJA_RELEASE.version} at ${ctx.baseUrl}` };
     }
@@ -394,7 +398,7 @@ async function answersAsVikunja(baseUrl: string): Promise<boolean> {
   const deadline = Date.now() + ENDPOINT_CHECK_MS;
   for (;;) {
     try {
-      const res = await fetch(`${baseUrl}/api/v1/info`, { signal: AbortSignal.timeout(2_000) });
+      const res = await fetch(`${baseUrl}/api/v1/info`, { signal: AbortSignal.timeout(2_000), redirect: "error" });
       if (res.ok) return ((await res.json()) as { version?: unknown }).version === VIKUNJA_RELEASE.version;
     } catch {
       // not answering yet

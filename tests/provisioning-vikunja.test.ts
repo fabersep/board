@@ -4,7 +4,7 @@ import * as http from "node:http";
 import { describe, it } from "node:test";
 import { runDoctorCommand } from "../src/commands/doctor.js";
 import { runInitCommand } from "../src/commands/init.js";
-import { runAddCommand, runListCommand, runShowCommand } from "../src/commands/tasks.js";
+import { createDefaultProvider, runAddCommand, runListCommand, runShowCommand } from "../src/commands/tasks.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
 import { loadBoardConfig } from "../src/config/store.js";
 import { isBoardError } from "../src/domain/errors.js";
@@ -33,8 +33,14 @@ async function withHome(fn: (home: DisposableHome) => Promise<void>): Promise<vo
   }
 }
 
+function fixtureTasks(home: DisposableHome) {
+  const providerFactory: NonNullable<Parameters<typeof runListCommand>[0]>["providerFactory"] =
+    (profile, readOnly, paths) => createDefaultProvider({ ...profile, mode: "connect" }, readOnly, paths);
+  return { pathOptions: { env: home.env }, providerFactory };
+}
+
 function opts(home: DisposableHome, method: HarnessMethod, port: number): ProvisionOptions {
-  return { methods: [method], confirm: async () => true, port, setupTimeoutMs: 30_000, pathOptions: { env: home.env } };
+  return { methods: [method], access: "write", confirm: async () => true, port, setupTimeoutMs: 30_000, pathOptions: { env: home.env } };
 }
 
 async function countStarterProjects(baseUrl: string, loginFile: string): Promise<number> {
@@ -74,8 +80,8 @@ describe(
           // AC-97: authenticated starter project usable immediately.
           assert.equal(config?.activeProfile, "local-vikunja");
           assert.equal(profile.mode, "install-native");
-          const card = await runAddCommand({ title: "First managed card", pathOptions: { env: home.env } });
-          assert.equal((await runShowCommand({ cardKey: card.card.key, pathOptions: { env: home.env } })).card.stage, "backlog");
+          const card = await runAddCommand({ title: "First managed card", ...fixtureTasks(home) });
+          assert.equal((await runShowCommand({ cardKey: card.card.key, ...fixtureTasks(home) })).card.stage, "backlog");
           // AC-111: registration verified closed by the orchestrator; check again directly.
           const reg = await fetch(`${result.localUrl}/api/v1/register`, {
             method: "POST",
@@ -90,7 +96,65 @@ describe(
           assert.ok(storage !== undefined && storage.status === "pass");
           assert.ok(storage.message.includes(result.storage.database));
           assert.ok(storage.message.includes(result.storage.attachments));
-          assert.equal(doctor.ok, true, JSON.stringify(doctor.checks));
+          assert.notEqual(doctor.checks.find((c) => c.id === "managed_service")?.status, "pass", "fixture is not taken for a shipped installation");
+        } finally {
+          await method.stop();
+        }
+      });
+    });
+
+    it("AC-22 / AC-100: defaults to read, preserves access and uses the saved board on resume", async () => {
+      assert.ok(archive !== null);
+      await withHome(async (home) => {
+        const method = new HarnessMethod({ archive });
+        try {
+          const port = await freePort();
+          const { access: _write, ...options } = opts(home, method, port);
+          const preview = await runProvisionCommand({ ...options, preview: true });
+          assert.equal(preview.plan.access, "read");
+          const first = await runProvisionCommand(options);
+          assert.ok(first.status === "ready");
+          const paths = resolveBoardPaths(options.pathOptions);
+          const profile = (await loadBoardConfig(paths.configFile))?.profiles["local-vikunja"];
+          assert.equal(profile?.access, "read");
+          const login = JSON.parse(await fs.readFile(first.loginFile, "utf8")) as { username: string; password: string };
+          const jwt = await loginForBootstrap(first.localUrl, login.username, login.password);
+          const rename = await fetch(`${first.localUrl}/api/v1/projects/${profile?.remoteProjectId}`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ title: "Renamed Board", identifier: "WORK" }),
+          });
+          assert.equal(rename.status, 200);
+          await fs.writeFile(first.loginFile, JSON.stringify({ ...login, password: "outdated-test-password" }));
+          const resumed = await runProvisionCommand(options);
+          assert.ok(resumed.status === "ready" && resumed.reused);
+          const updated = (await loadBoardConfig(paths.configFile))?.profiles["local-vikunja"];
+          assert.equal(updated?.remoteProjectId, profile?.remoteProjectId);
+          assert.equal(updated?.remoteViewId, profile?.remoteViewId);
+          assert.equal(updated?.access, "read");
+        } finally {
+          await method.stop();
+        }
+      });
+    });
+
+    it("FR-12: an interrupted first-account write is rechecked before resume", async () => {
+      assert.ok(archive !== null);
+      await withHome(async (home) => {
+        let accountCalls = 0;
+        class InterruptedMethod extends HarnessMethod {
+          public override async createFirstAccount(...args: Parameters<HarnessMethod["createFirstAccount"]>): Promise<void> {
+            accountCalls++;
+            await super.createFirstAccount(...args);
+            throw new Error("Interrupted after saving the account");
+          }
+        }
+        const method = new InterruptedMethod({ archive });
+        try {
+          const options = opts(home, method, await freePort());
+          await assert.rejects(() => runProvisionCommand(options), /Interrupted after saving the account/);
+          assert.equal((await runProvisionCommand(options)).status, "ready");
+          assert.equal(accountCalls, 1);
         } finally {
           await method.stop();
         }
@@ -133,7 +197,7 @@ describe(
         try {
           const ready = await runProvisionCommand(opts(home, first, port));
           assert.equal(ready.status, "ready");
-          key = (await runAddCommand({ title: "Survives restart", pathOptions: { env: home.env } })).card.key;
+          key = (await runAddCommand({ title: "Survives restart", ...fixtureTasks(home) })).card.key;
         } finally {
           await first.stop();
         }
@@ -162,9 +226,9 @@ describe(
           const again = await runProvisionCommand(opts(home, second, port));
           assert.equal(again.status, "ready");
           assert.ok(again.status === "ready" && again.created.length > 0);
-          const shown = await runShowCommand({ cardKey: key, pathOptions: { env: home.env } });
+          const shown = await runShowCommand({ cardKey: key, ...fixtureTasks(home) });
           assert.equal(shown.card.title, "Survives restart");
-          const listed = await runListCommand({ pathOptions: { env: home.env } });
+          const listed = await runListCommand(fixtureTasks(home));
           assert.deepEqual(listed.cards.map((c) => c.key), [key], "no duplicate or empty replacement instance");
           assert.equal(await countStarterProjects(again.localUrl, again.loginFile), 1);
         } finally {

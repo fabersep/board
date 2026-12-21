@@ -69,15 +69,12 @@ export async function waitForReady(baseUrl: string, expectedVersion: string, tim
 
 /** Public sign-up must be off from first startup (AC-111). */
 export async function assertRegistrationDisabled(baseUrl: string): Promise<void> {
-  const res = await request(baseUrl, "POST", "/register", {
-    username: "board-registration-probe",
-    email: "probe@localhost.invalid",
-    password: "Registration-Probe-1!",
-  });
-  if (res.status !== 404 && res.status !== 403) {
+  const res = await request(baseUrl, "GET", "/info");
+  const info = res.json as { auth?: { local?: { registration_enabled?: unknown } } } | null;
+  if (res.status !== 200 || info?.auth?.local?.registration_enabled !== false) {
     throw new BoardError({
       code: "PERMISSION_ERROR",
-      message: `Public registration is not disabled on the managed Vikunja (HTTP ${res.status}). The connection was not activated.`,
+      message: `Public registration could not be verified as disabled on the managed Vikunja (HTTP ${res.status}). The connection was not activated.`,
     });
   }
 }
@@ -111,26 +108,35 @@ export async function loginForBootstrap(baseUrl: string, username: string, passw
 }
 
 /** Create (or reuse) the starter project, its Kanban view buckets and the stage mapping. */
-export async function bootstrapStarterProject(baseUrl: string, jwt: string, username: string): Promise<BootstrapResult> {
+export async function bootstrapStarterProject(
+  baseUrl: string,
+  jwt: string,
+  username: string,
+  saved?: { projectId: number | null; viewId: number | null },
+  remember?: (projectId: number, viewId: number) => Promise<void>,
+): Promise<BootstrapResult> {
   const http = new VikunjaHttp({ baseUrl, token: jwt });
-  const existing = ((await http.get<VProject[] | null>(`/projects?s=${STARTER_PROJECT_IDENTIFIER}&per_page=50`)).data ?? []).filter(
-    (p) => p.identifier === STARTER_PROJECT_IDENTIFIER,
-  );
-  if (existing.length > 1) {
-    throw new BoardError({ code: "CONFLICT", message: `Several "${STARTER_PROJECT_IDENTIFIER}" projects exist; Board will not choose one.` });
+  let project: VProject;
+  if (saved?.projectId != null) {
+    project = (await http.get<VProject>(`/projects/${saved.projectId}`)).data;
+  } else {
+    const response = await http.get<VProject[] | null>(`/projects?s=${STARTER_PROJECT_IDENTIFIER}&per_page=50`);
+    const existing = (response.data ?? []).filter((entry) => entry.identifier === STARTER_PROJECT_IDENTIFIER);
+    if (existing.length > 1 || (response.totalPages ?? 1) > 1) {
+      throw new BoardError({ code: "CONFLICT", message: "The starter project could not be identified unambiguously." });
+    }
+    project = existing[0] ??
+      await http.write<VProject>("PUT", "/projects", { title: STARTER_PROJECT_TITLE, identifier: STARTER_PROJECT_IDENTIFIER });
   }
-  const project =
-    existing[0] ??
-    (await http.write<VProject>("PUT", "/projects", { title: STARTER_PROJECT_TITLE, identifier: STARTER_PROJECT_IDENTIFIER }));
 
   const views = ((await http.get<VView[] | null>(`/projects/${project.id}/views`)).data ?? []).filter((v) => v.view_kind === "kanban");
-  const view = views[0];
-  if (view === undefined || views.length > 1) {
-    throw new BoardError({
-      code: "CONFLICT",
-      message: `The starter project has ${views.length} Kanban views; expected exactly one.`,
-    });
+  const view = saved?.viewId == null
+    ? views.length === 1 ? views[0] : undefined
+    : views.find((entry) => entry.id === saved.viewId);
+  if (view === undefined) {
+    throw new BoardError({ code: "CONFLICT", message: "The starter Kanban view could not be identified unambiguously." });
   }
+  await remember?.(project.id, view.id);
   const bucketPath = `/projects/${project.id}/views/${view.id}/buckets`;
   let buckets = (await http.get<{ id: number; title: string }[] | null>(bucketPath)).data ?? [];
   for (const title of EXTRA_BUCKETS) {

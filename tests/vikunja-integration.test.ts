@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { runVikunjaConnectCommand } from "../src/commands/connect-vikunja.js";
+import { runInitCommand } from "../src/commands/init.js";
 import { runDoctorCommand } from "../src/commands/doctor.js";
 import {
   runAddCommand,
@@ -10,6 +11,7 @@ import {
   runMoveCommand,
   runNeedsCommand,
   runShowCommand,
+  runTransferCommand,
 } from "../src/commands/tasks.js";
 import { isBoardError } from "../src/domain/errors.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
@@ -68,6 +70,50 @@ describe(
         assignees: { username: string }[] | null;
       };
     }
+
+    it("AC-137: reconciles Kanban membership past the first bucket page", async () => {
+      await withBoard(async (board) => {
+        const project = board.vikunja;
+        assert.ok(project !== undefined);
+        let lastId = 0;
+        for (let i = 0; i < 55; i++) {
+          const result = await v.api("PUT", `/projects/${project.projectId}/tasks`, { title: `Card ${i}` }, v.adminToken);
+          assert.equal(result.status, 201);
+          lastId = (result.json as { id: number }).id;
+        }
+        const pathOptions = { env: board.home.env };
+        const listed = await runListCommand({ pathOptions, limit: 100 });
+        assert.equal(listed.cards.length, 55);
+        assert.equal(new Set(listed.cards.map((card) => card.key)).size, 55);
+        const key = `${board.projectKey}-${lastId}`;
+        const shown = await runShowCommand({ pathOptions, cardKey: key });
+        const stage = shown.card.stage;
+        assert.ok(stage !== null);
+        assert.equal((await runListCommand({ pathOptions, stage, limit: 100 })).cards.length, 55);
+      });
+    });
+
+    it("AC-135: preserves profile setup kinds in both directions", async () => {
+      await withBoard(async (board) => {
+        const remote = { env: board.home.env };
+        await assert.rejects(() => runInitCommand({ pathOptions: remote }), rejectsWith("CONFLICT"));
+        assert.equal((await runListCommand({ pathOptions: remote })).board.provider, "vikunja");
+      });
+      const local = await createSqliteBoard();
+      try {
+        const pathOptions = { env: local.home.env };
+        await assert.rejects(() => runVikunjaConnectCommand({
+          baseUrl: v.baseUrl,
+          profileName: "dev",
+          project: "1",
+          pathOptions,
+          readToken: async () => assert.fail("A profile collision must be refused before reading a token"),
+        }), rejectsWith("CONFLICT"));
+        assert.equal((await runListCommand({ pathOptions })).board.provider, "sqlite");
+      } finally {
+        await local.cleanup();
+      }
+    });
 
     it("AC-90 / read-only setup: connecting through the CLI and reading sends only GET requests", async () => {
       const fixture = await createVikunjaProject(v);
@@ -219,7 +265,8 @@ describe(
         const view = (await v.api("GET", `/projects/${fx.projectId}/views/${fx.viewId}`, undefined, v.adminToken)).json as Record<string, unknown>;
         const detached = await v.api("POST", `/projects/${fx.projectId}/views/${fx.viewId}`, { ...view, done_bucket_id: 0 }, v.adminToken);
         assert.equal(detached.status, 200, JSON.stringify(detached.json));
-        const prereq = await runAddCommand({ title: "Prerequisite", pathOptions: env });
+        const epic = await runAddCommand({ title: "Epic", type: "epic", pathOptions: env });
+        const prereq = await runAddCommand({ title: "Prerequisite", parentKey: epic.card.key, pathOptions: env });
         const dependent = await runAddCommand({ title: "Dependent", pathOptions: env });
         await runNeedsCommand({ cardKey: dependent.card.key, dependsOnKey: prereq.card.key, action: "add", pathOptions: env });
         await v.api("POST", `/projects/${fx.projectId}/views/${fx.viewId}/buckets/${fx.buckets["Done"]}/tasks`, { task_id: taskId(prereq.card.key) }, v.adminToken);
@@ -227,6 +274,10 @@ describe(
 
         const shownPrereq = await runShowCommand({ cardKey: prereq.card.key, pathOptions: env });
         assert.ok((shownPrereq.card.providerWarnings ?? []).some((w) => w.code === "COMPLETION_CONFLICT"));
+        const shownEpic = await runShowCommand({ cardKey: epic.card.key, pathOptions: env });
+        assert.equal(shownEpic.card.epicProgress?.summary, null);
+        assert.equal(shownEpic.card.epicProgress?.completed, 0);
+        assert.ok(shownEpic.card.providerWarnings?.some((w) => w.code === "COMPLETION_CONFLICT"));
         await assert.rejects(
           () => runMoveCommand({ cardKey: dependent.card.key, toStage: "in_progress", pathOptions: env }),
           rejectsWith("CONFLICT", "completion conflict"),
@@ -267,6 +318,37 @@ describe(
         const started = await runMoveCommand({ cardKey: mine.card.key, toStage: "in_progress", pathOptions: env });
         assert.ok(started.warnings.some((w) => w.code === "BEST_EFFORT_ASSIGNMENT"));
         assert.equal(started.card.assignee, board.identity);
+        const assignedAnother = await v.api("PUT", `/tasks/${taskId(mine.card.key)}/assignees`, { user_id: other.id }, v.adminToken);
+        assert.equal(assignedAnother.status, 201);
+        await assert.rejects(
+          () => runCommentCommand({ cardKey: mine.card.key, body: "Requires one owner", pathOptions: env }),
+          rejectsWith("CONFLICT", "one verified current owner"),
+        );
+      });
+    });
+
+    it("AC-69 / AC-120: same-account checkpoints resume and a transfer invalidates the former owner", async () => {
+      const other = await v.createUser(`checkpoint${Date.now() % 100000}`);
+      await withBoard(async (board) => {
+        const env = { env: board.home.env };
+        const fx = board.vikunja;
+        assert.ok(fx !== undefined);
+        const otherName = ((await v.api("GET", "/user", undefined, other.token)).json as { username: string }).username;
+        const shared = await v.api("PUT", `/projects/${fx.projectId}/users`, { username: otherName, permission: 1 }, v.adminToken);
+        assert.equal(shared.status, 201);
+        const { card } = await runAddCommand({ title: "Checkpoint ownership", pathOptions: env });
+        await runMoveCommand({ cardKey: card.key, toStage: "in_progress", pathOptions: env });
+        const checkpoint = ["comment", card.key, "--checkpoint", "--done", "Work done", "--check", "passed:local check",
+          "--remaining", "Review", "--next", "Resume", "--code", "none", "--json"];
+        const saved = await runCli(checkpoint, board.home);
+        assert.equal(saved.exitCode, 0, saved.stderr);
+        await runTransferCommand({ cardKey: card.key, toTarget: otherName, isInteractive: true, confirmPrompt: async () => true, pathOptions: env });
+        const stale = await runCli(checkpoint, board.home);
+        assert.equal(stale.exitCode, 1);
+        assert.match(stale.stderr, /CONFLICT/);
+        const shown = await runShowCommand({ cardKey: card.key, pathOptions: env });
+        assert.equal(shown.card.handoff.history.length, 1);
+        assert.equal(shown.card.assignee, otherName);
       });
     });
 

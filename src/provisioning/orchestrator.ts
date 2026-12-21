@@ -1,22 +1,25 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { loadCredential, saveCredential } from "../config/credentials.js";
 import { resolveBoardPaths, resolveContainedPath, type PathResolverOptions } from "../config/paths.js";
 import { ensurePrivateDir, ensurePrivateFile, writePrivateFileAtomic } from "../config/permissions.js";
-import { loadBoardConfig, saveBoardConfig } from "../config/store.js";
+import { loadBoardConfig, activateProfile } from "../config/store.js";
 import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
-import type { BoardConfig, ConnectionProfile } from "../domain/types.js";
+import type { AccessMode, ConnectionProfile } from "../domain/types.js";
 import { getOwnershipBoundaryText } from "../domain/validation.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
 import { VikunjaProvider } from "../providers/vikunja/provider.js";
 import {
   assertRegistrationDisabled,
+  type BootstrapResult,
   bootstrapStarterProject,
   createScopedToken,
   loginForBootstrap,
   waitForReady,
 } from "./bootstrap.js";
+import { matchesManagedProfile } from "./connection.js";
 import { getInstallMethods } from "./methods.js";
 import { currentPlatform, VIKUNJA_RELEASE } from "./plans.js";
 import { assertStorageWritable, isLoopbackPortFree, pathExists, verifyUserOnlyFile } from "./preflight.js";
@@ -44,6 +47,7 @@ export const SAFE_ALTERNATIVES =
 export interface ProvisionOptions {
   readonly mode?: InstallMode;
   readonly port?: number;
+  readonly access?: AccessMode;
   readonly profileName?: string;
   readonly preview?: boolean;
   readonly confirm: (plan: ProvisionPlan) => Promise<boolean>;
@@ -58,6 +62,7 @@ export interface ProvisionPlan {
   readonly method: string;
   readonly profileName: string;
   readonly resuming: boolean;
+  readonly access: AccessMode;
   readonly localUrl: string;
   readonly instanceDir: string;
   readonly loginFile: string;
@@ -140,15 +145,32 @@ async function readLogin(loginFile: string): Promise<{ username: string; passwor
 }
 
 async function tokenStillValid(baseUrl: string, credentialsDir: string, ref: string, username: string): Promise<boolean> {
+  let token: string;
   try {
-    const token = await loadCredential(credentialsDir, ref);
-    const res = await fetch(`${baseUrl}/api/v1/user`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    return res.ok && ((await res.json()) as { username?: unknown }).username === username;
-  } catch {
-    return false;
+    token = await loadCredential(credentialsDir, ref);
+  } catch (err: unknown) {
+    if (isBoardError(err) && err.code === "CONFIG_INVALID") return false;
+    throw err;
+  }
+  const res = await fetch(`${baseUrl}/api/v1/user`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15_000),
+    redirect: "error",
+  });
+  if (res.status === 401 || res.status === 403) return false;
+  if (!res.ok) throw new BoardError({ code: "PROVIDER_ERROR", message: `Could not verify the existing credential (HTTP ${res.status}).` });
+  return ((await res.json()) as { username?: unknown }).username === username;
+}
+
+/** Both shipped methods keep the pinned Vikunja release's SQLite database locally. */
+async function firstAccountExists(database: string, username: string): Promise<boolean> {
+  if (!(await pathExists(database))) return false;
+  const db = new DatabaseSync(database, { readOnly: true });
+  try {
+    const migrated = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'users'").get();
+    return migrated !== undefined && db.prepare("SELECT 1 FROM users WHERE username = ?").get(username) !== undefined;
+  } finally {
+    db.close();
   }
 }
 
@@ -161,7 +183,7 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
   const method = chooseMethod(options.methods ?? getInstallMethods(), platform, options.mode, record);
 
   const existingProfile = config?.profiles[profileName];
-  if (record === null && existingProfile !== undefined) {
+  if (existingProfile !== undefined && (record === null || !matchesManagedProfile(existingProfile, record))) {
     throw new BoardError({
       code: "CONFLICT",
       message: `Profile "${profileName}" already exists and was not created by this installer. Choose another --profile; the existing profile is unchanged.`,
@@ -224,6 +246,7 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
     method: method.displayName,
     profileName,
     resuming: record !== null,
+    access: options.access ?? existingProfile?.access ?? "read",
     localUrl: baseUrl,
     instanceDir,
     loginFile,
@@ -243,6 +266,7 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
     return next;
   };
   const now = new Date().toISOString();
+  const fresh = record === null;
   record ??= await persist({
     schemaVersion: 1,
     profileName,
@@ -254,7 +278,7 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
     storage: method.storage(ctx),
     username: MANAGED_USERNAME,
     loginFile,
-    credentialRef: `managed-${profileName}`,
+    credentialRef: `managed-${crypto.randomUUID()}`,
     steps: { prepared: false, accountCreated: false, bootstrapped: false, activated: false },
     identity: null,
     projectId: null,
@@ -280,78 +304,97 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
       created.push(`${method.displayName} files in ${instanceDir}`);
       record = await persist({ ...record, steps: { ...record.steps, prepared: true }, created });
     }
-    if (!record.steps.accountCreated) {
-      await method.createFirstAccount(ctx, loginFile);
-      created.push(`first private account "${record.username}"`);
-      record = await persist({ ...record, steps: { ...record.steps, accountCreated: true }, created });
-    }
-
     const status = await method.identify(ctx, record.identity);
     if (status.state === "ambiguous") {
       throw new BoardError({ code: "CONFLICT", message: `Managed instance identity is ambiguous (${status.reason}).` });
     }
     const reused = status.state === "owned-running";
+    if (!record.steps.accountCreated) {
+      const accountExists = !fresh && await firstAccountExists(record.storage.database, record.username);
+      if (!accountExists) {
+        if (reused) throw new BoardError({ code: "CONFLICT", message: "Cannot create an unconfirmed account while the managed service is running." });
+        await method.createFirstAccount(ctx, loginFile);
+        created.push(`first private account "${record.username}"`);
+      }
+      record = await persist({ ...record, steps: { ...record.steps, accountCreated: true }, created });
+    }
+
     const identity = status.state === "owned-running" ? status.identity : await method.start(ctx);
     record = await persist({ ...record, identity, created });
 
     await waitForReady(baseUrl, VIKUNJA_RELEASE.version, options.setupTimeoutMs ?? DEFAULT_SETUP_TIMEOUT_MS);
+    const verified = await method.identify(ctx, identity);
+    if (verified.state !== "owned-running") {
+      throw new BoardError({ code: "CONFLICT", message: "The started Vikunja service could not be verified as Board's instance." });
+    }
     await assertRegistrationDisabled(baseUrl);
 
-    const login = await readLogin(loginFile);
-    const jwt = await loginForBootstrap(baseUrl, login.username, login.password);
-    const boot = await bootstrapStarterProject(baseUrl, jwt, login.username);
-    if (!record.steps.bootstrapped) created.push(`starter project ${boot.projectKey} with a mapped Kanban view`);
-    record = await persist({
-      ...record,
-      projectId: boot.projectId,
-      viewId: boot.viewId,
-      steps: { ...record.steps, bootstrapped: true },
-      created,
-    });
-    if (!(await tokenStillValid(baseUrl, paths.credentialsDir, record.credentialRef, login.username))) {
-      await saveCredential(paths.credentialsDir, record.credentialRef, await createScopedToken(baseUrl, jwt, `faber-board ${profileName}`));
+    const username = record.username;
+    const hasToken = await tokenStillValid(baseUrl, paths.credentialsDir, record.credentialRef, username);
+    let boot: BootstrapResult;
+    let newToken: string | undefined;
+    if (
+      hasToken && record.steps.bootstrapped &&
+      existingProfile?.remoteProjectId !== undefined && existingProfile.remoteViewId !== undefined
+    ) {
+      boot = {
+        projectId: existingProfile.remoteProjectId,
+        viewId: existingProfile.remoteViewId,
+        projectKey: existingProfile.projectKey,
+        stageMapping: existingProfile.stageMapping,
+        username,
+      };
+    } else {
+      const login = await readLogin(loginFile);
+      const jwt = await loginForBootstrap(baseUrl, login.username, login.password);
+      boot = await bootstrapStarterProject(baseUrl, jwt, username, record, async (projectId, viewId) => {
+        if (record === null) throw new BoardError({ code: "CONFIG_INVALID", message: "Missing setup record." });
+        record = await persist({ ...record, projectId, viewId, created });
+      });
+      if (!record.steps.bootstrapped) created.push(`starter project ${boot.projectKey} with a mapped Kanban view`);
+      record = await persist({ ...record, steps: { ...record.steps, bootstrapped: true }, created });
+      if (!hasToken) {
+        newToken = await createScopedToken(baseUrl, jwt, `faber-board ${profileName}`);
+      }
     }
+    const activeCredentialRef = record.credentialRef;
 
     // Verify authenticated project access and mappings before activating (FR-12 Verify).
     const provider = new VikunjaProvider({
       baseUrl,
-      loadToken: () => loadCredential(paths.credentialsDir, record?.credentialRef ?? ""),
+      loadToken: async () => newToken ?? loadCredential(paths.credentialsDir, activeCredentialRef),
       projectId: boot.projectId,
       viewId: boot.viewId,
       projectKey: boot.projectKey,
-      identity: login.username,
+      identity: username,
     });
     const health = await provider.checkHealth(boot.stageMapping);
     if (!health.reachable || !health.credentialValid) {
       throw new BoardError({ code: "PROVIDER_ERROR", message: `Verification failed: ${health.message}` });
     }
 
+    if (newToken !== undefined) await saveCredential(paths.credentialsDir, activeCredentialRef, newToken);
+
     const profile: ConnectionProfile = {
       name: profileName,
       provider: "vikunja",
       mode: method.mode,
-      access: "write",
-      identity: login.username,
+      access: plan.access,
+      identity: username,
       projectKey: boot.projectKey,
       stageMapping: boot.stageMapping,
       baseUrl,
-      credentialRef: record.credentialRef,
+      credentialRef: activeCredentialRef,
       remoteProjectId: boot.projectId,
       remoteViewId: boot.viewId,
       createdAt: record.createdAt,
       updatedAt: new Date().toISOString(),
     };
-    const latest = await loadBoardConfig(paths.configFile);
-    const nextConfig: BoardConfig = {
-      schemaVersion: 1,
-      activeProfile: profileName,
-      profiles: { ...(latest?.profiles ?? {}), [profileName]: profile },
-    };
     await ensurePrivateDir(paths.configDir);
     await ensurePrivateDir(paths.stateDir);
     await ensurePrivateFile(paths.auditLogFile);
-    await saveBoardConfig(paths.configFile, nextConfig);
-    record = await persist({ ...record, steps: { ...record.steps, activated: true }, created });
+    await activateProfile(paths.configFile, profile, existingProfile);
+    record = await persist({ ...record, credentialRef: activeCredentialRef, steps: { ...record.steps, activated: true }, created });
 
     return {
       status: "ready",
@@ -363,7 +406,7 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
       storage: method.storage(ctx),
       created,
       reused,
-      ownershipBoundary: getOwnershipBoundaryText("vikunja", login.username),
+      ownershipBoundary: getOwnershipBoundaryText("vikunja", username),
       backupGuide: `${BACKUP_GUIDE_DOC_PATH}#vikunja`,
     };
   } catch (err: unknown) {
@@ -388,6 +431,7 @@ export function formatProvisionHuman(result: ProvisionResult): string {
     `Storage:       ${plan.details.storage.join(", ")}`,
     `Credentials:   ${plan.loginFile} (user-only)`,
     `Profile:       ${plan.profileName}`,
+    `Access:        ${plan.access}`,
   ];
   if (result.status === "preview") {
     return ["FaberSEP Board — Local Vikunja Setup Preview (nothing is downloaded, started or written)", "", ...planLines].join("\n");
@@ -401,6 +445,7 @@ export function formatProvisionHuman(result: ProvisionResult): string {
     `Open:          ${result.localUrl}`,
     `Sign-in file:  ${result.loginFile} (readable only by you)`,
     `Profile:       ${result.profileName} (active), project ${result.projectKey}`,
+    `Access:        ${plan.access}`,
     `Database:      ${result.storage.database}`,
     `Attachments:   ${result.storage.attachments}`,
     `Stop:          ${plan.details.stopProcedure}`,

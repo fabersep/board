@@ -332,16 +332,19 @@ function assertActiveOwner(
   row: Pick<CardRow, "key" | "stage" | "native_column" | "assignee">,
   actorIdentity: string,
   stageMapping?: StageMapping,
+  starting = false,
 ): void {
   const currentStage =
     stageMapping !== undefined
       ? (resolveStageForColumn(row.native_column, stageMapping) ?? row.stage)
       : row.stage;
 
-  if (currentStage === "in_progress" && row.assignee !== null && row.assignee !== actorIdentity) {
+  if (currentStage === "in_progress" && row.assignee !== actorIdentity && !(starting && row.assignee === null)) {
     throw new BoardError({
       code: "CONFLICT",
-      message: `Card "${row.key}" is actively owned by "${row.assignee}". Transfer ownership before modifying it as "${actorIdentity}".`,
+      message: row.assignee === null
+        ? `Card "${row.key}" is in progress without an owner. Start the card to establish ownership before editing it.`
+        : `Card "${row.key}" is actively owned by "${row.assignee}". Transfer ownership before modifying it as "${actorIdentity}".`,
       details: {
         cardKey: row.key,
         currentOwner: row.assignee,
@@ -579,7 +582,7 @@ export class LocalSqliteProvider implements BoardProvider {
     if (filter.updatedSince !== undefined) {
       const since = validateIsoDateOrTimestamp(filter.updatedSince, "updatedSince");
       clauses.push("c.updated_at >= ?");
-      params.push(since);
+      params.push(new Date(since).toISOString());
     }
 
     params.push(limit);
@@ -991,7 +994,7 @@ export class LocalSqliteProvider implements BoardProvider {
         resolveStageForColumn(existing.native_column, input.stageMapping) ??
         (existing.stage as CanonicalStage | null);
 
-      assertActiveOwner(existing, input.actorIdentity, input.stageMapping);
+      assertActiveOwner(existing, input.actorIdentity, input.stageMapping, toStage === "in_progress");
 
       let nextAssignee: string | null = existing.assignee;
 

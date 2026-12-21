@@ -123,10 +123,14 @@ export class VikunjaHttp {
           await sleep(this.backoffMs * 2 ** (attempt - 1));
           continue;
         }
-        if (isTimeout(err) || (err instanceof TypeError && !isConnectionRefused(err))) {
+        if (
+          isTimeout(err) ||
+          (err instanceof TypeError && !isConnectionRefused(err)) ||
+          (err instanceof VikunjaStatusError && (err.status === 408 || err.status >= 500))
+        ) {
           throw new BoardError({
             code: "WRITE_UNCERTAIN",
-            message: `Vikunja did not confirm ${method} ${path} within ${this.timeoutMs} ms. The change may or may not have been applied; read the card before retrying. Board did not resend it.`,
+            message: `Vikunja did not confirm ${method} ${path}. The change may or may not have been applied; read the card before retrying. Board did not resend it.`,
             cause: err,
           });
         }

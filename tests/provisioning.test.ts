@@ -255,7 +255,7 @@ describe("Failed verification keeps the working connection (FR-12 Verify)", () =
       try {
         await assert.rejects(
           async () => runProvisionCommand(options(home, { methods: [method] }, await freePort())),
-          rejectsWith("PERMISSION_ERROR", "registration is not disabled"),
+          rejectsWith("PERMISSION_ERROR", "registration could not be verified as disabled"),
         );
         const config = await loadBoardConfig(resolveBoardPaths({ env: home.env }).configFile);
         assert.equal(config?.activeProfile, "dev");

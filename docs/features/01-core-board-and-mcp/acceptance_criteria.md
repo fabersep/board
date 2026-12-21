@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-19
+last_updated: 2026-12-21
 ---
 
 # Board setup, everyday tasks and handoff — Acceptance Criteria
@@ -101,6 +101,11 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-131` | `FR-03` | Identify storage for managed Vikunja | Pending |
 | `AC-132` | `FR-08` | Qualify each installation independently | Pending |
 | `AC-133` | `FR-07` | Keep user content out of the audit trail | Pending |
+| `AC-134` | `FR-05` | Require restart after a profile binding changes | Pending |
+| `AC-135` | `FR-03` | Preserve a profile of another setup kind | Pending |
+| `AC-136` | `FR-03` | Preserve client configuration on unsafe registration | Pending |
+| `AC-137` | `FR-01` | Read beyond the first Vikunja bucket page | Pending |
+| `AC-138` | `FR-06` | Create tasks outside active work | Pending |
 
 ### Deprecated scenarios
 
@@ -128,6 +133,11 @@ Each scenario checks one observable result through the public CLI, MCP or setup 
 - **GIVEN:** Two supported clients exist
 - **WHEN:** The user selects one during setup
 - **THEN:** Only that client receives a Board entry
+
+#### Scenario AC-136: Preserve client configuration on unsafe registration
+- **GIVEN:** A selected client configuration cannot be updated while preserving its other settings
+- **WHEN:** The developer requests client registration
+- **THEN:** Board refuses the update and leaves the file unchanged
 
 #### Scenario AC-12: Preview mode outputs planned setup changes without writing files
 - **GIVEN:** A clean environment with no existing board configuration
@@ -163,6 +173,11 @@ Each scenario checks one observable result through the public CLI, MCP or setup 
 - **GIVEN:** Two connections exist
 - **WHEN:** The user switches the active connection
 - **THEN:** No card is copied between providers
+
+#### Scenario AC-135: Preserve a profile of another setup kind
+- **GIVEN:** A named profile is already configured for a different provider or setup mode
+- **WHEN:** The developer tries to initialize the new setup with that name
+- **THEN:** The existing profile remains unchanged and setup reports a conflict
 
 #### Scenario AC-110: Preserve local work
 - **GIVEN:** The default board contains a task
@@ -333,6 +348,11 @@ Each scenario checks one observable result through the public CLI, MCP or setup 
 - **WHEN:** A writer moves it to cancelled successfully
 - **THEN:** The native completion flag is clear
 
+#### Scenario AC-137: Read beyond the first Vikunja bucket page
+- **GIVEN:** The configured Vikunja view has more tasks than fit in one bucket page
+- **WHEN:** A caller requests a list large enough to include all those tasks
+- **THEN:** The list includes every matching task once
+
 ### FR-02 — Provider behavior
 
 #### Scenario AC-05: Preserve fallback hints
@@ -404,6 +424,11 @@ Each scenario checks one observable result through the public CLI, MCP or setup 
 - **WHEN:** A caller tries to add a task
 - **THEN:** Board denies the write
 
+#### Scenario AC-134: Require restart after a profile binding changes
+- **GIVEN:** A read-only MCP session uses the active Board profile
+- **WHEN:** The developer activates a different profile with write access
+- **THEN:** The running session rejects a card write and requests a restart
+
 #### Scenario AC-102: Protect secrets
 - **GIVEN:** A diagnostic check fails with a credential in use
 - **WHEN:** The user inspects diagnostics and audit output
@@ -445,6 +470,11 @@ Each scenario checks one observable result through the public CLI, MCP or setup 
 - **GIVEN:** Two clients share one Vikunja account
 - **WHEN:** Either client reads the active task
 - **THEN:** The response explains that the account owns the task without a separate lock per client
+
+#### Scenario AC-138: Create tasks outside active work
+- **GIVEN:** A writer can add a task on the selected board
+- **WHEN:** The writer tries to create a task directly in progress
+- **THEN:** Board refuses the create request
 
 #### Scenario AC-122: Protect a native assignment
 - **GIVEN:** A Vikunja task is assigned to a different account

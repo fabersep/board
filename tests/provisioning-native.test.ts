@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { runDoctorCommand } from "../src/commands/doctor.js";
 import { runInitCommand } from "../src/commands/init.js";
-import { runAddCommand, runShowCommand } from "../src/commands/tasks.js";
+import { runAddCommand, runListCommand, runShowCommand } from "../src/commands/tasks.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
 import { loadBoardConfig } from "../src/config/store.js";
 import { isBoardError } from "../src/domain/errors.js";
@@ -39,7 +39,7 @@ function nativeMethod(source: string): NativeVikunjaMethod {
 }
 
 function opts(home: DisposableHome, methods: readonly ProvisioningMethod[], port: number): ProvisionOptions {
-  return { methods, confirm: async () => true, port, setupTimeoutMs: 60_000, pathOptions: { env: home.env } };
+  return { methods, access: "write", confirm: async () => true, port, setupTimeoutMs: 60_000, pathOptions: { env: home.env } };
 }
 
 async function record(home: DisposableHome): Promise<ManagedRecord> {
@@ -168,6 +168,12 @@ describe(
         const service = doctor.checks.find((c) => c.id === "managed_service");
         assert.ok(service !== undefined && service.status === "pass", JSON.stringify(service));
         assert.ok(service.message.includes(`kill ${pid}`));
+        const paths = resolveBoardPaths({ env: home.env });
+        const tokenFile = path.join(paths.credentialsDir, `${rec.credentialRef}.secret`);
+        await fs.chmod(tokenFile, 0o644);
+        const insecure = await runDoctorCommand({ pathOptions: { env: home.env } });
+        assert.equal(insecure.checks.find((c) => c.id === "permissions")?.status, "fail");
+        await fs.chmod(tokenFile, 0o600);
       });
     });
 
@@ -255,6 +261,12 @@ describe(
           );
           const doctor = await runDoctorCommand({ pathOptions: { env: home.env } });
           assert.equal(doctor.checks.find((c) => c.id === "managed_service")?.status, "fail");
+          await assert.rejects(() => runListCommand({ pathOptions: { env: home.env } }), /could not be verified/);
+          await saveManagedRecord(paths.stateDir, { ...good, identity: null });
+          await assert.rejects(
+            () => runProvisionCommand(opts(home, [nativeMethod(archive)], port)),
+            new RegExp(`process ${good.identity.pid} is listening.*identity was not recorded`),
+          );
           assert.ok((await readProcessInfo(good.identity.pid)) !== null, "the process was neither stopped nor replaced");
         } finally {
           await saveManagedRecord(paths.stateDir, good);

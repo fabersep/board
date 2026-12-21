@@ -181,10 +181,13 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
     }
   });
 
-  it(`${label}: checkpoints survive look-alike comments, reject markers and leave the stage alone`, async () => {
+  it(`AC-138: ${label} refuses direct starts and checkpoints survive look-alike comments, reject markers and leave the stage alone`, async () => {
     const board = await create();
     const env = { env: board.home.env };
     try {
+      const direct = await runCli(["add", "Unowned", "--stage", "in_progress", "--json"], board.home);
+      assert.equal(direct.exitCode, 1, direct.stdout);
+      assert.match(direct.stderr, /Create the card outside In Progress/);
       const card = await runAddCommand({ title: "Handoff", pathOptions: env });
       await runMoveCommand({ cardKey: card.card.key, toStage: "in_progress", pathOptions: env });
       await runCheckpointCommand({ cardKey: card.card.key, draft: draft("First."), pathOptions: env });

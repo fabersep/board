@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { withFileLock } from "../audit/lock.js";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { BoardError } from "../domain/errors.js";
@@ -246,7 +248,7 @@ export function parseBoardConfig(rawJson: string): BoardConfig {
     });
   }
 
-  const profiles: Record<string, ConnectionProfile> = {};
+  const profiles: Record<string, ConnectionProfile> = Object.create(null) as Record<string, ConnectionProfile>;
   for (const [profileName, rawProfile] of Object.entries(rawProfiles)) {
     profiles[profileName] = validateProfile(profileName, rawProfile);
   }
@@ -318,4 +320,23 @@ export function createSqliteProfile(options: CreateSqliteProfileOptions): Connec
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/** Preserve other profiles and detect a competing update to the same profile. */
+export async function activateProfile(
+  configFile: string,
+  profile: ConnectionProfile,
+  previous: ConnectionProfile | undefined,
+): Promise<void> {
+  await withFileLock(configFile, async () => {
+    const current = await loadBoardConfig(configFile);
+    if (!isDeepStrictEqual(current?.profiles[profile.name], previous)) {
+      throw new BoardError({ code: "CONFLICT", message: "The setup profile changed while Board was configuring it. Review the current configuration before retrying." });
+    }
+    await saveBoardConfig(configFile, {
+      schemaVersion: 1,
+      activeProfile: profile.name,
+      profiles: { ...current?.profiles, [profile.name]: profile },
+    });
+  });
 }

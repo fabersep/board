@@ -13,6 +13,6 @@ if (archive === undefined || port === undefined) {
   process.exit(2);
 }
 const method = new NativeVikunjaMethod({ download: (_url, destination) => fs.copyFile(archive, destination) });
-const result = await runProvisionCommand({ methods: [method], confirm: async () => true, port: Number(port), setupTimeoutMs: 60_000 });
+const result = await runProvisionCommand({ methods: [method], access: "write", confirm: async () => true, port: Number(port), setupTimeoutMs: 60_000 });
 process.stdout.write(`${JSON.stringify({ status: result.status })}\n`);
 process.exit(0);

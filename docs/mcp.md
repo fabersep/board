@@ -31,7 +31,7 @@ The server uses one board profile, chosen when it starts:
 faber-board mcp --profile <name> --access <read|write>
 ```
 
-Access defaults to read-only unless the profile or `--access` grants write access. Tool arguments and card content can never change the board, identity or access. Unknown tool arguments are rejected.
+Access defaults to read-only unless the profile or `--access` grants write access. Tool arguments and card content can never change the board, identity or access. Unknown tool arguments are rejected. Restart the MCP session after changing its selected profile, board binding or access.
 
 ## Tools
 

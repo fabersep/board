@@ -134,6 +134,25 @@ describe("Local stdio MCP server (FR-04, FR-05)", () => {
     });
   });
 
+  it("AC-134: an existing MCP session refuses a change to its selected profile", async () => {
+    await withBoard(async (home) => {
+      assert.equal((await cli(home, ["init", "--profile", "reader", "--project", "READ"])).exitCode, 0);
+      await withServer(home, [], async (client) => {
+        const before = await client.call("board_add", { title: "Denied" });
+        assert.match(JSON.stringify(before.structuredContent), /ACCESS_DENIED/);
+        assert.equal((await cli(home, ["init", "--profile", "dev"])).exitCode, 0);
+        const after = await client.call("board_add", { title: "Denied after switch" });
+        assert.equal(after.isError, true);
+        assert.match(JSON.stringify(after.structuredContent), /Restart the MCP session/);
+      });
+      for (const profile of ["reader", "dev"]) {
+        const result = await cli(home, ["list", "--profile", profile, "--json"]);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.deepEqual(JSON.parse(result.stdout).cards, []);
+      }
+    });
+  });
+
   it("AC-58: a fresh MCP session returns the checkpoint saved through the CLI", async () => {
     const fixture = JSON.parse(await fs.readFile(FIXTURE_PATH, "utf8")) as {
       profile: { name: string; identity: string; projectKey: string };
@@ -230,7 +249,7 @@ describe("MCP client registration (FR-03, AC-11, AC-12)", () => {
   const OTHER_CODEX = ['model = "some-model"', "", "[mcp_servers.other]", 'command = "other-server"', "args = []", ""].join("\n");
   const OTHER_AGY = { mcpServers: { other: { command: "other-server", args: [] } } };
 
-  async function seedClients(home: DisposableHome): Promise<Record<string, string>> {
+  async function seedClients(home: DisposableHome): Promise<{ claude: string; codex: string; agy: string }> {
     const files = {
       claude: path.join(home.rootDir, ".claude.json"),
       codex: path.join(home.rootDir, ".codex", "config.toml"),
@@ -328,6 +347,51 @@ describe("MCP client registration (FR-03, AC-11, AC-12)", () => {
       });
       proc.stdin.end();
       assert.equal((JSON.parse(response) as { result: { serverInfo: { name: string } } }).result.serverInfo.name, "faber-board");
+    } finally {
+      await home.cleanup();
+    }
+  });
+
+  it("AC-136: preserves multiline Codex settings and refuses conflicting inline entries", async () => {
+    const home = await createDisposableHome();
+    try {
+      const files = await seedClients(home);
+      assert.equal((await cli(home, ["init"])).exitCode, 0);
+      const register = () => cli(home, ["mcp", "register", "--client", "codex"]);
+      const multiline = 'prompt = """\n[mcp_servers.faber-board]\nthis is text\n"""\nmodel = "test"\n';
+      await fs.writeFile(files.codex, multiline);
+      const added = await register();
+      assert.equal(added.exitCode, 0, added.stderr);
+      const withBoardEntry = await fs.readFile(files.codex, "utf8");
+      assert.ok(withBoardEntry.startsWith(multiline));
+      const ambiguous = await register();
+      assert.equal(ambiguous.exitCode, 1);
+      assert.equal(await fs.readFile(files.codex, "utf8"), withBoardEntry);
+
+      const inline = '[mcp_servers]\nfaber-board = { command = "other" }\n';
+      await fs.writeFile(files.codex, inline);
+      const refused = await register();
+      assert.equal(refused.exitCode, 1);
+      assert.match(refused.stderr, /CONFIG_INVALID/);
+      assert.equal(await fs.readFile(files.codex, "utf8"), inline);
+    } finally {
+      await home.cleanup();
+    }
+  });
+
+  it("AC-136: refuses a symlinked client config without changing the link or target", { skip: process.platform === "win32" }, async () => {
+    const home = await createDisposableHome();
+    try {
+      const files = await seedClients(home);
+      assert.equal((await cli(home, ["init"])).exitCode, 0);
+      const target = path.join(home.rootDir, "client-target.json");
+      await fs.rename(files.claude, target);
+      const original = await fs.readFile(target, "utf8");
+      await fs.symlink(target, files.claude);
+      const result = await cli(home, ["mcp", "register", "--client", "claude-code"]);
+      assert.equal(result.exitCode, 1);
+      assert.equal(await fs.readlink(files.claude), target);
+      assert.equal(await fs.readFile(target, "utf8"), original);
     } finally {
       await home.cleanup();
     }

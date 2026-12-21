@@ -52,7 +52,7 @@ function profile(): string {
 }
 
 function opts(home: DisposableHome, name: string, port: number, method = new ComposeVikunjaMethod()): ProvisionOptions {
-  return { methods: [method], profileName: name, confirm: async () => true, port, setupTimeoutMs: 120_000, pathOptions: { env: home.env } };
+  return { methods: [method], access: "write", profileName: name, confirm: async () => true, port, setupTimeoutMs: 120_000, pathOptions: { env: home.env } };
 }
 
 async function withHome(name: string, fn: (home: DisposableHome) => Promise<void>): Promise<void> {
