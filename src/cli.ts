@@ -169,8 +169,11 @@ function commandUsage(command: string): string {
     comment: ["comment <key> <body>", [
       ...WRITE_OPTIONS,
       "  --body <text>          Comment, instead of the argument",
-      "  --checkpoint           Record a handoff with the options below",
-      "  --done <text>, --remaining <text>, --next <text>",
+      "",
+      "Handoff, instead of a comment body:",
+      "  faber-board comment <key> --checkpoint --done <text> --check <result:name>...",
+      "                      --remaining <text> --next <text> --code <availability>",
+      "  --done, --remaining, --next and --code are required",
       "  --check <passed|failed|skipped>:<name>  (repeatable)",
       "  --code <none|unknown|local_edits|local_commit|remote>",
       "  --branch <name>, --revision <id>, --remote-ref <ref>",

@@ -114,7 +114,7 @@ export interface BoardProvider {
   /**
    * Run non-mutating connectivity, credential, and readiness checks for `faber-board doctor` (AC-13).
    */
-  checkHealth(stageMapping: StageMapping): Promise<ProviderHealthReport>;
+  checkHealth(stageMapping: StageMapping, projectKey?: string): Promise<ProviderHealthReport>;
 
   /**
    * Release open database handles or network resources (NODE-06).
