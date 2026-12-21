@@ -5,6 +5,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BOARD_WRITE_TOKEN_PERMISSIONS } from "../../src/provisioning/bootstrap.js";
+import { VIKUNJA_RELEASE } from "../../src/provisioning/plans.js";
 
 /**
  * Disposable, loopback-only Vikunja v2.9.1 for the shared card suite (FR-08, TEST-03).
@@ -15,13 +16,19 @@ import { BOARD_WRITE_TOKEN_PERMISSIONS } from "../../src/provisioning/bootstrap.
  * project, view and buckets; Board itself only connects.
  */
 
-export const PINNED: Record<string, { asset: string; binary: string; sha256: string }> = {
-  "darwin-arm64": {
-    asset: "vikunja-v2.9.1-darwin-10.15-arm64-full.zip",
-    binary: "vikunja-v2.9.1-darwin-10.15-arm64",
-    sha256: "aa302b789287f99466001a611d7280486f5670092920c40ba8f04f4702d0be35",
-  },
-};
+/**
+ * Test archives come from the shipped release plan, so the harness and Board share one
+ * set of digests. Only platforms whose archive digest was cross-checked against both
+ * official download sources are listed here.
+ */
+const TEST_PLATFORMS = ["darwin-arm64", "linux-x64", "linux-arm64"] as const;
+
+export const PINNED: Record<string, { asset: string; binary: string; sha256: string }> = Object.fromEntries(
+  TEST_PLATFORMS.flatMap((platform) => {
+    const artifact = VIKUNJA_RELEASE.native[platform];
+    return artifact === undefined ? [] : [[platform, { asset: artifact.asset, binary: artifact.binary, sha256: artifact.sha256 }]];
+  }),
+);
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const READY_TIMEOUT_MS = 30_000;
