@@ -10,7 +10,7 @@ last_updated: 2026-12-21
 
 > Approved for implementation on 2026-12-19 with the [Master PRD](../../master-prd.md) and [acceptance criteria](acceptance_criteria.md). Verification awaits implementation.
 
-> The guided setup revision (FR-03, FR-12 and AC-139–AC-182) was approved for implementation on 2026-12-21.
+> The guided setup revision (FR-03, FR-12 and AC-139–AC-182) was approved for implementation on 2026-12-21. Its follow-up (FR-03 and AC-183–AC-191) was approved the same day.
 
 ## 1. Capability Scope Matrix
 
@@ -177,3 +177,4 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | Post-integration correction scope | Codex | — | Project owner | private |
 | 2026-12-21 | discussion | FR-03, FR-12, §5 guided flow, §6 guided setup failures, OQ-17, BDD guided verification instructions and AC-139–AC-182 | GPT-6 | Claude Opus (medium) | done | private |
 | 2026-12-21 | approval | Guided setup revision: FR-03, FR-12 and AC-139–AC-182 | GPT-6 | — | Project owner | private |
+| 2026-12-21 | approval | Guided setup follow-up from the pull request review: FR-03 and AC-183–AC-191 | Claude Sonnet 5.6 | — | Project owner | private |
