@@ -1,3 +1,4 @@
+import { BlockList, isIP } from "node:net";
 import { BoardError, getErrorMessage } from "../../domain/errors.js";
 
 /**
@@ -20,6 +21,8 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 export interface VikunjaHttpOptions {
   readonly baseUrl: string;
   readonly token: string;
+  /** Remote plain HTTP address the user accepted; see normalizeVikunjaBaseUrl. */
+  readonly insecureHttpConsent?: string;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   /** Backoff base in milliseconds between read attempts (tests shorten it). */
@@ -31,18 +34,41 @@ export interface VikunjaResponse<T> {
   readonly totalPages: number | null;
 }
 
+const PRIVATE_NETWORKS = new BlockList();
+for (const [network, prefix] of [["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["169.254.0.0", 16]] as const) {
+  PRIVATE_NETWORKS.addSubnet(network, prefix, "ipv4");
+}
+PRIVATE_NETWORKS.addSubnet("fc00::", 7, "ipv6");
+PRIVATE_NETWORKS.addSubnet("fe80::", 10, "ipv6");
+
+/** Classify the address as written; a DNS name is never resolved because its target can change. */
+function networkOf(hostname: string): "loopback" | "private" | "remote" {
+  if (LOOPBACK_HOSTS.has(hostname)) return "loopback";
+  const address = hostname.replace(/^\[|\]$/g, "");
+  const family = isIP(address);
+  if (family === 0) return /[^.]\.local$/.test(address) ? "private" : "remote";
+  return PRIVATE_NETWORKS.check(address, family === 6 ? "ipv6" : "ipv4") ? "private" : "remote";
+}
+
 /**
- * Require HTTPS except on loopback, before any credential is sent (FR-03, AC-112).
- * Returns the normalized origin + path prefix without a trailing slash.
+ * Parse an address into origin + path prefix without a trailing slash. Without a
+ * scheme, loopback and private addresses use HTTP and all others HTTPS (AC-210).
  */
-export function normalizeVikunjaBaseUrl(raw: string): string {
+export function parseVikunjaAddress(raw: string): string {
+  const text = raw.trim();
   let url: URL;
   try {
-    url = new URL(raw.trim());
+    if (/^https?:(?!\/\/)/i.test(text)) throw new Error("Incomplete scheme");
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+      url = new URL(text);
+    } else {
+      url = new URL(`http://${text}`);
+      if (networkOf(url.hostname) === "remote") url = new URL(`https://${text}`);
+    }
   } catch {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
-      message: `Invalid Vikunja address "${raw}". Expected an absolute https:// URL.`,
+      message: `Invalid Vikunja address "${raw}". Expected an address such as https://vikunja.example.org or 192.168.1.20:3456.`,
     });
   }
   if (url.username !== "" || url.password !== "") {
@@ -51,15 +77,37 @@ export function normalizeVikunjaBaseUrl(raw: string): string {
       message: "Do not embed credentials in the Vikunja address.",
     });
   }
-  const loopback = LOOPBACK_HOSTS.has(url.hostname);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
-      message: `Refusing to connect to ${url.protocol}//${url.host}: Board requires verified HTTPS for non-loopback Vikunja servers. No credentials were sent.`,
+      message: `Refusing to connect to ${url.protocol}//${url.host}: use an https:// or http:// address. No credentials were sent.`,
     });
   }
   const pathname = url.pathname.replace(/\/+$/, "").replace(/\/api\/v1$/, "");
   return `${url.protocol}//${url.host}${pathname}`;
+}
+
+/** The network an unencrypted connection crosses, or null for HTTPS and loopback. */
+export function unencryptedNetwork(baseUrl: string): "private" | "remote" | null {
+  const url = new URL(baseUrl);
+  if (url.protocol !== "http:") return null;
+  const network = networkOf(url.hostname);
+  return network === "loopback" ? null : network;
+}
+
+/**
+ * Apply the address rule before any credential is sent (FR-03, AC-112). Remote plain
+ * HTTP needs saved consent that names exactly this address (AC-206).
+ */
+export function normalizeVikunjaBaseUrl(raw: string, insecureHttpConsent?: string): string {
+  const baseUrl = parseVikunjaAddress(raw);
+  if (unencryptedNetwork(baseUrl) === "remote" && insecureHttpConsent !== baseUrl) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Refusing to connect to ${baseUrl}: plain HTTP to a remote server is not encrypted and needs your consent. Use HTTPS, or run setup again and accept it (--allow-insecure-http in scripts). No credentials were sent.`,
+    });
+  }
+  return baseUrl;
 }
 
 function isConnectionRefused(err: unknown): boolean {
@@ -93,7 +141,7 @@ export class VikunjaHttp {
   private readonly signal: AbortSignal | undefined;
 
   public constructor(options: VikunjaHttpOptions) {
-    this.baseUrl = normalizeVikunjaBaseUrl(options.baseUrl);
+    this.baseUrl = normalizeVikunjaBaseUrl(options.baseUrl, options.insecureHttpConsent);
     this.token = options.token;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.signal = options.signal;

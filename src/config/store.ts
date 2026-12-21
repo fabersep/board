@@ -168,6 +168,7 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
 
   const databasePath = readOptionalString(raw, "databasePath", ctx);
   const baseUrl = readOptionalString(raw, "baseUrl", ctx);
+  const insecureHttpConsent = readOptionalString(raw, "insecureHttpConsent", ctx);
   const credentialRef = readOptionalString(raw, "credentialRef", ctx);
 
   const remoteProjectId = readOptionalPositiveInt(raw, "remoteProjectId", ctx);
@@ -205,6 +206,7 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
     updatedAt: readNonEmptyString(raw, "updatedAt", ctx),
     ...(databasePath !== undefined ? { databasePath: path.resolve(databasePath) } : {}),
     ...(baseUrl !== undefined ? { baseUrl } : {}),
+    ...(insecureHttpConsent !== undefined ? { insecureHttpConsent } : {}),
     ...(credentialRef !== undefined ? { credentialRef } : {}),
     ...(remoteProjectId !== undefined ? { remoteProjectId } : {}),
     ...(remoteViewId !== undefined ? { remoteViewId } : {}),

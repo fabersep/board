@@ -55,12 +55,12 @@ export function parseMcpClient(raw: string): McpClientKind {
   });
 }
 
-function home(options: RegisterOptions): string {
+function home(options: Pick<RegisterOptions, "env" | "homedir">): string {
   const env = options.env ?? process.env;
   return options.homedir ?? env["HOME"] ?? env["USERPROFILE"] ?? os.homedir();
 }
 
-export function clientConfigFile(client: McpClientKind, options: RegisterOptions): string {
+export function clientConfigFile(client: McpClientKind, options: Pick<RegisterOptions, "env" | "homedir"> = {}): string {
   const env = options.env ?? process.env;
   const h = home(options);
   switch (client) {

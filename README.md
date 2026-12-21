@@ -13,15 +13,15 @@ npm install -g @fabersep/board
 faber-board init
 ```
 
-Choose embedded SQLite, connect an existing Vikunja server, or start Vikunja locally. The installer offers the native executable and Docker Compose where each route has been tested. Only the Compose route needs Docker. Board can be used independently of Scout, Loop and other FaberSEP tools.
+Move with the arrow keys and press Enter to choose. The first screen offers Local SQLite and Vikunja. Vikunja then lets you connect an existing server or install one locally. The installer offers the native executable and Docker Compose where each route has been tested. Only the Compose route needs Docker. Board can be used independently of Scout, Loop and other FaberSEP tools.
 
 ## Connect an existing Vikunja
 
-1. In Vikunja, open **Settings > API Tokens** and create a token with access to your project and Kanban view. Give the token write permissions only if Board should make changes.
-2. Run `faber-board init` in your terminal and choose **Connect existing Vikunja**. Enter the server URL and paste the token at the hidden prompt. Use HTTPS for remote servers.
-3. Choose the project and Kanban view by ID, then a profile and access level. Read is the default for a new profile.
-4. Check the stage-to-bucket mapping and override any row you want to change. Keep the offered project key or enter your own. Reconnecting a profile to the same server, project and view offers its saved mapping and key.
-5. Select any MCP clients you want to configure, review the plan, and confirm.
+1. In Vikunja, open **Settings > API Tokens** and create a token with access to your project and Kanban view. See [token permissions](#token-permissions) for what to tick.
+2. Run `faber-board init` in your terminal and choose **Vikunja**, then **Connect an existing server**. Enter the address and paste the token at the hidden prompt. The guide links to the token page of your server. See [addresses and encryption](#addresses-and-encryption) for plain HTTP.
+3. Choose the project and Kanban view, then a profile and access level. Read is the default for a new profile.
+4. Check the stage-to-bucket mapping. To change a row, pick the stage and then its bucket. Keep the offered project key or enter your own. Reconnecting a profile to the same server, project and view offers its saved mapping and key.
+5. Toggle the MCP clients you want to configure with Space, review the plan, and choose **Apply this setup**. Nothing is written before that.
 
 For an explicit connection in a script or agent terminal, specify the provider and project. The API token comes from the hidden prompt or `FABER_BOARD_VIKUNJA_TOKEN` in a noninteractive environment.
 
@@ -32,6 +32,30 @@ faber-board init --provider vikunja --url https://vikunja.example.org \
 ```
 
 Use `--map` once for each override, with a bucket ID or exact title. Use `--access write` when you want Board to write and the token allows it. Omit `--mcp-client` to leave client configuration alone. Run `faber-board init --help` for all options.
+
+### Token permissions
+
+Vikunja groups API token permissions. Tick these entries for the access you want.
+
+| Group | Read | Also for write |
+| --- | --- | --- |
+| Other | user | users |
+| Projects | read all, read one, projectusers, views buckets, views buckets tasks | update, views buckets tasks update |
+| Projects views | read all, read one | |
+| Projects views tasks | read all | |
+| Tasks | read, read all, read one | create, update, position |
+| Tasks assignees | read all | create, delete |
+| Tasks comments | read all, read one | create |
+| Tasks labels | read all | create, delete |
+| Tasks relations | | create, delete |
+| Labels | read all, read one | create |
+
+### Addresses and encryption
+
+- HTTPS works for every server with a valid certificate.
+- Plain HTTP works on this computer and on private network addresses: `10.x`, `172.16.x` to `172.31.x`, `192.168.x`, link-local addresses, their IPv6 counterparts and names ending in `.local`. On a private network, setup reminds you that the token travels unencrypted.
+- Any other plain HTTP address counts as remote, including names that resolve to a private address. The guide warns and asks first. Scripts need `--allow-insecure-http`. Board saves your consent for that exact address only.
+- Without `http://` or `https://`, Board uses HTTP for local and private addresses and HTTPS for the rest.
 
 ## Documentation
 

@@ -119,7 +119,7 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-149` | `FR-03` | Decline the guided setup plan | Pending |
 | `AC-150` | `FR-03` | Preserve explicit and noninteractive behavior | Pending |
 | `AC-151` | `FR-03` | Identify a profile update before confirmation | Pending |
-| `AC-152` | `FR-12` | Filter local installation methods in the guide | Pending |
+| `AC-152` | `FR-12` | Show unavailable installation methods in the guide | Pending |
 | `AC-153` | `FR-12` | Confirm installation and registration together | Pending |
 | `AC-154` | `FR-03` | Show init-specific options | Pending |
 | `AC-155` | `FR-03` | Show setup follow-up commands | Pending |
@@ -159,6 +159,30 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-189` | `FR-03` | Offer only real Vikunja projects | Pending |
 | `AC-190` | `FR-03` | Report unsupported credential storage early | Pending |
 | `AC-191` | `FR-03` | Show MCP registration help | Pending |
+| `AC-192` | `FR-03` | Choose with the arrow keys | Pending |
+| `AC-193` | `FR-03` | Choose several clients with Space | Pending |
+| `AC-194` | `FR-03` | Offer two providers first | Pending |
+| `AC-195` | `FR-03` | Choose how to use Vikunja | Pending |
+| `AC-196` | `FR-03` | Skip an unavailable option | Pending |
+| `AC-197` | `FR-03` | Go back to the previous screen | Pending |
+| `AC-198` | `FR-03` | Use the guide without color | Pending |
+| `AC-199` | `FR-03` | Scroll a long list | Pending |
+| `AC-200` | `FR-03` | Change the bucket of a stage | Pending |
+| `AC-201` | `FR-03` | Open the next project page | Pending |
+| `AC-202` | `FR-03` | Accept a private address over HTTP | Pending |
+| `AC-203` | `FR-03` | Ask before remote HTTP | Pending |
+| `AC-204` | `FR-03` | Decline remote HTTP | Pending |
+| `AC-205` | `FR-03` | Use a consented remote address | Pending |
+| `AC-206` | `FR-03` | Limit consent to the exact address | Pending |
+| `AC-207` | `FR-03` | Treat lookalike names as remote | Pending |
+| `AC-208` | `FR-03` | Script a private HTTP connection | Pending |
+| `AC-209` | `FR-03` | Script a remote HTTP connection with consent | Pending |
+| `AC-210` | `FR-03` | Complete an address without a scheme | Pending |
+| `AC-211` | `FR-03` | Show an unencrypted connection in the plan | Pending |
+| `AC-212` | `FR-03` | Show an unencrypted connection in doctor | Pending |
+| `AC-213` | `FR-03` | Refuse a redirect | Pending |
+| `AC-214` | `FR-03` | Stay readable in a narrow terminal | Pending |
+| `AC-215` | `FR-03` | Explain where to create a token | Pending |
 
 ### Deprecated scenarios
 
@@ -240,8 +264,8 @@ Drive the guided SQLite, existing Vikunja and cancellation paths through a pseud
 - **THEN:** The original task is available under the same key
 
 #### Scenario AC-112: Protect existing connections
-- **GIVEN:** A non-loopback address uses plain HTTP
-- **WHEN:** The user attempts to connect
+- **GIVEN:** A remote address uses plain HTTP and the user has not consented to it
+- **WHEN:** The user attempts to connect with scripted setup
 - **THEN:** Board refuses before sending credentials
 
 #### Scenario AC-113: Initialize from any directory
@@ -264,7 +288,7 @@ Drive the guided SQLite, existing Vikunja and cancellation paths through a pseud
 - **WHEN:** The user runs `faber-board doctor`
 - **THEN:** The report identifies the managed database and attachment locations
 
-Automated guided setup checks are in the [terminal setup suite](../../../tests/init-guide.test.ts). The suite covers the SQLite default and next steps (AC-139, AC-155), real Vikunja selection and hidden token input (AC-140, AC-142, AC-146, AC-177), cancellation (AC-148, AC-149, AC-161, AC-169, AC-170), dedicated help (AC-154), and explicit choices and registration failure (AC-164, AC-168, AC-175, AC-176, AC-182). Checks against an in-process stand-in server cover reconnect defaults and shown changes (AC-160, AC-183–AC-188), stale plans and staged-token cleanup (AC-163, AC-172–AC-174), token, project and key problems (AC-166, AC-178–AC-181), filtering of saved filters (AC-189), unsupported credential storage (AC-190) and registration help (AC-191). POSIX terminal checks require Python 3. The real Vikunja check also requires the pinned v2.9.1 test archive.
+Automated guided setup checks are in the [terminal setup suite](../../../tests/init-guide.test.ts). The suite covers the SQLite default and next steps (AC-139, AC-155), real Vikunja selection and hidden token input (AC-140, AC-142, AC-146, AC-177), cancellation (AC-148, AC-149, AC-161, AC-169, AC-170), dedicated help (AC-154), and explicit choices and registration failure (AC-164, AC-168, AC-175, AC-176, AC-182). Checks against an in-process stand-in server cover reconnect defaults and shown changes (AC-160, AC-183–AC-188), stale plans and staged-token cleanup (AC-163, AC-172–AC-174), token, project and key problems (AC-166, AC-178–AC-181), filtering of saved filters (AC-189), unsupported credential storage (AC-190) and registration help (AC-191). They also cover key selection, screens and appearance (AC-152, AC-192–AC-201, AC-214) and the address rule with token guidance (AC-112, AC-202–AC-212, AC-215). The [transport suite](../../../tests/vikunja-unit.test.ts) covers address classification and redirects (AC-202, AC-206, AC-207, AC-210, AC-213). POSIX terminal checks require Python 3. The real Vikunja check also requires the pinned v2.9.1 test archive.
 
 #### Scenario AC-139: Select SQLite by default
 - **GIVEN:** A clean environment has interactive input and output
@@ -274,7 +298,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 #### Scenario AC-140: Select an accessible Vikunja project
 - **GIVEN:** An existing Vikunja token can access several projects, including projects with identical titles
 - **WHEN:** The user reaches project selection in guided setup
-- **THEN:** The accessible projects are selectable by distinct IDs with their titles shown
+- **THEN:** Each accessible project is a separate entry with its title and ID shown
 
 #### Scenario AC-141: Select a Kanban view
 - **GIVEN:** The chosen Vikunja project has multiple Kanban views and a non-Kanban view
@@ -324,7 +348,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 #### Scenario AC-150: Preserve explicit and noninteractive behavior
 - **GIVEN:** Matching fixtures are available for pre-change and revised commands
 - **WHEN:** The user runs init with redirected input or output, `--json`, a provider-specific flag, `--preview` or `--yes`
-- **THEN:** For each invocation the revised invocation matches the previous CLI's behavior, standard output, standard error and exit status without entering the guide
+- **THEN:** Except for the address rule (AC-112, AC-208–AC-210), for each invocation the revised invocation matches the previous CLI's behavior, standard output, standard error and exit status without entering the guide
 
 #### Scenario AC-151: Identify a profile update before confirmation
 - **GIVEN:** The chosen name belongs to an existing Vikunja connection profile and the selected project differs
@@ -459,7 +483,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 #### Scenario AC-181: Offer to leave an empty project selection
 - **GIVEN:** An accepted token exposes no accessible Vikunja projects
 - **WHEN:** Guided discovery lists projects
-- **THEN:** The guide offers to return to provider selection or exit
+- **THEN:** The guide offers to return to the Vikunja screen or exit
 
 #### Scenario AC-182: Explain how to retry a failed MCP registration
 - **GIVEN:** A verified guided setup activates but registering one selected MCP client fails
@@ -503,20 +527,140 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 
 #### Scenario AC-190: Report unsupported credential storage early
 - **GIVEN:** Private credential storage is unsupported on the platform
-- **WHEN:** The user chooses existing Vikunja in the guide
-- **THEN:** The guide reports that the option is unavailable before asking for an address or token
+- **WHEN:** The user opens the Vikunja screen in the guide
+- **THEN:** Connecting an existing server is shown as unavailable with the reason and cannot be selected
 
 #### Scenario AC-191: Show MCP registration help
 - **GIVEN:** The CLI is installed
 - **WHEN:** The user runs `faber-board mcp register --help` or `faber-board mcp register -h`
 - **THEN:** Registration help lists `--client`, `--profile`, `--access`, `--preview` and `--json` and exits successfully without reading or changing configuration
 
+#### Scenario AC-192: Choose with the arrow keys
+- **GIVEN:** The guide shows a list with several selectable entries
+- **WHEN:** The user presses the down arrow and Enter
+- **THEN:** The entry below the initial one is chosen
+
+#### Scenario AC-193: Choose several clients with Space
+- **GIVEN:** The guide shows the MCP client list
+- **WHEN:** The user presses Space on two clients and then Enter
+- **THEN:** The plan includes exactly those two clients
+
+#### Scenario AC-194: Offer two providers first
+- **GIVEN:** A terminal is interactive and no provider flag is supplied
+- **WHEN:** The user runs `faber-board init`
+- **THEN:** The first screen offers only Local SQLite and Vikunja
+
+#### Scenario AC-195: Choose how to use Vikunja
+- **GIVEN:** The first guide screen is open
+- **WHEN:** The user chooses Vikunja
+- **THEN:** A second screen lists an existing server, a local installation and a local installation with Docker
+
+#### Scenario AC-196: Skip an unavailable option
+- **GIVEN:** The Vikunja screen shows an unavailable option between two available ones
+- **WHEN:** The user moves past it with the arrow keys
+- **THEN:** The highlight moves to the next available option
+
+#### Scenario AC-197: Go back to the previous screen
+- **GIVEN:** The Vikunja screen is open
+- **WHEN:** The user goes back
+- **THEN:** The first screen is shown again
+
+#### Scenario AC-198: Use the guide without color
+- **GIVEN:** `NO_COLOR` is set
+- **WHEN:** The user opens a selection in the guide
+- **THEN:** The highlighted entry is identifiable from the text and the output has no color codes
+
+#### Scenario AC-199: Scroll a long list
+- **GIVEN:** A project list is longer than the terminal height
+- **WHEN:** The user moves to the last entry
+- **THEN:** The highlighted entry is visible
+
+#### Scenario AC-200: Change the bucket of a stage
+- **GIVEN:** The mapping review is open and another bucket exists
+- **WHEN:** The user picks a stage and then another bucket from the lists
+- **THEN:** The mapping review shows the new bucket for that stage
+
+#### Scenario AC-201: Open the next project page
+- **GIVEN:** The server has more than one page of projects
+- **WHEN:** The user chooses the next page in the project list
+- **THEN:** The projects of the next page are selectable
+
+#### Scenario AC-202: Accept a private address over HTTP
+- **GIVEN:** A Vikunja server is reachable at a private network address over plain HTTP
+- **WHEN:** The user enters that address in the guide
+- **THEN:** The guide notes that the token travels unencrypted and asks for the token without a further question
+
+#### Scenario AC-203: Ask before remote HTTP
+- **GIVEN:** The guide asks for the Vikunja address
+- **WHEN:** The user enters a remote plain HTTP address
+- **THEN:** The guide warns and asks for consent before the token, with No highlighted
+
+#### Scenario AC-204: Decline remote HTTP
+- **GIVEN:** The guide asks for consent to a remote plain HTTP address
+- **WHEN:** The user presses Enter on the highlighted No
+- **THEN:** The guide asks for an address again
+
+#### Scenario AC-205: Use a consented remote address
+- **GIVEN:** The user consented to a remote plain HTTP address and completed setup
+- **WHEN:** The user runs `faber-board list` with that profile
+- **THEN:** The command contacts the server without asking again
+
+#### Scenario AC-206: Limit consent to the exact address
+- **GIVEN:** A saved profile has consent for one remote plain HTTP address and its address was changed to another
+- **WHEN:** The user runs a card command with that profile
+- **THEN:** Board refuses before sending credentials
+
+#### Scenario AC-207: Treat lookalike names as remote
+- **GIVEN:** The guide asks for the Vikunja address
+- **WHEN:** The user enters `http://192.168.1.1.example.com`
+- **THEN:** The guide asks for consent as for any remote address
+
+#### Scenario AC-208: Script a private HTTP connection
+- **GIVEN:** A Vikunja server uses plain HTTP at a private network address
+- **WHEN:** The user connects with scripted setup
+- **THEN:** The connection succeeds with an unencrypted-connection warning on standard error
+
+#### Scenario AC-209: Script a remote HTTP connection with consent
+- **GIVEN:** A Vikunja server uses plain HTTP at a remote address
+- **WHEN:** The user connects with scripted setup and `--allow-insecure-http`
+- **THEN:** The connection succeeds with an unencrypted-connection warning on standard error
+
+#### Scenario AC-210: Complete an address without a scheme
+- **GIVEN:** Setup asks for or receives a Vikunja address
+- **WHEN:** The user supplies `192.168.1.20:3456`
+- **THEN:** Setup continues with `http://192.168.1.20:3456` and shows it
+
+#### Scenario AC-211: Show an unencrypted connection in the plan
+- **GIVEN:** The user entered an accepted private plain HTTP address in the guide
+- **WHEN:** The user reaches final confirmation
+- **THEN:** The summary states that the connection is unencrypted
+
+#### Scenario AC-212: Show an unencrypted connection in doctor
+- **GIVEN:** The active Vikunja profile uses a remote plain HTTP address with saved consent
+- **WHEN:** The user runs `faber-board doctor`
+- **THEN:** The report warns that the connection is unencrypted
+
+#### Scenario AC-213: Refuse a redirect
+- **GIVEN:** A Vikunja server answers with a redirect to another address
+- **WHEN:** Board sends a request to it
+- **THEN:** The request fails without contacting the other address
+
+#### Scenario AC-214: Stay readable in a narrow terminal
+- **GIVEN:** The terminal is 40 columns wide
+- **WHEN:** The user moves through a selection in the guide
+- **THEN:** Each entry is shown once with its full name readable
+
+#### Scenario AC-215: Explain where to create a token
+- **GIVEN:** The guide has accepted a Vikunja address
+- **WHEN:** The token prompt opens
+- **THEN:** The guide shows the menu path, a link to the token page on that server and the permissions the token needs
+
 ### FR-12 — Managed local installation
 
-#### Scenario AC-152: Filter local installation methods in the guide
+#### Scenario AC-152: Show unavailable installation methods in the guide
 - **GIVEN:** Installation qualification differs by method on the current platform
-- **WHEN:** The developer opens guided provider selection
-- **THEN:** The guide does not offer any unqualified local method for that platform
+- **WHEN:** The developer opens the Vikunja screen of the guide
+- **THEN:** Each unavailable method is shown with its reason and cannot be selected
 
 #### Scenario AC-153: Confirm installation and registration together
 - **GIVEN:** A qualified local installer and a selected MCP client are included in the final plan

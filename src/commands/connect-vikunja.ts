@@ -16,7 +16,7 @@ import {
 } from "../domain/types.js";
 import { getOwnershipBoundaryText, validateStage } from "../domain/validation.js";
 import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
-import { normalizeVikunjaBaseUrl, VikunjaHttp } from "../providers/vikunja/http.js";
+import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork, VikunjaHttp } from "../providers/vikunja/http.js";
 
 /**
  * Connect an existing Vikunja project (FR-03, AC-90, AC-112, AC-118).
@@ -27,6 +27,8 @@ import { normalizeVikunjaBaseUrl, VikunjaHttp } from "../providers/vikunja/http.
 
 export interface VikunjaConnectOptions {
   readonly baseUrl: string;
+  /** The user accepts plain HTTP if this address is remote (AC-209). */
+  readonly allowInsecureHttp?: boolean;
   /** Resolves the API token only after the address passed validation (AC-112). */
   readonly readToken: () => Promise<string>;
   /** Numeric project id or exact project identifier. */
@@ -48,6 +50,7 @@ export interface VikunjaConnectPreview {
   readonly provider: "vikunja";
   readonly profileName: string;
   readonly baseUrl: string;
+  readonly unencrypted?: "private" | "remote";
   readonly project: string;
   readonly access: AccessMode;
   readonly configFile: string;
@@ -61,6 +64,7 @@ export interface VikunjaConnectResult {
   readonly provider: "vikunja";
   readonly profileName: string;
   readonly baseUrl: string;
+  readonly unencrypted?: "private" | "remote";
   readonly projectId: number;
   readonly projectTitle: string;
   readonly projectKey: string;
@@ -204,7 +208,11 @@ async function resolveProject(http: VikunjaHttp, ref: string): Promise<VProject>
 export async function runVikunjaConnectCommand(
   options: VikunjaConnectOptions,
 ): Promise<VikunjaConnectPreview | VikunjaConnectResult> {
-  const baseUrl = normalizeVikunjaBaseUrl(options.baseUrl);
+  const insecureHttpConsent = options.allowInsecureHttp === true ? parseVikunjaAddress(options.baseUrl) : undefined;
+  const baseUrl = normalizeVikunjaBaseUrl(options.baseUrl, insecureHttpConsent);
+  const network = unencryptedNetwork(baseUrl);
+  const unencrypted = network === null ? {} : { unencrypted: network };
+  const consent = network === "remote" && insecureHttpConsent !== undefined ? { insecureHttpConsent } : {};
   const paths = resolveBoardPaths(options.pathOptions);
   const profileName = options.profileName ?? "vikunja";
   await assertUnmanagedProfileName(paths.stateDir, profileName);
@@ -225,6 +233,7 @@ export async function runVikunjaConnectCommand(
       provider: "vikunja",
       profileName,
       baseUrl,
+      ...unencrypted,
       project: options.project,
       access,
       configFile: paths.configFile,
@@ -243,7 +252,7 @@ export async function runVikunjaConnectCommand(
   if (token.length === 0) {
     throw new BoardError({ code: "INVALID_ARGUMENT", message: "A Vikunja API token is required." });
   }
-  const http = new VikunjaHttp({ baseUrl, token, ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}) });
+  const http = new VikunjaHttp({ baseUrl, ...consent, token, ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}) });
 
   const me = (await http.get<{ id: number; username: string }>("/user")).data;
   const project = await resolveProject(http, options.project);
@@ -303,6 +312,7 @@ export async function runVikunjaConnectCommand(
     projectKey,
     stageMapping,
     baseUrl,
+    ...consent,
     credentialRef,
     remoteProjectId: project.id,
     remoteViewId: view.id,
@@ -338,6 +348,7 @@ export async function runVikunjaConnectCommand(
     provider: "vikunja",
     profileName,
     baseUrl,
+    ...unencrypted,
     projectId: project.id,
     projectTitle: project.title,
     projectKey,
@@ -362,7 +373,7 @@ export function formatVikunjaConnectHuman(result: VikunjaConnectPreview | Vikunj
     return [
       "FaberSEP Board — Vikunja Connection Preview (nothing is sent or written)",
       "",
-      `Server:        ${result.baseUrl}`,
+      `Server:        ${result.baseUrl}${result.unencrypted === undefined ? "" : " (not encrypted)"}`,
       `Project:       ${result.project}`,
       `Profile:       ${result.profileName}`,
       `Access:        ${result.access}`,
@@ -377,7 +388,7 @@ export function formatVikunjaConnectHuman(result: VikunjaConnectPreview | Vikunj
   const lines = [
     "FaberSEP Board — Vikunja Connected (no server resources were created or changed)",
     "",
-    `Server:        ${result.baseUrl}`,
+    `Server:        ${result.baseUrl}${result.unencrypted === undefined ? "" : " (not encrypted)"}`,
     `Account:       ${result.identity}`,
     `Project:       ${result.projectTitle} (id ${result.projectId}, key ${result.projectKey})`,
     `Kanban view:   ${result.viewTitle} (id ${result.viewId})`,

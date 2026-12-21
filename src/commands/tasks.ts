@@ -186,6 +186,7 @@ export function createDefaultProvider(
     const credentialRef = profile.credentialRef;
     return new VikunjaProvider({
       baseUrl: profile.baseUrl,
+      ...(profile.insecureHttpConsent !== undefined ? { insecureHttpConsent: profile.insecureHttpConsent } : {}),
       loadToken: async () => {
         await assertManagedConnection(profile, paths.stateDir);
         return loadCredential(paths.credentialsDir, credentialRef);
