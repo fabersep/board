@@ -3,10 +3,10 @@ import { unlink } from "node:fs/promises";
 import { withFileLock } from "../audit/lock.js";
 import { randomUUID } from "node:crypto";
 import { assertCredentialStorageSupported, credentialFile, saveCredential } from "../config/credentials.js";
-import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
+import { resolveBoardPaths, type BoardPaths, type PathResolverOptions } from "../config/paths.js";
 import { ensurePrivateDir, ensurePrivateFile } from "../config/permissions.js";
 import { loadBoardConfig, activateProfile } from "../config/store.js";
-import { BoardError } from "../domain/errors.js";
+import { BoardError, getErrorMessage } from "../domain/errors.js";
 import {
   CANONICAL_STAGES,
   type AccessMode,
@@ -36,6 +36,10 @@ export interface VikunjaConnectOptions {
   readonly viewId?: number;
   /** Explicit stage → bucket (id or exact title) overrides. */
   readonly mappings?: Readonly<Record<string, string>>;
+  /** Take `mappings` as the whole mapping, without suggestions. */
+  readonly exactMappings?: boolean;
+  /** Refuse to activate when another profile became active since the plan was shown. */
+  readonly expectedActiveProfile?: string;
   readonly profileName?: string;
   readonly projectKey?: string;
   readonly access?: AccessMode;
@@ -81,6 +85,7 @@ export interface VikunjaConnectResult {
   readonly backupNote: string;
   readonly ownershipBoundary: string;
   readonly boardUrl: string;
+  readonly warnings?: readonly string[];
 }
 
 interface VProject {
@@ -134,6 +139,8 @@ export function buildStageMapping(
   buckets: readonly VBucket[],
   doneBucketId: number,
   overrides: Readonly<Record<string, string>>,
+  /** Use only the given choices and suggest nothing for the other stages. */
+  exact = false,
 ): StageMapping {
   const mapping: Partial<Record<CanonicalStage, string>> = {};
   const used = new Set<number>();
@@ -143,6 +150,7 @@ export function buildStageMapping(
     mapping[stage] = String(bucket.id);
     used.add(bucket.id);
   }
+  if (exact) return mapping;
   if (mapping.done === undefined && doneBucketId > 0 && buckets.some((b) => b.id === doneBucketId) && !used.has(doneBucketId)) {
     mapping.done = String(doneBucketId);
     used.add(doneBucketId);
@@ -174,9 +182,10 @@ export async function loadKanbanViews(http: VikunjaHttp, projectId: number): Pro
 export async function loadVikunjaBinding(
   http: VikunjaHttp, project: VProject, view: VView, identity: string,
   overrides: Readonly<Record<string, string>>,
+  exact = false,
 ): Promise<VikunjaBinding> {
   const buckets = (await http.get<VBucket[] | null>(`/projects/${project.id}/views/${view.id}/buckets`)).data ?? [];
-  return { project, view, buckets, identity, stageMapping: buildStageMapping(buckets, view.done_bucket_id, overrides) };
+  return { project, view, buckets, identity, stageMapping: buildStageMapping(buckets, view.done_bucket_id, overrides, exact) };
 }
 
 export function suggestVikunjaKey(project: VProject): string {
@@ -284,7 +293,7 @@ export async function runVikunjaConnectCommand(
     throw new BoardError({ code: "CONFIG_INVALID", message: "No Kanban view selected." });
   }
 
-  const binding = await loadVikunjaBinding(http, project, view, me.username, options.mappings ?? {});
+  const binding = await loadVikunjaBinding(http, project, view, me.username, options.mappings ?? {}, options.exactMappings === true);
   options.verifyPlan?.(binding, previous);
   const { buckets, stageMapping } = binding;
   const mappedIds = new Set(Object.values(stageMapping));
@@ -324,7 +333,7 @@ export async function runVikunjaConnectCommand(
   await ensurePrivateFile(paths.auditLogFile);
   await saveCredential(paths.credentialsDir, credentialRef, token);
   try {
-    await activateProfile(paths.configFile, profile, previous);
+    await activateProfile(paths.configFile, profile, previous, options.expectedActiveProfile);
   } catch (error) {
     if (options.verifyPlan !== undefined) {
       await withFileLock(paths.configFile, async () => {
@@ -342,8 +351,10 @@ export async function runVikunjaConnectCommand(
     }
     throw error;
   }
+  const warning = await removeReplacedToken(paths, previous?.credentialRef);
 
   return {
+    ...(warning === undefined ? {} : { warnings: [warning] }),
     preview: false,
     provider: "vikunja",
     profileName,
@@ -366,6 +377,25 @@ export async function runVikunjaConnectCommand(
     ownershipBoundary: getOwnershipBoundaryText("vikunja", me.username),
     boardUrl: `${baseUrl}/projects/${project.id}/${view.id}`,
   };
+}
+
+/**
+ * Delete the token file a reconnected profile used before, unless a saved profile still
+ * refers to it. The activation stands when this fails.
+ */
+async function removeReplacedToken(paths: BoardPaths, ref: string | undefined): Promise<string | undefined> {
+  if (ref === undefined) return undefined;
+  try {
+    await withFileLock(paths.configFile, async () => {
+      const current = await loadBoardConfig(paths.configFile);
+      if (current === null || Object.values(current.profiles).some((saved) => saved.credentialRef?.toLowerCase() === ref.toLowerCase())) return;
+      await unlink(credentialFile(paths.credentialsDir, ref));
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    return `The replaced token file in ${paths.credentialsDir} could not be removed: ${getErrorMessage(error)}`;
+  }
+  return undefined;
 }
 
 export function formatVikunjaConnectHuman(result: VikunjaConnectPreview | VikunjaConnectResult): string {
@@ -411,6 +441,7 @@ export function formatVikunjaConnectHuman(result: VikunjaConnectPreview | Vikunj
     `Ownership:     ${result.ownershipBoundary}`,
     `Backup:        ${result.backupNote}`,
     `Backup guide:  ${result.backupGuide}`,
+    ...(result.warnings ?? []).map((warning) => `Warning:       ${warning}`),
   );
   return lines.join("\n");
 }

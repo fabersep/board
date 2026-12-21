@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { assertCredentialStorageSupported } from "../config/credentials.js";
+import { assertCredentialStorageSupported, loadCredential } from "../config/credentials.js";
 import { resolveBoardPaths } from "../config/paths.js";
 import { DEFAULT_PROFILE_NAME, loadBoardConfig } from "../config/store.js";
 import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
@@ -198,7 +198,7 @@ async function discover(prompts: Prompts, http: VikunjaHttp, identity: string): 
 function connectionFailure(error: unknown, token: string): BoardError {
   return new BoardError({
     code: isBoardError(error) ? error.code : "PROVIDER_ERROR",
-    message: getErrorMessage(error).replaceAll(token, "[REDACTED]"),
+    message: token === "" ? getErrorMessage(error) : getErrorMessage(error).replaceAll(token, "[REDACTED]"),
   });
 }
 
@@ -238,6 +238,24 @@ async function unmappedColumnRows(http: VikunjaHttp, binding: VikunjaBinding): P
   return rows.length === 0 ? [] : [["Unmapped columns", ""], ...rows];
 }
 
+/** Nothing the user confirmed may differ when the connection is read again before writing. */
+function bindingSnapshot(value: VikunjaBinding) {
+  return {
+    ...value,
+    project: { id: value.project.id, title: value.project.title, identifier: value.project.identifier },
+    view: { id: value.view.id, title: value.view.title, done: value.view.done_bucket_id },
+    buckets: value.buckets.map(({ id, title }) => ({ id, title })),
+  };
+}
+
+/** Ask before anything is sent to a remote address without encryption. */
+async function acceptRemoteAddress(prompts: Prompts, baseUrl: string): Promise<boolean> {
+  return prompts.select(`Warning: ${baseUrl} is a remote address without encryption. Others may read your token. Continue?`, [
+    { value: false, name: "No", detail: "enter another address", back: true },
+    { value: true, name: "Yes", detail: "continue without encryption; saved for this address only" },
+  ]);
+}
+
 /** Apply the address rule before any token is requested (FR-03). */
 async function askAddress(prompts: Prompts): Promise<string | undefined> {
   while (true) {
@@ -254,11 +272,7 @@ async function askAddress(prompts: Prompts): Promise<string | undefined> {
     const network = unencryptedNetwork(baseUrl);
     if (network === "private") printDetail("  Private network, not encrypted: the token is readable on this network.");
     if (network !== "remote") return baseUrl;
-    const accepted = await prompts.select(`Warning: ${baseUrl} is a remote address without encryption. Others may read your token. Continue?`, [
-      { value: false, name: "No", detail: "enter another address", back: true },
-      { value: true, name: "Yes", detail: "continue without encryption; saved for this address only" },
-    ]);
-    if (accepted) return baseUrl;
+    if (await acceptRemoteAddress(prompts, baseUrl)) return baseUrl;
   }
 }
 
@@ -283,13 +297,13 @@ async function askServer(prompts: Prompts): Promise<{ baseUrl: string; token: st
 }
 
 async function reviewMapping(
-  prompts: Prompts, discovered: VikunjaBinding, overrides: Record<string, string>, saved: boolean,
+  prompts: Prompts, discovered: VikunjaBinding, overrides: Record<string, string>, saved: boolean, exact = false,
 ): Promise<VikunjaBinding> {
   let last: CanonicalStage | undefined;
   while (true) {
     const binding: VikunjaBinding = {
       ...discovered,
-      stageMapping: buildStageMapping(discovered.buckets, discovered.view.done_bucket_id, overrides),
+      stageMapping: buildStageMapping(discovered.buckets, discovered.view.done_bucket_id, overrides, exact),
     };
     printHeading(`${last !== undefined ? "Changed" : saved ? "Saved" : "Suggested"} stage mapping`);
     for (const row of mappingRows(binding)) printRow(...row);
@@ -396,17 +410,366 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
     baseUrl, allowInsecureHttp, readToken: async () => token, project: String(binding.project.id), viewId: binding.view.id,
     profileName: profile.name, projectKey: key, mappings: overrides, access: profile.access,
     verifyPlan(current, previous) {
-      const snapshot = (value: VikunjaBinding) => ({
-        ...value,
-        project: { id: value.project.id, title: value.project.title, identifier: value.project.identifier },
-        view: { id: value.view.id, title: value.view.title, done: value.view.done_bucket_id },
-        buckets: value.buckets.map(({ id, title }) => ({ id, title })),
-      });
-      if (!isDeepStrictEqual(snapshot(current), snapshot(binding)) || !isDeepStrictEqual(previous, profile.previous)) changedPlan();
+      if (!isDeepStrictEqual(bindingSnapshot(current), bindingSnapshot(binding)) || !isDeepStrictEqual(previous, profile.previous)) changedPlan();
     },
   }).catch((error: unknown) => { throw connectionFailure(error, token); });
   print(formatVikunjaConnectHuman(result));
   return finish(profile.name, profile.access, clients);
+}
+
+interface Draft {
+  baseUrl: string;
+  token: string;
+  /** Null while the saved token is used. */
+  replacement: string | null;
+  http: VikunjaHttp;
+  binding: VikunjaBinding;
+  key: string;
+  access: AccessMode;
+  clients: readonly McpClientKind[];
+}
+
+type SavedConnection = ConnectionProfile & { readonly baseUrl: string };
+
+async function savedConnections(): Promise<{ active: string; profiles: readonly SavedConnection[] }> {
+  const config = await loadBoardConfig(resolveBoardPaths().configFile);
+  const profiles = Object.values(config?.profiles ?? {}).filter(
+    (profile): profile is SavedConnection => profile.provider === "vikunja" && profile.mode === "connect" && profile.baseUrl !== undefined,
+  );
+  return { active: config?.activeProfile ?? "", profiles };
+}
+
+function openHttp(prompts: Prompts, baseUrl: string, token: string): VikunjaHttp {
+  return new VikunjaHttp({
+    baseUrl, token, signal: prompts.signal,
+    ...(unencryptedNetwork(baseUrl) === "remote" ? { insecureHttpConsent: baseUrl } : {}),
+  });
+}
+
+type Session =
+  | { readonly ok: true; readonly http: VikunjaHttp; readonly identity: string }
+  | { readonly ok: false; readonly rejected: boolean; readonly problem: string };
+
+/** Read the account; a failed sign-in is returned for the caller to show. */
+async function signIn(prompts: Prompts, baseUrl: string, token: string): Promise<Session> {
+  const http = openHttp(prompts, baseUrl, token);
+  try {
+    return { ok: true, http, identity: (await http.get<{ username: string }>("/user")).data.username };
+  } catch (error) {
+    if (prompts.signal.aborted) throw new SetupCancelled();
+    if (!isBoardError(error)) throw connectionFailure(error, token);
+    return { ok: false, rejected: error.code === "ACCESS_DENIED", problem: connectionFailure(error, token).message };
+  }
+}
+
+/** Ask for tokens until one is accepted; Escape returns undefined. */
+async function askAcceptedToken(prompts: Prompts, baseUrl: string) {
+  printDetail(`  Create a token under Settings > API Tokens: ${baseUrl}/user/settings/api-tokens`);
+  while (true) {
+    const token = await prompts.askOrBack("API token", { secret: true });
+    if (token === undefined) return undefined;
+    if (token === "") { print("A Vikunja API token is required."); continue; }
+    const session = await signIn(prompts, baseUrl, token);
+    if (session.ok) return { token, ...session };
+    print(session.rejected ? "Vikunja rejected this token. Check Settings > API Tokens and try again." : session.problem);
+    if (!session.rejected) return undefined;
+  }
+}
+
+/** The saved project and view as they are now, or the ones the user picks instead. */
+async function savedBinding(
+  prompts: Prompts, http: VikunjaHttp, identity: string, saved: SavedConnection,
+): Promise<VikunjaBinding | undefined> {
+  try {
+    const project = (await http.get<VikunjaBinding["project"]>(`/projects/${saved.remoteProjectId}`)).data;
+    const view = (await loadKanbanViews(http, project.id)).find((entry) => entry.id === saved.remoteViewId);
+    if (view !== undefined) {
+      const current = await loadVikunjaBinding(http, project, view, identity, {}, true);
+      const overrides: Record<string, string> = {};
+      for (const stage of CANONICAL_STAGES) {
+        const id = saved.stageMapping[stage];
+        if (id === undefined) continue;
+        if (current.buckets.some((bucket) => String(bucket.id) === id)) overrides[stage] = id;
+        else print(`The saved bucket #${id} for ${stage} no longer exists.`);
+      }
+      return { ...current, stageMapping: buildStageMapping(current.buckets, view.done_bucket_id, overrides, true) };
+    }
+    print(`The saved Kanban view #${saved.remoteViewId} no longer exists. Choose again.`);
+  } catch (error) {
+    if (!isBoardError(error) || (error.code !== "NOT_FOUND" && error.code !== "ACCESS_DENIED")) throw error;
+    print(`The saved project #${saved.remoteProjectId} is not available. Choose again.`);
+  }
+  return discover(prompts, http, identity);
+}
+
+/** Open a saved connection with its token, asking only for what no longer works. */
+async function openSaved(prompts: Prompts, saved: SavedConnection, access: AccessMode): Promise<Draft | undefined> {
+  let baseUrl = saved.baseUrl;
+  if (unencryptedNetwork(baseUrl) === "remote" && !(await acceptRemoteAddress(prompts, baseUrl))) {
+    const address = await askAddress(prompts);
+    if (address === undefined) return undefined;
+    baseUrl = address;
+  }
+  let token: string | undefined;
+  if (baseUrl === saved.baseUrl) {
+    try {
+      token = await loadCredential(resolveBoardPaths().credentialsDir, saved.credentialRef ?? "");
+      print("Using the saved token.");
+    } catch (error) {
+      print(getErrorMessage(error));
+    }
+  }
+  let replacement: string | null = null;
+  let session = token === undefined ? undefined : await signIn(prompts, baseUrl, token);
+  while (session === undefined || !session.ok) {
+    if (session !== undefined && !session.rejected) {
+      print(session.problem);
+      const retry = await prompts.select("The saved server cannot be reached.", [
+        { value: true, name: "Enter another address" },
+        { value: false, name: "Quit setup" },
+      ]);
+      if (!retry) throw new SetupCancelled();
+      const address = await askAddress(prompts);
+      if (address === undefined) return undefined;
+      baseUrl = address;
+      if (baseUrl === saved.baseUrl && token !== undefined) {
+        session = await signIn(prompts, baseUrl, token);
+        continue;
+      }
+    } else if (session !== undefined) {
+      print("Vikunja rejected the saved token.");
+    }
+    const accepted = await askAcceptedToken(prompts, baseUrl);
+    if (accepted === undefined) return undefined;
+    token = accepted.token;
+    replacement = accepted.token;
+    session = accepted;
+  }
+  const { http, identity } = session;
+  const same = baseUrl === saved.baseUrl;
+  const binding = await (same ? savedBinding(prompts, http, identity, saved) : discover(prompts, http, identity))
+    .catch((error: unknown) => {
+      if (error instanceof SetupCancelled) throw error;
+      if (prompts.signal.aborted) throw new SetupCancelled();
+      throw connectionFailure(error, token ?? "");
+    });
+  if (binding === undefined || token === undefined) return undefined;
+  return {
+    baseUrl, token, replacement, http, binding, access,
+    key: sameConnection(saved, baseUrl, binding) ? saved.projectKey : suggestVikunjaKey(binding.project),
+    clients: [],
+  };
+}
+
+/**
+ * A newly picked project or view starts from the saved choices only when it is the saved one.
+ * Returns false when the user backed out, so the caller keeps the old draft.
+ */
+async function rebind(prompts: Prompts, saved: SavedConnection, draft: Draft, picked: VikunjaBinding): Promise<boolean> {
+  if (!sameConnection(saved, draft.baseUrl, picked)) {
+    draft.binding = picked;
+    draft.key = suggestVikunjaKey(picked.project);
+    draft.binding = await reviewMapping(prompts, picked, {}, false);
+    return true;
+  }
+  const restored = await savedBinding(prompts, draft.http, picked.identity, saved);
+  if (restored === undefined) return false;
+  draft.binding = restored;
+  draft.key = saved.projectKey;
+  return true;
+}
+
+/** Apply a new binding only as a whole; a failure or Back leaves the draft as it was. */
+async function switchBinding(
+  prompts: Prompts, saved: SavedConnection, draft: Draft, next: Draft, pick: () => Promise<VikunjaBinding | undefined>,
+): Promise<void> {
+  try {
+    const picked = await pick();
+    if (picked !== undefined && await rebind(prompts, saved, next, picked)) Object.assign(draft, next);
+  } catch (error) {
+    if (error instanceof SetupCancelled) throw error;
+    if (prompts.signal.aborted) throw new SetupCancelled();
+    throw connectionFailure(error, next.token);
+  }
+}
+
+type Change = "review" | "mapping" | "address" | "token" | "project" | "view" | "access" | "key" | "clients" | undefined;
+
+async function changeDraft(prompts: Prompts, saved: SavedConnection, draft: Draft, choice: Change): Promise<void> {
+  const { binding } = draft;
+  if (choice === "mapping") {
+    draft.binding = await reviewMapping(prompts, binding, { ...binding.stageMapping } as Record<string, string>, true, true);
+  } else if (choice === "access") {
+    draft.access = await prompts.select<AccessMode>("Access", [
+      { value: "read", name: "Read", detail: "agents can only read cards" },
+      { value: "write", name: "Read and write", detail: "agents can add and change cards" },
+    ], draft.access);
+  } else if (choice === "key") {
+    while (true) {
+      const key = await prompts.ask("Project key", draft.key);
+      if (PROJECT_KEY_RE.test(key)) { draft.key = key; break; }
+      print("Use 1–16 letters and digits, starting with a letter.");
+    }
+  } else if (choice === "clients") {
+    draft.clients = await selectClients(prompts, undefined);
+  } else if (choice === "token") {
+    const accepted = await askAcceptedToken(prompts, draft.baseUrl);
+    if (accepted === undefined) return;
+    draft.token = accepted.token;
+    draft.replacement = accepted.token;
+    draft.http = accepted.http;
+    draft.binding = { ...binding, identity: accepted.identity };
+  } else if (choice === "address") {
+    const baseUrl = await askAddress(prompts);
+    if (baseUrl === undefined || baseUrl === draft.baseUrl) return;
+    // The saved token goes only to the exact saved address.
+    let next: { token: string; http: VikunjaHttp; identity: string; replacement: string | null } | undefined;
+    if (baseUrl === saved.baseUrl) {
+      const token = await loadCredential(resolveBoardPaths().credentialsDir, saved.credentialRef ?? "").catch(() => undefined);
+      const session = token === undefined ? undefined : await signIn(prompts, baseUrl, token);
+      if (token !== undefined && session?.ok === true) next = { token, ...session, replacement: null };
+    }
+    if (next === undefined) {
+      const accepted = await askAcceptedToken(prompts, baseUrl);
+      if (accepted === undefined) return;
+      next = { ...accepted, replacement: accepted.token };
+    }
+    const { http, identity, token, replacement } = next;
+    await switchBinding(prompts, saved, draft, { ...draft, baseUrl, token, http, replacement }, () => discover(prompts, http, identity));
+  } else if (choice === "project") {
+    await switchBinding(prompts, saved, draft, { ...draft }, async () => {
+      const picked = await discover(prompts, draft.http, binding.identity);
+      return picked?.project.id === binding.project.id && picked.view.id === binding.view.id ? undefined : picked;
+    });
+  } else if (choice === "view") {
+    const views = await loadKanbanViews(draft.http, binding.project.id);
+    const view = await prompts.select<(typeof views)[number] | undefined>("Kanban view", [
+      ...views.map((entry) => ({ value: entry, name: entry.title, detail: `#${entry.id}` })), BACK,
+    ], views.find((entry) => entry.id === binding.view.id));
+    if (view === undefined || view.id === binding.view.id) return;
+    await switchBinding(prompts, saved, draft, { ...draft }, () => loadVikunjaBinding(draft.http, binding.project, view, binding.identity, {}));
+  }
+}
+
+function draftRows(draft: Draft): readonly Row[] {
+  const network = unencryptedNetwork(draft.baseUrl);
+  return [
+    ["Server", draft.baseUrl, network === null ? "" : `not encrypted, ${network} address`],
+    ["API token", draft.replacement === null ? "saved" : "new"],
+    ["Project", `${draft.binding.project.title} (#${draft.binding.project.id})`],
+    ["Kanban view", `${draft.binding.view.title} (#${draft.binding.view.id})`],
+    ["Access", draft.access === "write" ? "read and write" : "read"],
+    ["Project key", draft.key],
+    ["Stage mapping", ""],
+    ...mappingRows(draft.binding),
+  ];
+}
+
+/** Old and new values of everything the update would change. */
+function updateChanges(saved: SavedConnection, active: string, draft: Draft): readonly string[] {
+  const { binding } = draft;
+  const changes: string[] = [];
+  const compare = (label: string, before: string, after: string) => {
+    if (before !== after) changes.push(`  ${label}: ${before} → ${after}`);
+  };
+  compare("Server", saved.baseUrl, draft.baseUrl);
+  if (draft.replacement !== null) changes.push("  API token: replaced");
+  compare("Account", saved.identity, binding.identity);
+  const moved = saved.baseUrl !== draft.baseUrl;
+  if (moved || saved.remoteProjectId !== binding.project.id) changes.push(`  Project: #${saved.remoteProjectId} → ${binding.project.title} (#${binding.project.id})`);
+  if (moved || saved.remoteViewId !== binding.view.id) changes.push(`  Kanban view: #${saved.remoteViewId} → ${binding.view.title} (#${binding.view.id})`);
+  compare("Access", saved.access, draft.access);
+  changes.push(...profileChanges(saved, draft.baseUrl, binding, draft.key));
+  compare("Active board", active, saved.name);
+  return changes;
+}
+
+/** Change a saved connection without entering it again (FR-03). */
+async function updateConnection(prompts: Prompts, saved: SavedConnection, active: string, options: GuidedOptions): Promise<number | undefined> {
+  const draft = await openSaved(prompts, saved, options.access ?? saved.access);
+  if (draft === undefined) return undefined;
+  draft.clients = options.clients ?? [];
+  let last: Change = "review";
+  while (true) {
+    printHeading(`Saved connection "${saved.name}"`);
+    for (const row of draftRows(draft)) printRow(...row);
+    const choice: Change = await prompts.select<Change>("What do you want to change?", [
+      { value: "review", name: "Review and apply" },
+      { value: "mapping", name: "Stage mapping" },
+      { value: "address", name: "Server address" },
+      { value: "token", name: "API token" },
+      { value: "project", name: "Project" },
+      { value: "view", name: "Kanban view" },
+      { value: "access", name: "Access" },
+      { value: "key", name: "Project key" },
+      { value: "clients", name: "MCP clients", detail: draft.clients.length === 0 ? "unchanged" : draft.clients.map((client) => clientNames[client]).join(", ") },
+      BACK,
+    ], last);
+    if (choice === undefined) return undefined;
+    last = choice;
+    if (choice !== "review") {
+      try {
+        await changeDraft(prompts, saved, draft, choice);
+      } catch (error) {
+        if (error instanceof SetupCancelled) throw error;
+        if (prompts.signal.aborted) throw new SetupCancelled();
+        print(connectionFailure(error, draft.token).message);
+      }
+      continue;
+    }
+    const changes = updateChanges(saved, active, draft);
+    if (changes.length === 0 && draft.clients.length === 0) {
+      print("Nothing to apply: the saved connection is unchanged.");
+      continue;
+    }
+    break;
+  }
+  const profile = { name: saved.name, access: draft.access, previous: saved, managed: null };
+  const changes = updateChanges(saved, active, draft);
+  await confirm(prompts, profile, draft.clients, "Review changes", [
+    ...(changes.length === 0 ? [["Connection", "unchanged"] as const] : changes.map((change) => ["", change] as const)),
+    ...(await unmappedColumnRows(draft.http, draft.binding)),
+  ]);
+  // Registering clients alone leaves the saved connection and its running sessions untouched.
+  if (changes.length === 0) {
+    const current = await loadBoardConfig(resolveBoardPaths().configFile);
+    if (current?.activeProfile !== active || !isDeepStrictEqual(current.profiles[saved.name], saved)) changedPlan();
+    return finish(saved.name, saved.access, draft.clients);
+  }
+  const { binding, baseUrl, token } = draft;
+  const result = await runVikunjaConnectCommand({
+    baseUrl, allowInsecureHttp: unencryptedNetwork(baseUrl) === "remote", readToken: async () => token,
+    project: String(binding.project.id), viewId: binding.view.id, profileName: saved.name, projectKey: draft.key,
+    mappings: binding.stageMapping as Record<string, string>, exactMappings: true, access: draft.access,
+    expectedActiveProfile: active,
+    verifyPlan(current, previous) {
+      if (!isDeepStrictEqual(bindingSnapshot(current), bindingSnapshot(binding)) || !isDeepStrictEqual(previous, saved)) changedPlan();
+    },
+  }).catch((error: unknown) => { throw connectionFailure(error, token); });
+  print(formatVikunjaConnectHuman(result));
+  return finish(saved.name, draft.access, draft.clients);
+}
+
+/** Offer the saved connections first; undefined means the user wants to set up something else. */
+async function offerSaved(prompts: Prompts, options: GuidedOptions): Promise<number | undefined> {
+  while (true) {
+    const { active, profiles } = await savedConnections();
+    const named = profiles.find((profile) => profile.name === options.profileName);
+    if (profiles.length === 0 || (options.profileName !== undefined && named === undefined)) return undefined;
+    const choice = named ?? await prompts.select<SavedConnection | null>("What do you want to do?", [
+      ...profiles.map((profile) => ({
+        value: profile,
+        name: `Update ${profile.name}`,
+        detail: `${profile.baseUrl} · ${profile.projectKey} (#${profile.remoteProjectId})${profile.name === active ? ", active" : ""}`,
+      })),
+      { value: null, name: "Set up something else" },
+    ], profiles.find((profile) => profile.name === active));
+    if (choice === null) return undefined;
+    const result = await updateConnection(prompts, choice, active, options);
+    if (result !== undefined) return result;
+    // Going back from a connection named on the command line leads to a new setup.
+    if (named !== undefined) return undefined;
+  }
 }
 
 async function setupManaged(prompts: Prompts, mode: InstallMode, options: GuidedOptions): Promise<number | undefined> {
@@ -490,6 +853,8 @@ export async function runGuidedInit(options: GuidedOptions): Promise<number> {
   const prompts = createPrompts();
   try {
     print("FaberSEP Board — Guided Setup");
+    const updated = await offerSaved(prompts, options);
+    if (updated !== undefined) return updated;
     while (true) {
       const provider = await prompts.select("Where should your board live?", [
         { value: "sqlite", name: "Local SQLite", detail: "private file on this computer, no server" },

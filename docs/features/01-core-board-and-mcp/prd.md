@@ -16,6 +16,8 @@ last_updated: 2026-12-21
 
 > The list and diagnostics revision (FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and the changed AC-01) was approved for implementation on 2026-12-21.
 
+> The saved connection update revision (FR-03, OQ-23, OQ-24, AC-228–AC-242 and the changed AC-194) was approved for implementation on 2026-12-21.
+
 ## 1. Capability Scope Matrix
 
 | Capability | Target | Priority | Caller | Status |
@@ -63,7 +65,15 @@ A developer who just wants a personal board should not need a server. A develope
 ### FR-03: Choose and verify a board
 
 - Install the CLI globally once using `npm install -g @fabersep/board`. Run `faber-board init` from any directory. The default connection and data are per user, independent of the current repository. A global package update alone never replaces board data.
-- **Guided setup.** Start the guide when standard input and output are both terminals and no provider-specific flag is supplied (`--provider`, `--project`, `--identity`, `--url`, `--view`, `--project-key`, `--map`, `--install`, `--port`, `--allow-insecure-http`). The first screen offers Local SQLite and Vikunja, with Local SQLite highlighted. Choosing Vikunja opens a second screen: connect an existing server, install locally, or install locally with Docker. An option that is unavailable on this computer stays visible with its reason and cannot be selected (FR-12). Describe each option briefly before selection. Show data locations, limits and service license links in the final summary at the latest.
+- **Guided setup.** Start the guide when standard input and output are both terminals and no provider-specific flag is supplied (`--provider`, `--project`, `--identity`, `--url`, `--view`, `--project-key`, `--map`, `--install`, `--port`, `--allow-insecure-http`). When no connected Vikunja server is saved, the first screen offers Local SQLite and Vikunja, with Local SQLite highlighted. Choosing Vikunja opens a second screen: connect an existing server, install locally, or install locally with Docker. An option that is unavailable on this computer stays visible with its reason and cannot be selected (FR-12). Describe each option briefly before selection. Show data locations, limits and service license links in the final summary at the latest.
+- **Update a saved connection.** When connections to existing Vikunja servers are saved, the guide first lists them by profile name, address and project, with the active one highlighted, plus an entry to set up something else, which leads to the first screen above. `--profile` naming a saved connection opens it directly. Another `--profile` name starts a new setup. Managed installations are not listed.
+  - The update screen shows the saved address, token, project, Kanban view, access, stage mapping and project key, and offers to change any of them or MCP client registration, then to review. The profile name is fixed. Choosing one item changes only that item and the values that depend on it.
+  - The saved token is used only for the exact saved address, and the screen says so without showing it. A changed address always asks for a token. Replacing the token is a choice. If the server rejects the saved token, say so and ask for a new one. If the server cannot be reached, say so and offer another address or exit.
+  - The address rule applies unchanged, including the question before a remote plain HTTP address, asked before the saved token is sent.
+  - A changed project needs a Kanban view. A changed project or view gets a suggested mapping and key, as in a new connection. Otherwise the saved mapping is the starting value, without new suggestions for stages it leaves out. A saved project, view or bucket that no longer exists is named and must be chosen again or is shown as removed.
+  - The review shows old and new values for everything that changes, and that the profile becomes active when it was not. With no change there is nothing to apply and nothing is written. Confirmation, cancellation and the re-check follow the rules below.
+  - No MCP client is preselected. Existing client registrations stay unchanged unless chosen.
+- **Replaced token.** After a connection is activated, by the guide or by a scripted command, Board removes the token file that the profile used before, only when no saved profile refers to it. A failed removal is reported as a warning and does not undo the activation. A running MCP session already refuses a changed profile and needs a restart, so it does not need the old file.
 - **Guided selection.** Choose from lists with the arrow keys and Enter, never by typing a number or an ID. This covers provider, project, Kanban view, access, stage mapping, MCP clients and every confirmation. Space toggles an entry where several can be chosen. Text entry remains only for the address, hidden token, profile name, project key and port. The Vikunja, address, token, project, Kanban view and port steps offer a way back to the previous screen; leaving the project list returns to the Vikunja screen and discards the entered token. Lists longer than the screen scroll and keep the highlighted entry visible, and further project pages can be opened from the list.
 - **Guided appearance.** Use one style in every step and in the final summary: step and option names stand out, and descriptions such as paths, limits and links are short and gray. Mark the highlighted, chosen and unavailable entries with symbols or words as well as color. Respect `NO_COLOR` and terminals without color. Stay readable in a narrow terminal. Remove control characters from server text.
 - **Scripted setup.** With redirected input or output, `--json`, a provider-specific flag, `--preview` or `--yes`, retain existing behavior, output on both streams and exit status, including any confirmation already required by that path. The address rule below is the only exception. The dedicated help command displays setup options without starting the guide.
@@ -188,6 +198,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-20 | Two provider choices, then the Vikunja options | A shorter first screen. |
 | OQ-21 | Offer `unmapped` as a read-only list filter | A column added later in Vikunja stays reachable without repeating setup. |
 | OQ-22 | Continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
+| OQ-23 | Offer saved connections before the provider screen | Changing one value no longer needs the address and token again. |
+| OQ-24 | Remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
 
 ## 8. Review & Approval Record
 
@@ -207,3 +219,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | Selection and address revision with token guidance: FR-03, FR-12, §5, §6, OQ-18–OQ-20, AC-192–AC-215 and changed AC-112, AC-140, AC-150, AC-152, AC-181, AC-190 | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-21 | waiver | Cross-model discussion of the list and diagnostics revision | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | approval | List and diagnostics revision: FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and changed AC-01 | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-21 | waiver | Cross-model discussion of the saved connection update revision | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-21 | approval | Saved connection update revision: FR-03, OQ-23, OQ-24, AC-228–AC-242, changed AC-194 and the update screen | Claude Sonnet 5.6 | — | Project owner | private |
