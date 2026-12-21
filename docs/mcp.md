@@ -56,6 +56,6 @@ Tested with Board `0.1.0-alpha.0` on macOS (Apple silicon), Node.js 24:
 | --- | --- | --- | --- |
 | Claude Code | 2.1 | Yes (`claude mcp list`) | Yes (`board_show`) |
 | Codex CLI | 0.177 | Yes (`codex mcp list`) | Yes (`board_show`) |
-| Antigravity CLI | 1.6 | Yes (`agy mcp list`) | Not tested yet |
+| Antigravity CLI | 1.6 | Yes (`agy mcp list`) | Yes (`board_show`) |
 
 Linux and Windows clients have not been tested yet.
