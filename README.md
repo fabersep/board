@@ -23,6 +23,8 @@ Move with the arrow keys and press Enter to choose. The first screen offers Loca
 4. Check the stage-to-bucket mapping. To change a row, pick the stage and then its bucket. Keep the offered project key or enter your own. Reconnecting a profile to the same server, project and view offers its saved mapping and key.
 5. Toggle the MCP clients you want to configure with Space, review the plan, and choose **Apply this setup**. Nothing is written before that.
 
+To change a saved connection later, run `faber-board init` and choose **Update** next to it. The saved address, token, project, view, access, mapping and key are kept unless you change them, and you review old and new values before anything is written. A changed address asks for a token. A reconnect removes the replaced token file when no profile uses it.
+
 For an explicit connection in a script or agent terminal, specify the provider and project. The API token comes from the hidden prompt or `FABER_BOARD_VIKUNJA_TOKEN` in a noninteractive environment.
 
 ```sh

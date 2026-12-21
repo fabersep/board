@@ -9,7 +9,7 @@ import { promisify, stripVTControlCharacters } from "node:util";
 import { runVikunjaConnectCommand } from "../src/commands/connect-vikunja.js";
 import { loadCredential } from "../src/config/credentials.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
-import { loadBoardConfig } from "../src/config/store.js";
+import { loadBoardConfig, saveBoardConfig } from "../src/config/store.js";
 import { createVikunjaProject, startRecordingProxy } from "./helpers/boards.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
 import { resolveVikunjaArchive, startDisposableVikunja } from "./helpers/vikunja.js";
@@ -233,6 +233,7 @@ async function startFakeVikunja() {
       { id: 11, title: "Done" }, { id: 12, title: "Doing" },
     ],
     bucketReads: 0,
+    tokens: new Set<string | undefined>(),
     cardCounts: {} as Record<number, number>,
     onBucketRead: async (_read: number): Promise<void> => {},
   };
@@ -243,6 +244,7 @@ async function startFakeVikunja() {
         response.end(JSON.stringify(body));
       };
       const token = request.headers.authorization?.replace("Bearer ", "");
+      state.tokens.add(token);
       if (token !== SAVED_TOKEN && token !== NEW_TOKEN) return send(401, { message: "invalid token" });
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
       const [, , , , projectId, views, viewId, buckets] = url.pathname.split("/");
@@ -309,6 +311,7 @@ async function saveConnection(fake: FakeVikunja, home: DisposableHome) {
 const connectSteps = (url: string, token = NEW_TOKEN): readonly Step[] => [
   ["Where should", `${DOWN}\r`], ["How do you want", "\r"], ["Vikunja address", `${url}\r`], ["API token", `${token}\r`],
 ];
+const SOMETHING_ELSE: Step = ["What do you want to do", `${DOWN}\r`];
 const selectSteps: readonly Step[] = [["Project", "\r"], ["Kanban view", "\r"]];
 const profileSteps: readonly Step[] = [["Profile name", "\r"], ["Access", "\r"]];
 const defaultSteps: readonly Step[] = [["Use this mapping", "\r"], ["Project key", "\r"], ["MCP clients to connect", "\r"]];
@@ -318,7 +321,7 @@ it("AC-160, AC-183, AC-184: reconnect defaults keep write access, key and mappin
   await withFake(async (fake, home) => {
     const saved = await saveConnection(fake, home);
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
+      SOMETHING_ELSE, ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /Project key \[WORK\]/);
@@ -348,7 +351,7 @@ it("AC-186, AC-187, AC-188: the summary shows a changed key, bucket and removed 
     const saved = await saveConnection(fake, home);
     fake.state.buckets = fake.state.buckets.filter((bucket) => bucket.id !== 9);
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps,
+      SOMETHING_ELSE, ...connectSteps(fake.url), ...selectSteps, ...profileSteps,
       ["Use this mapping", `${DOWN}\r`], ["Stage to change", `${DOWN}${DOWN}\r`], ["Bucket for ready", `${DOWN}${DOWN}\r`],
       ["Use this mapping", "\r"], ["Project key", "NEXT\r"], ["MCP clients to connect", "\r"], APPLY,
     ]);
@@ -368,7 +371,7 @@ it("AC-185: a saved profile for another project keeps the suggestions", { skip: 
   await withFake(async (fake, home) => {
     const saved = await saveConnection(fake, home);
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ["Project", `${DOWN}\r`], ["Kanban view", "\r"], ...profileSteps, ...defaultSteps,
+      SOMETHING_ELSE, ...connectSteps(fake.url), ["Project", `${DOWN}\r`], ["Kanban view", "\r"], ...profileSteps, ...defaultSteps,
       APPLY,
     ]);
     assert.equal(result.status, 0, result.output);
@@ -385,7 +388,7 @@ it("AC-163: a profile changed while the summary is shown is not overwritten", { 
     const saved = await saveConnection(fake, home);
     const changed = JSON.stringify({ ...saved.config, profiles: { vikunja: { ...saved.profile, projectKey: "ELSE" } } });
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps,
+      SOMETHING_ELSE, ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps,
       ["Apply this setup?", `${DOWN}\r`, saved.locations.configFile, changed],
     ]);
     assert.equal(result.status, 1, result.output);
@@ -404,7 +407,7 @@ it("AC-172, AC-173: failed activation removes only the newly staged token", { sk
       if (read === 2) await fs.writeFile(saved.locations.configFile, changed);
     };
     const result = await guideAndCheckTokens(home, [
-      ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
+      SOMETHING_ELSE, ...connectSteps(fake.url), ...selectSteps, ...profileSteps, ...defaultSteps, APPLY,
     ]);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, /profile changed while Board was configuring it/);
@@ -712,5 +715,211 @@ it("AC-112, AC-208, AC-209: scripted setup warns on private HTTP and needs a fla
       assert.equal((JSON.parse(connected.stdout) as { unencrypted: string }).unencrypted, network);
     }
     assert.equal((await connect(fake.url)).stderr, "");
+  });
+});
+
+// Saved connection update (AC-228 to AC-242). The change menu keeps the cursor on the last choice.
+const CHANGE = "What do you want to change";
+const MENU = { review: 0, mapping: 1, address: 2, token: 3, project: 4, access: 6 } as const;
+const pick = (from: keyof typeof MENU, to: keyof typeof MENU): Step => {
+  const distance = MENU[to] - MENU[from];
+  return [CHANGE, `${(distance < 0 ? UP : DOWN).repeat(Math.abs(distance))}\r`];
+};
+const openOnly: Step = ["What do you want to do", "\r"];
+/** Move the ready stage from Soon (#10) to To-Do (#8). */
+const changeReady: readonly Step[] = [
+  pick("review", "mapping"), ["Use this mapping", `${DOWN}\r`], ["Stage to change", `${DOWN}${DOWN}\r`],
+  ["Bucket for ready", `${UP}${UP}\r`], ["Use this mapping", "\r"], pick("mapping", "review"),
+];
+
+async function snapshot(home: DisposableHome) {
+  const { configFile, credentialsDir } = resolveBoardPaths({ env: home.env });
+  return { config: await fs.readFile(configFile, "utf8"), credentials: (await fs.readdir(credentialsDir)).sort() };
+}
+
+it("AC-228, AC-229: saved connections come first and another setup stays available", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    await saveConnection(fake, home);
+    const before = await snapshot(home);
+    const result = await runGuide(home, [SOMETHING_ELSE, ["Where should", "\u0003"]]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Update vikunja[^\n]*127\.0\.0\.1[^\n]*WORK \(#3\), active[^]*Set up something else/);
+    assert.deepEqual(await snapshot(home), before);
+  });
+});
+
+it("AC-231, AC-240: only the mapping changes, without an address or token prompt", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const result = await guideAndCheckTokens(home, [openOnly, ...changeReady, APPLY]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /Using the saved token/);
+    assert.ok(!result.output.includes("Vikunja address") && !result.output.includes("Create a token"));
+    assert.match(result.output, /Review changes\s+ready: Soon \(#10\) → To-Do \(#8\)/);
+    const profile = (await loadBoardConfig(saved.locations.configFile))?.profiles["vikunja"];
+    assert.ok(profile?.credentialRef);
+    assert.deepEqual(profile.stageMapping, { ...saved.profile.stageMapping, ready: "8" });
+    assert.deepEqual(
+      [profile.baseUrl, profile.remoteProjectId, profile.remoteViewId, profile.access, profile.projectKey],
+      [fake.url, 3, 7, "write", "WORK"],
+    );
+    assert.deepEqual(await fs.readdir(saved.locations.credentialsDir), [`${profile.credentialRef}.secret`]);
+    assert.equal(await loadCredential(saved.locations.credentialsDir, profile.credentialRef), SAVED_TOKEN);
+  });
+});
+
+it("AC-232: a stage left unmapped stays unmapped", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const stageMapping = { ...saved.profile.stageMapping };
+    delete stageMapping.done;
+    await saveBoardConfig(saved.locations.configFile, {
+      ...saved.config, profiles: { vikunja: { ...saved.profile, stageMapping } },
+    });
+    const result = await guideAndCheckTokens(home, [
+      openOnly, pick("review", "access"), ["agents can only read", `${UP}\r`], pick("access", "review"), APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    const profile = (await loadBoardConfig(saved.locations.configFile))?.profiles["vikunja"];
+    assert.equal(profile?.access, "read");
+    assert.deepEqual(profile?.stageMapping, stageMapping);
+  });
+});
+
+it("AC-230: one of several connections is updated and becomes active", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    await runVikunjaConnectCommand({
+      baseUrl: fake.url, readToken: async () => NEW_TOKEN, project: "3", viewId: 7, profileName: "team",
+      projectKey: "TEAM", pathOptions: { env: home.env },
+    });
+    const team = (await loadBoardConfig(saved.locations.configFile))?.profiles["team"];
+    const result = await guideAndCheckTokens(home, [["What do you want to do", `${UP}\r`], ...changeReady, APPLY]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /Active board: team → vikunja/);
+    const config = await loadBoardConfig(saved.locations.configFile);
+    assert.equal(config?.activeProfile, "vikunja");
+    assert.deepEqual(config?.profiles["team"], team);
+  });
+});
+
+it("AC-233: a changed address asks for a token and never receives the saved one", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const moved = await startFakeVikunja();
+    try {
+      const result = await guideAndCheckTokens(home, [
+        openOnly, pick("review", "address"), ["Vikunja address", `${moved.url}\r`], ["API token", `${NEW_TOKEN}\r`],
+        ...selectSteps, ["Use this mapping", "\r"], pick("address", "review"), APPLY,
+      ]);
+      assert.equal(result.status, 0, result.output);
+      assert.deepEqual([...moved.state.tokens], [NEW_TOKEN]);
+      assert.equal((await loadBoardConfig(saved.locations.configFile))?.profiles["vikunja"]?.baseUrl, moved.url);
+    } finally {
+      await moved.close();
+    }
+  });
+});
+
+it("AC-234: a rejected saved token is reported and replaced", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    await fs.writeFile(`${saved.locations.credentialsDir}/${saved.credentialRef}.secret`, "revoked-token");
+    const result = await guideAndCheckTokens(home, [
+      openOnly, ["API token", `${NEW_TOKEN}\r`], [CHANGE, "\r"], APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /rejected the saved token/);
+    assert.match(result.output, /API token: replaced/);
+  });
+});
+
+it("AC-235: the token is replaced by choice", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const result = await guideAndCheckTokens(home, [
+      openOnly, pick("review", "token"), ["Create a token under", `${NEW_TOKEN}\r`], pick("token", "review"), APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /API token: replaced/);
+    const ref = (await loadBoardConfig(saved.locations.configFile))?.profiles["vikunja"]?.credentialRef;
+    assert.ok(ref);
+    assert.equal(await loadCredential(saved.locations.credentialsDir, ref), NEW_TOKEN);
+  });
+});
+
+it("AC-236: another project gets its own view, mapping and key", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const result = await guideAndCheckTokens(home, [
+      openOnly, // The menu echoes "Project", so wait for the list entry.
+      pick("review", "project"), ["Other", `${DOWN}\r`], ["Kanban view", "\r"],
+      ["Use this mapping", "\r"], pick("project", "review"), APPLY,
+    ]);
+    assert.equal(result.status, 0, result.output);
+    const profile = (await loadBoardConfig(saved.locations.configFile))?.profiles["vikunja"];
+    assert.deepEqual([profile?.remoteProjectId, profile?.remoteViewId, profile?.projectKey], [4, 17, "VK4"]);
+  });
+});
+
+it("AC-237: an unreachable server offers another address or exit", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    await saveBoardConfig(saved.locations.configFile, {
+      ...saved.config, profiles: { vikunja: { ...saved.profile, baseUrl: "http://127.0.0.1:1" } },
+    });
+    const before = await snapshot(home);
+    const result = await guideAndCheckTokens(home, [openOnly, ["cannot be reached", `${DOWN}\r`]]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Enter another address/);
+    assert.deepEqual(await snapshot(home), before);
+  });
+});
+
+it("AC-238, AC-239: nothing is written without a change or after cancelling", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    await saveConnection(fake, home);
+    const before = await snapshot(home);
+    const unchanged = await guideAndCheckTokens(home, [openOnly, [CHANGE, "\r"], ["Nothing to apply", "\u0003"]]);
+    assert.equal(unchanged.status, 1, unchanged.output);
+    for (const answer of ["\r", "\u0003"]) {
+      const result = await guideAndCheckTokens(home, [openOnly, ...changeReady, ["Apply this setup?", answer]]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /Setup cancelled/);
+    }
+    assert.deepEqual(await snapshot(home), before);
+  });
+});
+
+it("AC-240, AC-241: a replaced token file is removed only when no profile uses it", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    await saveBoardConfig(saved.locations.configFile, {
+      ...saved.config, profiles: { vikunja: saved.profile, copy: { ...saved.profile, name: "copy" } },
+    });
+    const reconnect = (profileName: string) => runVikunjaConnectCommand({
+      baseUrl: fake.url, readToken: async () => NEW_TOKEN, project: "3", viewId: 7, profileName,
+      projectKey: "WORK", pathOptions: { env: home.env },
+    });
+    await reconnect("vikunja");
+    assert.equal(await loadCredential(saved.locations.credentialsDir, saved.credentialRef), SAVED_TOKEN);
+    await reconnect("copy");
+    await assert.rejects(fs.access(`${saved.locations.credentialsDir}/${saved.credentialRef}.secret`), /ENOENT/);
+    assert.equal((await fs.readdir(saved.locations.credentialsDir)).length, 2);
+  });
+});
+
+it("AC-242: a profile changed during the review is not overwritten", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const changed = JSON.stringify({
+      ...saved.config, profiles: { vikunja: { ...saved.profile, projectKey: "OTHER" } },
+    });
+    const result = await guideAndCheckTokens(home, [
+      openOnly, ...changeReady, ["Apply this setup?", `${DOWN}\r`, saved.locations.configFile, changed],
+    ]);
+    assert.notEqual(result.status, 0, result.output);
+    assert.match(result.output, /setup plan changed/);
+    assert.equal(await fs.readFile(saved.locations.configFile, "utf8"), changed);
   });
 });
