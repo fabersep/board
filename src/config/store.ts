@@ -329,11 +329,15 @@ export async function activateProfile(
   configFile: string,
   profile: ConnectionProfile,
   previous: ConnectionProfile | undefined,
+  expectedActive?: string,
 ): Promise<void> {
   await withFileLock(configFile, async () => {
     const current = await loadBoardConfig(configFile);
     if (!isDeepStrictEqual(current?.profiles[profile.name], previous)) {
       throw new BoardError({ code: "CONFLICT", message: "The setup profile changed while Board was configuring it. Review the current configuration before retrying." });
+    }
+    if (expectedActive !== undefined && current?.activeProfile !== expectedActive) {
+      throw new BoardError({ code: "CONFLICT", message: "The confirmed setup plan changed: another board became active. Run faber-board init to review it again." });
     }
     await saveBoardConfig(configFile, {
       schemaVersion: 1,

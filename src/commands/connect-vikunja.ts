@@ -38,6 +38,8 @@ export interface VikunjaConnectOptions {
   readonly mappings?: Readonly<Record<string, string>>;
   /** Take `mappings` as the whole mapping, without suggestions. */
   readonly exactMappings?: boolean;
+  /** Refuse to activate when another profile became active since the plan was shown. */
+  readonly expectedActiveProfile?: string;
   readonly profileName?: string;
   readonly projectKey?: string;
   readonly access?: AccessMode;
@@ -331,7 +333,7 @@ export async function runVikunjaConnectCommand(
   await ensurePrivateFile(paths.auditLogFile);
   await saveCredential(paths.credentialsDir, credentialRef, token);
   try {
-    await activateProfile(paths.configFile, profile, previous);
+    await activateProfile(paths.configFile, profile, previous, options.expectedActiveProfile);
   } catch (error) {
     if (options.verifyPlan !== undefined) {
       await withFileLock(paths.configFile, async () => {
@@ -386,7 +388,7 @@ async function removeReplacedToken(paths: BoardPaths, ref: string | undefined): 
   try {
     await withFileLock(paths.configFile, async () => {
       const current = await loadBoardConfig(paths.configFile);
-      if (current === null || Object.values(current.profiles).some((saved) => saved.credentialRef === ref)) return;
+      if (current === null || Object.values(current.profiles).some((saved) => saved.credentialRef?.toLowerCase() === ref.toLowerCase())) return;
       await unlink(credentialFile(paths.credentialsDir, ref));
     });
   } catch (error) {

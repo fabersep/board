@@ -504,14 +504,20 @@ async function savedBinding(
 
 /** Open a saved connection with its token, asking only for what no longer works. */
 async function openSaved(prompts: Prompts, saved: SavedConnection, access: AccessMode): Promise<Draft | undefined> {
-  if (unencryptedNetwork(saved.baseUrl) === "remote" && !(await acceptRemoteAddress(prompts, saved.baseUrl))) return undefined;
   let baseUrl = saved.baseUrl;
+  if (unencryptedNetwork(baseUrl) === "remote" && !(await acceptRemoteAddress(prompts, baseUrl))) {
+    const address = await askAddress(prompts);
+    if (address === undefined) return undefined;
+    baseUrl = address;
+  }
   let token: string | undefined;
-  try {
-    token = await loadCredential(resolveBoardPaths().credentialsDir, saved.credentialRef ?? "");
-    print("Using the saved token.");
-  } catch (error) {
-    print(getErrorMessage(error));
+  if (baseUrl === saved.baseUrl) {
+    try {
+      token = await loadCredential(resolveBoardPaths().credentialsDir, saved.credentialRef ?? "");
+      print("Using the saved token.");
+    } catch (error) {
+      print(getErrorMessage(error));
+    }
   }
   let replacement: string | null = null;
   let session = token === undefined ? undefined : await signIn(prompts, baseUrl, token);
@@ -555,18 +561,36 @@ async function openSaved(prompts: Prompts, saved: SavedConnection, access: Acces
   };
 }
 
-/** A newly picked project or view starts from the saved choices only when it is the saved one. */
-async function rebind(prompts: Prompts, saved: SavedConnection, draft: Draft, picked: VikunjaBinding): Promise<void> {
+/**
+ * A newly picked project or view starts from the saved choices only when it is the saved one.
+ * Returns false when the user backed out, so the caller keeps the old draft.
+ */
+async function rebind(prompts: Prompts, saved: SavedConnection, draft: Draft, picked: VikunjaBinding): Promise<boolean> {
   if (!sameConnection(saved, draft.baseUrl, picked)) {
     draft.binding = picked;
     draft.key = suggestVikunjaKey(picked.project);
     draft.binding = await reviewMapping(prompts, picked, {}, false);
-    return;
+    return true;
   }
   const restored = await savedBinding(prompts, draft.http, picked.identity, saved);
-  if (restored === undefined) return;
+  if (restored === undefined) return false;
   draft.binding = restored;
   draft.key = saved.projectKey;
+  return true;
+}
+
+/** Apply a new binding only as a whole; a failure or Back leaves the draft as it was. */
+async function switchBinding(
+  prompts: Prompts, saved: SavedConnection, draft: Draft, next: Draft, pick: () => Promise<VikunjaBinding | undefined>,
+): Promise<void> {
+  try {
+    const picked = await pick();
+    if (picked !== undefined && await rebind(prompts, saved, next, picked)) Object.assign(draft, next);
+  } catch (error) {
+    if (error instanceof SetupCancelled) throw error;
+    if (prompts.signal.aborted) throw new SetupCancelled();
+    throw connectionFailure(error, next.token);
+  }
 }
 
 type Change = "review" | "mapping" | "address" | "token" | "project" | "view" | "access" | "key" | "clients" | undefined;
@@ -610,22 +634,20 @@ async function changeDraft(prompts: Prompts, saved: SavedConnection, draft: Draf
       if (accepted === undefined) return;
       next = { ...accepted, replacement: accepted.token };
     }
-    const picked = await discover(prompts, next.http, next.identity);
-    if (picked === undefined) return;
-    Object.assign(draft, { baseUrl, token: next.token, http: next.http, replacement: next.replacement });
-    await rebind(prompts, saved, draft, picked);
+    const { http, identity, token, replacement } = next;
+    await switchBinding(prompts, saved, draft, { ...draft, baseUrl, token, http, replacement }, () => discover(prompts, http, identity));
   } else if (choice === "project") {
-    const picked = await discover(prompts, draft.http, binding.identity);
-    if (picked !== undefined && (picked.project.id !== binding.project.id || picked.view.id !== binding.view.id)) {
-      await rebind(prompts, saved, draft, picked);
-    }
+    await switchBinding(prompts, saved, draft, { ...draft }, async () => {
+      const picked = await discover(prompts, draft.http, binding.identity);
+      return picked?.project.id === binding.project.id && picked.view.id === binding.view.id ? undefined : picked;
+    });
   } else if (choice === "view") {
     const views = await loadKanbanViews(draft.http, binding.project.id);
     const view = await prompts.select<(typeof views)[number] | undefined>("Kanban view", [
       ...views.map((entry) => ({ value: entry, name: entry.title, detail: `#${entry.id}` })), BACK,
     ], views.find((entry) => entry.id === binding.view.id));
     if (view === undefined || view.id === binding.view.id) return;
-    await rebind(prompts, saved, draft, await loadVikunjaBinding(draft.http, binding.project, view, binding.identity, {}));
+    await switchBinding(prompts, saved, draft, { ...draft }, () => loadVikunjaBinding(draft.http, binding.project, view, binding.identity, {}));
   }
 }
 
@@ -653,8 +675,9 @@ function updateChanges(saved: SavedConnection, active: string, draft: Draft): re
   compare("Server", saved.baseUrl, draft.baseUrl);
   if (draft.replacement !== null) changes.push("  API token: replaced");
   compare("Account", saved.identity, binding.identity);
-  if (saved.remoteProjectId !== binding.project.id) changes.push(`  Project: #${saved.remoteProjectId} → ${binding.project.title} (#${binding.project.id})`);
-  if (saved.remoteViewId !== binding.view.id) changes.push(`  Kanban view: #${saved.remoteViewId} → ${binding.view.title} (#${binding.view.id})`);
+  const moved = saved.baseUrl !== draft.baseUrl;
+  if (moved || saved.remoteProjectId !== binding.project.id) changes.push(`  Project: #${saved.remoteProjectId} → ${binding.project.title} (#${binding.project.id})`);
+  if (moved || saved.remoteViewId !== binding.view.id) changes.push(`  Kanban view: #${saved.remoteViewId} → ${binding.view.title} (#${binding.view.id})`);
   compare("Access", saved.access, draft.access);
   changes.push(...profileChanges(saved, draft.baseUrl, binding, draft.key));
   compare("Active board", active, saved.name);
@@ -708,12 +731,17 @@ async function updateConnection(prompts: Prompts, saved: SavedConnection, active
     ...(await unmappedColumnRows(draft.http, draft.binding)),
   ]);
   // Registering clients alone leaves the saved connection and its running sessions untouched.
-  if (changes.length === 0) return finish(saved.name, saved.access, draft.clients);
+  if (changes.length === 0) {
+    const current = await loadBoardConfig(resolveBoardPaths().configFile);
+    if (current?.activeProfile !== active || !isDeepStrictEqual(current.profiles[saved.name], saved)) changedPlan();
+    return finish(saved.name, saved.access, draft.clients);
+  }
   const { binding, baseUrl, token } = draft;
   const result = await runVikunjaConnectCommand({
     baseUrl, allowInsecureHttp: unencryptedNetwork(baseUrl) === "remote", readToken: async () => token,
     project: String(binding.project.id), viewId: binding.view.id, profileName: saved.name, projectKey: draft.key,
     mappings: binding.stageMapping as Record<string, string>, exactMappings: true, access: draft.access,
+    expectedActiveProfile: active,
     verifyPlan(current, previous) {
       if (!isDeepStrictEqual(bindingSnapshot(current), bindingSnapshot(binding)) || !isDeepStrictEqual(previous, saved)) changedPlan();
     },
