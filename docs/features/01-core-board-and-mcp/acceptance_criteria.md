@@ -182,6 +182,7 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-212` | `FR-03` | Show an unencrypted connection in doctor | Pending |
 | `AC-213` | `FR-03` | Refuse a redirect | Pending |
 | `AC-214` | `FR-03` | Stay readable in a narrow terminal | Pending |
+| `AC-215` | `FR-03` | Explain where to create a token | Pending |
 
 ### Deprecated scenarios
 
@@ -648,6 +649,11 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **GIVEN:** The terminal is 40 columns wide
 - **WHEN:** The user moves through a selection in the guide
 - **THEN:** Each entry is shown once with its full name readable
+
+#### Scenario AC-215: Explain where to create a token
+- **GIVEN:** The guide has accepted a Vikunja address
+- **WHEN:** The token prompt opens
+- **THEN:** The guide shows the menu path, a link to the token page on that server and the permissions the token needs
 
 ### FR-12 — Managed local installation
 
