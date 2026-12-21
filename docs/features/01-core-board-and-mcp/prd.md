@@ -14,7 +14,7 @@ last_updated: 2026-12-21
 
 > The selection and address revision (FR-03, FR-12, OQ-18–OQ-20, AC-192–AC-215 and the changed AC-112, AC-140, AC-150, AC-152, AC-181 and AC-190) was approved for implementation on 2026-12-21.
 
-> The list and diagnostics revision (FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and the changed AC-01) is proposed and awaits approval.
+> The list and diagnostics revision (FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and the changed AC-01) was approved for implementation on 2026-12-21.
 
 ## 1. Capability Scope Matrix
 
@@ -186,8 +186,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-18 | Accept plain HTTP on private addresses and leave remote plain HTTP to the user | Local servers work without certificates. Remote use needs explicit, saved consent. Replaces the HTTPS-only rule. |
 | OQ-19 | Selection by keys instead of typed numbers | One interaction for every choice. |
 | OQ-20 | Two provider choices, then the Vikunja options | A shorter first screen. |
-| OQ-21 | Proposed: offer `unmapped` as a read-only list filter | A column added later in Vikunja stays reachable without repeating setup. |
-| OQ-22 | Proposed: continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
+| OQ-21 | Offer `unmapped` as a read-only list filter | A column added later in Vikunja stays reachable without repeating setup. |
+| OQ-22 | Continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
 
 ## 8. Review & Approval Record
 
@@ -205,3 +205,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | Guided setup follow-up from the pull request review: FR-03 and AC-183–AC-191 | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | waiver | Cross-model discussion of the selection and address revision | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-21 | approval | Selection and address revision with token guidance: FR-03, FR-12, §5, §6, OQ-18–OQ-20, AC-192–AC-215 and changed AC-112, AC-140, AC-150, AC-152, AC-181, AC-190 | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-21 | waiver | Cross-model discussion of the list and diagnostics revision | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-21 | approval | List and diagnostics revision: FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and changed AC-01 | Claude Sonnet 5.6 | — | Project owner | private |
