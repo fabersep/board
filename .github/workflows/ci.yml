@@ -36,6 +36,4 @@ jobs:
         run: npm test
 
       - name: Privacy and open-source hygiene check
-        env:
-          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
         run: npm run check:privacy
