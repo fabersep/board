@@ -16,8 +16,19 @@ import { parseArgs } from "node:util";
  *   - `--denylist-file <path>` or `PRIVACY_DENYLIST_FILE` (one term per line, `#` comments ignored)
  *   - `PRIVACY_DENYLIST` (newline- or comma-separated terms, e.g. from CI secrets)
  *
+ * `--require-denylist` (used by the trusted release check) fails when no private
+ * terms are loaded or when the clone does not hold the full history, so the check
+ * cannot pass open. Output never contains denylist terms, only entry numbers.
+ *
  * Zero private identifiers are hardcoded in this repository.
  */
+
+export class PrivacyCheckSetupError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PrivacyCheckSetupError";
+  }
+}
 
 const BUILTIN_PATTERNS = [
   {
@@ -66,7 +77,7 @@ function loadDenylist(options) {
   if (filePath && filePath.trim().length > 0) {
     const resolved = path.resolve(filePath);
     if (!fs.existsSync(resolved)) {
-      throw new Error(`Denylist file not found: ${resolved}`);
+      throw new PrivacyCheckSetupError(`Denylist file not found: ${resolved}`);
     }
     const content = fs.readFileSync(resolved, "utf8");
     for (const line of content.split(/\r?\n/)) {
@@ -136,6 +147,19 @@ export function runPrivacyCheck(options = {}) {
   const denylistLower = denylist.map((t) => t.toLowerCase());
   const findings = [];
 
+  if (options.requireDenylist) {
+    if (denylist.length === 0) {
+      throw new PrivacyCheckSetupError(
+        "A private denylist is required but none was loaded: set PRIVACY_DENYLIST or pass --denylist-file with at least one term.",
+      );
+    }
+    if (runGit(repoDir, ["rev-parse", "--is-shallow-repository"]).trim() === "true") {
+      throw new PrivacyCheckSetupError(
+        "A full-history scan is required but the clone is shallow: fetch the complete history first.",
+      );
+    }
+  }
+
   // 1. Scan all tracked files
   const trackedRaw = runGit(repoDir, ["ls-files", "-z"]);
   const trackedFiles = trackedRaw.split("\0").filter((f) => f.length > 0);
@@ -158,17 +182,13 @@ export function runPrivacyCheck(options = {}) {
   }
 
   // 2. Scan full git history (all refs: author, committer, messages)
-  let logRaw = "";
-  try {
-    logRaw = runGit(repoDir, [
-      "log",
-      "--all",
-      "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e",
-    ]);
-  } catch {
-    // Empty repository with no commits yet
-    logRaw = "";
-  }
+  // A repository with no commits has nothing to scan; any other git failure must
+  // stop the check instead of passing as an empty history.
+  const commitCount = Number(runGit(repoDir, ["rev-list", "--all", "--count"]).trim());
+  const logRaw =
+    commitCount === 0
+      ? ""
+      : runGit(repoDir, ["log", "--all", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e"]);
 
   const records = logRaw.split("\x1e").filter((r) => r.trim().length > 0);
   for (const record of records) {
@@ -210,19 +230,39 @@ function main() {
       repo: { type: "string" },
       "denylist-file": { type: "string" },
       json: { type: "boolean", default: false },
+      "require-denylist": { type: "boolean", default: false },
     },
   });
 
-  const result = runPrivacyCheck({
-    repoDir: parsed.values.repo,
-    denylistFile: parsed.values["denylist-file"],
-  });
+  let result;
+  try {
+    result = runPrivacyCheck({
+      repoDir: parsed.values.repo,
+      denylistFile: parsed.values["denylist-file"],
+      requireDenylist: parsed.values["require-denylist"],
+    });
+  } catch (err) {
+    const message =
+      err instanceof PrivacyCheckSetupError
+        ? err.message
+        : "Could not read the repository or its history with git.";
+    if (parsed.values.json) {
+      process.stdout.write(`${JSON.stringify({ ok: false, error: message }, null, 2)}\n`);
+    }
+    process.stderr.write(`Privacy check ERROR: ${message}\n`);
+    process.exitCode = 2;
+    return;
+  }
 
   if (parsed.values.json) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else if (result.ok) {
+    const scope =
+      result.denylistEntries === 0
+        ? "built-in patterns only, private terms not checked"
+        : `${result.denylistEntries} denylist terms`;
     process.stdout.write(
-      `Privacy check PASSED (${result.trackedFilesScanned} tracked files, ${result.commitsScanned} commits, ${result.denylistEntries} denylist terms).\n`,
+      `Privacy check PASSED (${result.trackedFilesScanned} tracked files, ${result.commitsScanned} commits, ${scope}).\n`,
     );
   } else {
     process.stderr.write(
