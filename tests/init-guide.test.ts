@@ -723,13 +723,11 @@ it("AC-112, AC-208, AC-209: scripted setup warns on private HTTP and needs a fla
   });
 });
 
-// Saved connection update (AC-228 to AC-242). The change menu keeps the cursor on the last choice.
+// Saved connection update (AC-228 to AC-242, AC-259 to AC-262).
 const CHANGE = "What do you want to change";
 const MENU = { review: 0, mapping: 1, address: 2, token: 3, project: 4, access: 6, clients: 8 } as const;
-const pick = (from: keyof typeof MENU, to: keyof typeof MENU): Step => {
-  const distance = MENU[to] - MENU[from];
-  return [CHANGE, `${(distance < 0 ? UP : DOWN).repeat(Math.abs(distance))}\r`];
-};
+// The highlight returns to Review and apply after every change (AC-261), so each pick counts from there.
+const pick = (_from: keyof typeof MENU, to: keyof typeof MENU): Step => [CHANGE, `${DOWN.repeat(MENU[to])}\r`];
 const openOnly: Step = ["What do you want to do", "\r"];
 /** Move the ready stage from Soon (#10) to To-Do (#8). */
 const changeReady: readonly Step[] = [
@@ -995,5 +993,63 @@ it("AC-204: declining a saved remote HTTP address asks for another one", { skip:
     assert.equal(result.status, 1, result.output);
     assert.ok(!result.output.includes("Using the saved token"));
     assert.equal(fake.state.tokens.size, 0);
+  });
+});
+
+it("AC-259 to AC-262: leaving the update screen never loses changes silently", { skip: noPty }, async () => {
+  await withFake(async (fake, home) => {
+    const saved = await saveConnection(fake, home);
+    const before = await snapshot(home);
+    const makeRead: readonly Step[] = [openOnly, pick("review", "access"), ["agents can only read cards", `${UP}\r`]];
+    // AC-260: Back without changes leaves at once.
+    const plain = await guideAndCheckTokens(home, [openOnly, [CHANGE, ESC], ["What do you want to do", "\u0003"]]);
+    assert.doesNotMatch(plain.output, /Changes not applied yet/);
+    // AC-259: Back lists the changes and offers three choices.
+    const keep = await guideAndCheckTokens(home, [
+      ...makeRead, [CHANGE, ESC], ["Leave without applying?", `${DOWN}\r`], [CHANGE, "\u0003"],
+    ]);
+    assert.match(keep.output, /Changes not applied yet\s+Access: write → read/);
+    assert.match(keep.output, /Leave without applying\?.*Review and apply.*Keep editing.*Discard changes/s);
+    assert.match(keep.output, /Setup cancelled\. Your changes were not saved\./);
+    // AC-261: after a change the highlight is on Review and apply, so Enter opens the review.
+    const highlighted = await guideAndCheckTokens(home, [...makeRead, [CHANGE, "\r"], ["Apply this setup?", "\u0003"]]);
+    assert.match(highlighted.output, /Review changes\s+Access: write → read/);
+    assert.match(highlighted.output, /Your changes were not saved/);
+    // Back, then Review and apply (the first choice) goes to the review screen.
+    const review = await guideAndCheckTokens(home, [
+      ...makeRead, [CHANGE, ESC], ["Leave without applying?", "\r"], ["Apply this setup?", "\r"],
+    ]);
+    assert.match(review.output, /Review changes\s+Access: write → read/);
+    // Discard leaves without writing.
+    const discard = await guideAndCheckTokens(home, [
+      ...makeRead, [CHANGE, ESC], ["Leave without applying?", `${DOWN}${DOWN}\r`], ["What do you want to do", "\u0003"],
+    ]);
+    assert.equal(discard.status, 1, discard.output);
+    assert.doesNotMatch(discard.output, /not saved/);
+    // AC-262: Ctrl-C with changes says they were not saved.
+    const interrupted = await guideAndCheckTokens(home, [...makeRead, [CHANGE, "\u0003"]]);
+    assert.equal(interrupted.status, 1, interrupted.output);
+    assert.match(interrupted.output, /Your changes were not saved/);
+    // A selected MCP client alone is a change too.
+    const client = await guideAndCheckTokens(home, [
+      openOnly, pick("review", "clients"), ["MCP clients to connect", " \r"], [CHANGE, ESC], ["Leave without applying?", "\u0003"],
+    ]);
+    assert.match(client.output, /Changes not applied yet\s+MCP clients: Claude Code/);
+    assert.match(client.output, /Your changes were not saved/);
+    // Ctrl-C on a screen opened from the menu: a picked bucket or project is not in the draft yet.
+    const nested: readonly (readonly Step[])[] = [
+      changeReady.slice(0, 4),
+      [pick("review", "project"), ["Other", `${DOWN}\r`], ["Kanban view", "\r"]],
+    ];
+    for (const steps of nested) {
+      const result = await guideAndCheckTokens(home, [openOnly, ...steps, ["Use this mapping", "\u0003"]]);
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /Your changes were not saved/);
+    }
+    // Opening the mapping without changing it loses nothing.
+    const opened = await guideAndCheckTokens(home, [openOnly, pick("review", "mapping"), ["Use this mapping", "\u0003"]]);
+    assert.match(opened.output, /Nothing was changed/);
+    assert.deepEqual(await snapshot(home), before);
+    assert.equal(saved.profile.access, "write");
   });
 });

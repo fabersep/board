@@ -579,16 +579,19 @@ async function rebind(prompts: Prompts, saved: SavedConnection, draft: Draft, pi
   return true;
 }
 
+const UNSAVED = "Setup cancelled. Your changes were not saved. Nothing was written.";
+
 /** Apply a new binding only as a whole; a failure or Back leaves the draft as it was. */
 async function switchBinding(
   prompts: Prompts, saved: SavedConnection, draft: Draft, next: Draft, pick: () => Promise<VikunjaBinding | undefined>,
 ): Promise<void> {
+  let picked: VikunjaBinding | undefined;
   try {
-    const picked = await pick();
+    picked = await pick();
     if (picked !== undefined && await rebind(prompts, saved, next, picked)) Object.assign(draft, next);
   } catch (error) {
-    if (error instanceof SetupCancelled) throw error;
-    if (prompts.signal.aborted) throw new SetupCancelled();
+    // The draft does not hold the picked binding yet, so the caller cannot see that it is lost.
+    if (error instanceof SetupCancelled || prompts.signal.aborted) throw new SetupCancelled(picked === undefined ? "" : UNSAVED);
     throw connectionFailure(error, next.token);
   }
 }
@@ -598,7 +601,14 @@ type Change = "review" | "mapping" | "address" | "token" | "project" | "view" | 
 async function changeDraft(prompts: Prompts, saved: SavedConnection, draft: Draft, choice: Change): Promise<void> {
   const { binding } = draft;
   if (choice === "mapping") {
-    draft.binding = await reviewMapping(prompts, binding, { ...binding.stageMapping } as Record<string, string>, true, true);
+    const mapping = { ...binding.stageMapping } as Record<string, string>;
+    try {
+      draft.binding = await reviewMapping(prompts, binding, mapping, true, true);
+    } catch (error) {
+      // reviewMapping records each picked bucket in mapping before the draft holds it.
+      if (error instanceof SetupCancelled && !isDeepStrictEqual(mapping, { ...binding.stageMapping })) throw new SetupCancelled(UNSAVED);
+      throw error;
+    }
   } else if (choice === "access") {
     draft.access = await prompts.select<AccessMode>("Access", [
       { value: "read", name: "Read", detail: "agents can only read cards" },
@@ -684,16 +694,32 @@ function updateChanges(saved: SavedConnection, active: string, draft: Draft): re
   return changes;
 }
 
-/** Change a saved connection without entering it again (FR-03). */
-async function updateConnection(prompts: Prompts, saved: SavedConnection, active: string, options: GuidedOptions): Promise<number | undefined> {
-  const draft = await openSaved(prompts, saved, options.access ?? saved.access);
-  if (draft === undefined) return undefined;
-  draft.clients = options.clients ?? [];
+/** What leaving the update screen would lose: the review wording, without the active-board line. */
+function unappliedChanges(saved: SavedConnection, draft: Draft): readonly string[] {
+  return [
+    ...updateChanges(saved, saved.name, draft),
+    ...(draft.clients.length === 0 ? [] : [`  MCP clients: ${draft.clients.map((client) => clientNames[client]).join(", ")}`]),
+  ];
+}
+
+/** Back with unapplied changes asks first; returns the user's answer. */
+async function confirmLeave(prompts: Prompts, pending: readonly string[]): Promise<"review" | "edit" | "discard"> {
+  printHeading("Changes not applied yet");
+  for (const change of pending) print(change);
+  return prompts.select<"review" | "edit" | "discard">("Leave without applying?", [
+    { value: "review", name: "Review and apply" },
+    { value: "edit", name: "Keep editing" },
+    { value: "discard", name: "Discard changes", detail: "nothing is written" },
+  ]);
+}
+
+/** Edit the draft until the user wants to review it (true) or leaves (false). */
+async function editDraft(prompts: Prompts, saved: SavedConnection, active: string, draft: Draft): Promise<boolean> {
   let last: Change = "review";
   while (true) {
     printHeading(`Saved connection "${saved.name}"`);
     for (const row of draftRows(draft)) printRow(...row);
-    const choice: Change = await prompts.select<Change>("What do you want to change?", [
+    let choice: Change = await prompts.select<Change>("What do you want to change?", [
       { value: "review", name: "Review and apply" },
       { value: "mapping", name: "Stage mapping" },
       { value: "address", name: "Server address" },
@@ -705,8 +731,15 @@ async function updateConnection(prompts: Prompts, saved: SavedConnection, active
       { value: "clients", name: "MCP clients", detail: draft.clients.length === 0 ? "unchanged" : draft.clients.map((client) => clientNames[client]).join(", ") },
       BACK,
     ], last);
-    if (choice === undefined) return undefined;
-    last = choice;
+    last = "review";
+    if (choice === undefined) {
+      const pending = unappliedChanges(saved, draft);
+      if (pending.length === 0) return false;
+      const answer = await confirmLeave(prompts, pending);
+      if (answer === "discard") return false;
+      if (answer === "edit") continue;
+      choice = "review";
+    }
     if (choice !== "review") {
       try {
         await changeDraft(prompts, saved, draft, choice);
@@ -717,13 +750,30 @@ async function updateConnection(prompts: Prompts, saved: SavedConnection, active
       }
       continue;
     }
-    const changes = updateChanges(saved, active, draft);
-    if (changes.length === 0 && draft.clients.length === 0) {
+    if (updateChanges(saved, active, draft).length === 0 && draft.clients.length === 0) {
       print("Nothing to apply: the saved connection is unchanged.");
       continue;
     }
-    break;
+    return true;
   }
+}
+
+/** Change a saved connection without entering it again (FR-03). */
+async function updateConnection(prompts: Prompts, saved: SavedConnection, active: string, options: GuidedOptions): Promise<number | undefined> {
+  const draft = await openSaved(prompts, saved, options.access ?? saved.access);
+  if (draft === undefined) return undefined;
+  draft.clients = options.clients ?? [];
+  try {
+    return await applyDraft(prompts, saved, active, draft);
+  } catch (error) {
+    // Only an interrupted screen says so; a failed apply keeps its own message.
+    if (error instanceof SetupCancelled && error.message === "" && unappliedChanges(saved, draft).length > 0) throw new SetupCancelled(UNSAVED);
+    throw error;
+  }
+}
+
+async function applyDraft(prompts: Prompts, saved: SavedConnection, active: string, draft: Draft): Promise<number | undefined> {
+  if (!(await editDraft(prompts, saved, active, draft))) return undefined;
   const profile = { name: saved.name, access: draft.access, previous: saved, managed: null };
   const changes = updateChanges(saved, active, draft);
   await confirm(prompts, profile, draft.clients, "Review changes", [
@@ -872,7 +922,7 @@ export async function runGuidedInit(options: GuidedOptions): Promise<number> {
     }
   } catch (error) {
     if (!(error instanceof SetupCancelled)) throw error;
-    print("Setup cancelled. Nothing was changed.");
+    print(error.message === "" ? "Setup cancelled. Nothing was changed." : error.message);
     return 1;
   } finally {
     prompts.close();

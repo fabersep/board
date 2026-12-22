@@ -213,6 +213,10 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-240` | `FR-03` | Remove a replaced token | Pending |
 | `AC-241` | `FR-03` | Keep a shared token | Pending |
 | `AC-242` | `FR-03` | Recheck a saved connection before writing | Pending |
+| `AC-259` | `FR-03` | List unapplied changes when leaving with Back | Pending |
+| `AC-260` | `FR-03` | Leave at once with Back when nothing changed | Pending |
+| `AC-261` | `FR-03` | Highlight Review and apply after a change | Pending |
+| `AC-262` | `FR-03` | Say changes were not saved on Ctrl-C | Pending |
 | `AC-243` | `FR-02` | Read formatted card text | Pending |
 | `AC-244` | `FR-02` | Keep unformatted text as written | Pending |
 | `AC-245` | `FR-02` | Show written text the same in Vikunja | Pending |
@@ -791,9 +795,29 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **WHEN:** The saved profile changes before the user confirms
 - **THEN:** Activation stops and the changed profile is not overwritten
 
+#### Scenario AC-259: List unapplied changes when leaving with Back
+- **GIVEN:** The user changed the access of a saved connection or selected an MCP client, and has not applied it
+- **WHEN:** The user chooses Back
+- **THEN:** The changes are listed as in the review and the choices Review and apply (highlighted), Keep editing and Discard changes are offered; Discard changes leaves with nothing written
+
+#### Scenario AC-260: Leave at once with Back when nothing changed
+- **GIVEN:** Nothing on the update screen differs from the saved connection and no MCP client is selected
+- **WHEN:** The user chooses Back
+- **THEN:** The screen is left at once without a question
+
+#### Scenario AC-261: Highlight Review and apply after a change
+- **GIVEN:** The user has just changed one item of a saved connection
+- **WHEN:** The update screen is shown again
+- **THEN:** Review and apply is highlighted, not the item just changed
+
+#### Scenario AC-262: Say changes were not saved on Ctrl-C
+- **GIVEN:** The user has unapplied changes on the update screen or on a screen opened from it
+- **WHEN:** The user presses Ctrl-C
+- **THEN:** Setup stops at once, nothing is written, the message says the changes were not saved, and no token is shown
+
 Automated checks for the list and diagnostics revision are in the [list and diagnostics suite](../../../tests/list-diagnostics.test.ts) (AC-216–AC-222, AC-224–AC-227) and the [terminal setup suite](../../../tests/init-guide.test.ts) (AC-223). The Vikunja checks for AC-222, AC-224 and AC-225 use an in-process stand-in server.
 
-Automated checks for updating a saved connection (AC-228–AC-242) are in the [terminal setup suite](../../../tests/init-guide.test.ts) and use an in-process stand-in server.
+Automated checks for updating a saved connection (AC-228–AC-242, AC-259–AC-262) are in the [terminal setup suite](../../../tests/init-guide.test.ts) and use an in-process stand-in server.
 
 Automated checks for readable card text (AC-243–AC-250) are in the [readable card text suite](../../../tests/vikunja-readable-text.test.ts) and use an in-process stand-in server.
 
