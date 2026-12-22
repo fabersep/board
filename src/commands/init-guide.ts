@@ -5,7 +5,10 @@ import { resolveBoardPaths } from "../config/paths.js";
 import { DEFAULT_PROFILE_NAME, loadBoardConfig } from "../config/store.js";
 import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
 import { CANONICAL_STAGES, type AccessMode, type CanonicalStage, type ConnectionProfile, type SetupMode } from "../domain/types.js";
-import { MCP_CLIENTS, clientConfigFile, formatRegistrations, registerMcpClients, type McpClientKind } from "../mcp/clients.js";
+import { MCP_CLIENTS, clientConfigFile, clientName, formatRegistrations, isBoardRegistered, registerMcpClients, type McpClientKind } from "../mcp/clients.js";
+import { pinsOn } from "../pins/block.js";
+import { DEFAULT_PIN_IDS, PINS } from "../pins/catalog.js";
+import { applyPins, openGlobalPins, planGlobalPins, type PinFile, type PinPlan } from "../pins/files.js";
 import { STARTER_PROJECT_IDENTIFIER } from "../provisioning/bootstrap.js";
 import { getInstallMethods } from "../provisioning/methods.js";
 import { DEFAULT_MANAGED_PORT, formatProvisionHuman, runProvisionCommand } from "../provisioning/orchestrator.js";
@@ -26,6 +29,7 @@ import {
   type VikunjaBinding,
 } from "./connect-vikunja.js";
 import { formatInitHuman, runInitCommand } from "./init.js";
+import { formatPinOutcomes } from "./pins.js";
 import { BACK, createPrompts, print, printDetail, printHeading, printRow, SetupCancelled, type Choice, type Prompts } from "./prompts.js";
 
 interface GuidedOptions {
@@ -79,22 +83,57 @@ async function selectProfile(prompts: Prompts, mode: SetupMode, options: GuidedO
   }
 }
 
-const clientNames: Readonly<Record<McpClientKind, string>> = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  antigravity: "Antigravity",
-};
-
 async function selectClients(prompts: Prompts, explicit: GuidedOptions["clients"]): Promise<readonly McpClientKind[]> {
   return explicit ?? prompts.selectMany("MCP clients to connect", MCP_CLIENTS.map((client) => ({
-    value: client, name: clientNames[client], detail: clientConfigFile(client),
+    value: client, name: clientName(client), detail: clientConfigFile(client),
   })));
+}
+
+/** Choose the workflow pins for the chosen tools; nothing is written here (Feature 06, FR-03). */
+async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], access: AccessMode): Promise<readonly PinPlan[]> {
+  const tools: { client: McpClientKind; source: PinFile; on: ReadonlySet<string> }[] = [];
+  for (const client of new Set(clients)) {
+    try {
+      // A tool that already uses Board keeps its choices. A new one starts from the defaults.
+      const known = await isBoardRegistered(client);
+      const source = await openGlobalPins(client);
+      tools.push({ client, source, on: known ? pinsOn(source.block) : new Set(access === "write" ? DEFAULT_PIN_IDS : []) });
+    } catch (error) {
+      print(`${clientName(client)}: its workflow pins stay as they are. ${getErrorMessage(error)}`);
+    }
+  }
+  if (tools.length === 0) return [];
+  printHeading("Workflow pins");
+  printDetail("Pins are short rules that tell agents when to move a card. Change them later with faber-board pins.");
+  if (access === "read") print("Agents cannot move cards with read access.");
+  const marks = await prompts.checklist("Pins to turn on", PINS.map((pin) => {
+    const on = tools.filter((tool) => tool.on.has(pin.id));
+    const differs = on.length > 0 && on.length < tools.length;
+    return {
+      value: pin.id, name: pin.id, mark: differs ? "mixed" as const : on.length > 0,
+      detail: `${pin.summary}${differs ? ` (now on only in ${on.map((tool) => clientName(tool.client)).join(", ")})` : ""}`,
+    };
+  }));
+  return tools.map(({ source, on }) => {
+    const next = new Set(on);
+    for (const [id, mark] of marks) {
+      if (mark === true) next.add(id);
+      else if (mark === false) next.delete(id);
+    }
+    return planGlobalPins(source, next);
+  });
+}
+
+function pinRow({ source, on, changed }: PinPlan): Row {
+  const name = source.client === null ? "" : clientName(source.client);
+  return ["Workflow pins", `${name}: ${on.join(", ") || "none"}`, changed ? source.file : "no change"];
 }
 
 async function confirm(
   prompts: Prompts,
   profile: Awaited<ReturnType<typeof selectProfile>>,
   clients: readonly McpClientKind[],
+  pins: readonly PinPlan[],
   title: string,
   rows: readonly Row[],
 ): Promise<void> {
@@ -108,11 +147,12 @@ async function confirm(
   for (const client of new Set(clients)) {
     const options = { clients: [client], profileName: profile.name, access: profile.access, preview: true };
     try {
-      printRow("MCP client", clientNames[client], formatRegistrations(await registerMcpClients(options)).join(" ").replace(`${client}: `, ""));
+      printRow("MCP client", clientName(client), formatRegistrations(await registerMcpClients(options)).join(" ").replace(`${client}: `, ""));
     } catch (error) {
       print(`${client}: cannot plan registration for ${clientConfigFile(client)}. ${getErrorMessage(error)}`);
     }
   }
+  for (const plan of pins) printRow(...pinRow(plan));
   const apply = await prompts.select("Apply this setup?", [
     { value: false, name: "Cancel", detail: "nothing is changed" },
     { value: true, name: "Apply this setup" },
@@ -121,16 +161,28 @@ async function confirm(
   prompts.close();
 }
 
-async function finish(profileName: string, access: AccessMode, clients: readonly McpClientKind[]): Promise<number> {
+async function finish(profileName: string, access: AccessMode, clients: readonly McpClientKind[], pins: readonly PinPlan[]): Promise<number> {
   let failed = false;
+  const unregistered = new Set<McpClientKind>();
   for (const client of new Set(clients)) {
     try {
       print(formatRegistrations(await registerMcpClients({ clients: [client], profileName, access })).join("\n"));
     } catch (error) {
       failed = true;
+      unregistered.add(client);
       print(`${client}: registration failed. ${getErrorMessage(error)}`);
       print(`Retry with: faber-board mcp register --client ${client} --profile ${profileName} --access ${access}`);
     }
+  }
+  for (const plan of pins) {
+    // Pins without the tools they talk about would only confuse the agent.
+    if (plan.source.client !== null && unregistered.has(plan.source.client)) {
+      if (plan.changed) print(`Pins: not written for ${clientName(plan.source.client)}. After registering it, choose them with faber-board pins on default --client ${plan.source.client}`);
+      continue;
+    }
+    const outcome = await applyPins(plan);
+    if (outcome.status === "failed") failed = true;
+    if (outcome.status !== "unchanged") print(`Pins: ${formatPinOutcomes([outcome]).join("\n")}`);
   }
   print("\nNext: faber-board doctor\n      faber-board list\n      faber-board mcp register --help");
   return failed ? 1 : 0;
@@ -139,6 +191,7 @@ async function finish(profileName: string, access: AccessMode, clients: readonly
 async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<number> {
   const profile = await selectProfile(prompts, "embedded", options);
   const clients = await selectClients(prompts, options.clients);
+  const pins = await selectPins(prompts, clients, profile.access);
   const args = {
     profileName: profile.name,
     access: profile.access,
@@ -148,7 +201,7 @@ async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<nu
   };
   const plan = await runInitCommand({ ...args, preview: true });
   if (!plan.preview) throw new Error("Expected a SQLite setup preview.");
-  await confirm(prompts, profile, clients, "Local SQLite Setup Plan", [
+  await confirm(prompts, profile, clients, pins, "Local SQLite Setup Plan", [
     ["Profile", `${plan.profileName}, ${plan.access} access`],
     ["Project", plan.projectKey, `identity ${plan.identity}`],
     ["Database", plan.databasePath, "this computer only"],
@@ -157,7 +210,7 @@ async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<nu
     ["License", "", "SQLite is public domain (https://www.sqlite.org/copyright.html)"],
   ]);
   print(formatInitHuman(await runInitCommand(args)));
-  return finish(profile.name, profile.access, clients);
+  return finish(profile.name, profile.access, clients, pins);
 }
 
 async function discover(prompts: Prompts, http: VikunjaHttp, identity: string): Promise<VikunjaBinding | undefined> {
@@ -389,9 +442,10 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
   }
   const changes = profile.previous === undefined ? [] : profileChanges(profile.previous, baseUrl, binding, key);
   const clients = await selectClients(prompts, options.clients);
+  const pins = await selectPins(prompts, clients, profile.access);
   const locations = resolveBoardPaths();
   const unmapped = await unmappedColumnRows(http, binding);
-  await confirm(prompts, profile, clients, "Vikunja Connection Plan", [
+  await confirm(prompts, profile, clients, pins, "Vikunja Connection Plan", [
     ["Server", baseUrl, network === null ? "" : `not encrypted, ${network} address`],
     ["Project", `${binding.project.title} (#${binding.project.id}) as ${key}`],
     ["Kanban view", `${binding.view.title} (#${binding.view.id})`],
@@ -414,7 +468,7 @@ async function setupConnection(prompts: Prompts, options: GuidedOptions): Promis
     },
   }).catch((error: unknown) => { throw connectionFailure(error, token); });
   print(formatVikunjaConnectHuman(result));
-  return finish(profile.name, profile.access, clients);
+  return finish(profile.name, profile.access, clients, pins);
 }
 
 interface Draft {
@@ -698,7 +752,7 @@ function updateChanges(saved: SavedConnection, active: string, draft: Draft): re
 function unappliedChanges(saved: SavedConnection, draft: Draft): readonly string[] {
   return [
     ...updateChanges(saved, saved.name, draft),
-    ...(draft.clients.length === 0 ? [] : [`  MCP clients: ${draft.clients.map((client) => clientNames[client]).join(", ")}`]),
+    ...(draft.clients.length === 0 ? [] : [`  MCP clients: ${draft.clients.map((client) => clientName(client)).join(", ")}`]),
   ];
 }
 
@@ -728,7 +782,7 @@ async function editDraft(prompts: Prompts, saved: SavedConnection, active: strin
       { value: "view", name: "Kanban view" },
       { value: "access", name: "Access" },
       { value: "key", name: "Project key" },
-      { value: "clients", name: "MCP clients", detail: draft.clients.length === 0 ? "unchanged" : draft.clients.map((client) => clientNames[client]).join(", ") },
+      { value: "clients", name: "MCP clients", detail: draft.clients.length === 0 ? "unchanged" : draft.clients.map((client) => clientName(client)).join(", ") },
       BACK,
     ], last);
     last = "review";
@@ -776,7 +830,8 @@ async function applyDraft(prompts: Prompts, saved: SavedConnection, active: stri
   if (!(await editDraft(prompts, saved, active, draft))) return undefined;
   const profile = { name: saved.name, access: draft.access, previous: saved, managed: null };
   const changes = updateChanges(saved, active, draft);
-  await confirm(prompts, profile, draft.clients, "Review changes", [
+  const pins = await selectPins(prompts, draft.clients, draft.access);
+  await confirm(prompts, profile, draft.clients, pins, "Review changes", [
     ...(changes.length === 0 ? [["Connection", "unchanged"] as const] : changes.map((change) => ["", change] as const)),
     ...(await unmappedColumnRows(draft.http, draft.binding)),
   ]);
@@ -784,7 +839,7 @@ async function applyDraft(prompts: Prompts, saved: SavedConnection, active: stri
   if (changes.length === 0) {
     const current = await loadBoardConfig(resolveBoardPaths().configFile);
     if (current?.activeProfile !== active || !isDeepStrictEqual(current.profiles[saved.name], saved)) changedPlan();
-    return finish(saved.name, saved.access, draft.clients);
+    return finish(saved.name, saved.access, draft.clients, pins);
   }
   const { binding, baseUrl, token } = draft;
   const result = await runVikunjaConnectCommand({
@@ -797,7 +852,7 @@ async function applyDraft(prompts: Prompts, saved: SavedConnection, active: stri
     },
   }).catch((error: unknown) => { throw connectionFailure(error, token); });
   print(formatVikunjaConnectHuman(result));
-  return finish(saved.name, draft.access, draft.clients);
+  return finish(saved.name, draft.access, draft.clients, pins);
 }
 
 /** Offer the saved connections first; undefined means the user wants to set up something else. */
@@ -835,9 +890,10 @@ async function setupManaged(prompts: Prompts, mode: InstallMode, options: Guided
   const args = { mode, profileName: profile.name, access: profile.access, port };
   const preview = await runProvisionCommand({ ...args, preview: true, confirm: async () => false });
   const clients = await selectClients(prompts, options.clients);
+  const pins = await selectPins(prompts, clients, profile.access);
   const background = new Set(["Upstream", "License", "Downloads", "Storage", "Credentials"]);
   const [title = "", ...planLines] = formatProvisionHuman(preview).split("\n").filter(Boolean);
-  await confirm(prompts, profile, clients, title, [
+  await confirm(prompts, profile, clients, pins, title, [
     ...planLines.map((line): Row => {
       const [, label = "", value = ""] = /^([^:]+):\s+(.*)$/.exec(line) ?? ["", "", line];
       return background.has(label) ? [label, "", value] : [label, value];
@@ -856,7 +912,7 @@ async function setupManaged(prompts: Prompts, mode: InstallMode, options: Guided
     },
   });
   print(formatProvisionHuman(result));
-  return finish(profile.name, profile.access, clients);
+  return finish(profile.name, profile.access, clients, pins);
 }
 
 const installChoices: Readonly<Record<InstallMode, { name: string; detail: string }>> = {

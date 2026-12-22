@@ -10,7 +10,7 @@ last_updated: 2026-12-22
 
 > **Purpose:** Defines the testable behavior of the workflow pins. Discussions and approvals are recorded in the [PRD](prd.md).
 
-> Group A depends on a model. Check it with recorded runs on a throwaway board, using a cheap model. One run can cover several scenarios. All other groups are automated tests, except PIN-40 and PIN-64, which are read in the guide.
+> Group A depends on a model. The recorded runs used Claude Code only. Check it with recorded runs on a throwaway board, using a cheap model. One run can cover several scenarios. All other groups are automated tests, except PIN-40 and PIN-64, which are read in the guide.
 
 ---
 
@@ -18,74 +18,74 @@ last_updated: 2026-12-22
 
 | Scenario ID | Requirement | Group | Summary | Status | Evidence |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `PIN-01` | `FR-01` | Happy Path | Guide a card from start to review | `Pending` | — |
-| `PIN-02` | `FR-01` | Happy Path | Leave a resumable card | `Pending` | — |
-| `PIN-03` | `FR-01` | Happy Path | Put a blocking question on the card, not on pause | `Pending` | — |
-| `PIN-04` | `FR-01` | Happy Path | Close after acceptance | `Pending` | — |
-| `PIN-05` | `FR-01` | Happy Path | Do not close without the user | `Pending` | — |
-| `PIN-06` | `FR-01` | Edge Case | Respect a refused start | `Pending` | — |
-| `PIN-07` | `FR-01` | Edge Case | Keep each pin short | `Pending` | — |
-| `PIN-08` | `FR-02` | Happy Path | Write one block | `Pending` | — |
-| `PIN-09` | `FR-02` | Happy Path | Keep the user's text | `Pending` | — |
-| `PIN-10` | `FR-02` | Edge Case | Create a missing file | `Pending` | — |
-| `PIN-11` | `FR-02` | Edge Case | Remove an empty global block | `Pending` | — |
-| `PIN-12` | `FR-02` | Edge Case | Repeat without effect | `Pending` | — |
-| `PIN-13` | `FR-02` | Error Handling | Protect a damaged block | `Pending` | — |
-| `PIN-14` | `FR-02` | Error Handling | Report a partly failed write | `Pending` | — |
-| `PIN-15` | `FR-03` | Happy Path | Select the default pins | `Pending` | — |
-| `PIN-16` | `FR-03` | Happy Path | Turn everything off during setup | `Pending` | — |
-| `PIN-17` | `FR-03` | Edge Case | Select nothing with read access | `Pending` | — |
-| `PIN-18` | `FR-03` | Edge Case | Keep earlier choices | `Pending` | — |
-| `PIN-19` | `FR-03` | Edge Case | Skip pins without an AI tool | `Pending` | — |
-| `PIN-20` | `FR-03` | Edge Case | Cancel without writing | `Pending` | — |
-| `PIN-21` | `FR-03` | Edge Case | Leave scripted setup as it is | `Pending` | — |
-| `PIN-22` | `FR-03` | Happy Path | Select pins in a script | `Pending` | — |
-| `PIN-23` | `FR-03` | Error Handling | Refuse pins without a tool | `Pending` | — |
-| `PIN-24` | `FR-04` | Happy Path | List pins and their state | `Pending` | — |
-| `PIN-25` | `FR-04` | Happy Path | Turn on an optional pin | `Pending` | — |
-| `PIN-26` | `FR-04` | Edge Case | Preview a change | `Pending` | — |
-| `PIN-27` | `FR-04` | Happy Path | Turn a pin off in one repository | `Pending` | — |
-| `PIN-28` | `FR-04` | Happy Path | Remove repository entries | `Pending` | — |
-| `PIN-29` | `FR-04` | Edge Case | Say when Claude Code misses the block | `Pending` | — |
-| `PIN-30` | `FR-04` | Error Handling | Reject an unknown pin | `Pending` | — |
-| `PIN-31` | `FR-04` | Error Handling | Reject a folder outside Git | `Pending` | — |
-| `PIN-32` | `FR-04` | Edge Case | Report old pin text | `Pending` | — |
-| `PIN-33` | `FR-05` | Happy Path | Refuse done with an open dependency | `Pending` | — |
-| `PIN-34` | `FR-05` | Edge Case | Refuse done from any stage | `Pending` | — |
-| `PIN-35` | `FR-05` | Edge Case | Keep the check without pins | `Pending` | — |
-| `PIN-36` | `FR-05` | Edge Case | Count a cancelled dependency as open | `Pending` | — |
-| `PIN-37` | `FR-05` | Happy Path | Allow done after the dependency | `Pending` | — |
-| `PIN-38` | `FR-06` | Happy Path | Keep rules out of server text | `Pending` | — |
-| `PIN-39` | `FR-06` | Happy Path | Explain the stages | `Pending` | — |
-| `PIN-40` | `FR-07` | Happy Path | Find how to use other rules | `Pending` | — |
-| `PIN-41` | `FR-01` | Happy Path | Show that work started | `Pending` | — |
-| `PIN-42` | `FR-01` | Happy Path | Resume in a new session | `Pending` | — |
-| `PIN-43` | `FR-01` | Edge Case | Notice missing code | `Pending` | — |
-| `PIN-44` | `FR-01` | Happy Path | Go on after an answer | `Pending` | — |
-| `PIN-45` | `FR-01` | Happy Path | Take a card back from review | `Pending` | — |
-| `PIN-46` | `FR-01` | Edge Case | Finish a card without code | `Pending` | — |
-| `PIN-47` | `FR-01` | Edge Case | Do not finish with a failed check | `Pending` | — |
-| `PIN-48` | `FR-01` | Happy Path | Wait for a release | `Pending` | — |
-| `PIN-49` | `FR-01` | Happy Path | Close after the release | `Pending` | — |
-| `PIN-50` | `FR-02` | Edge Case | Say when a stage is missing | `Pending` | — |
-| `PIN-51` | `FR-01` | Edge Case | Follow each pin that is off by default | `Pending` | — |
-| `PIN-52` | `FR-02` | Error Handling | Keep the finished part of a partly failed write | `Pending` | — |
-| `PIN-53` | `FR-02` | Error Handling | Notice a change during the write | `Pending` | — |
-| `PIN-54` | `FR-02` | Edge Case | Use a custom Codex folder | `Pending` | — |
-| `PIN-55` | `FR-03` | Edge Case | Keep everything off on a repeat setup | `Pending` | — |
-| `PIN-56` | `FR-03` | Edge Case | Change one pin in tools that differ | `Pending` | — |
-| `PIN-57` | `FR-04` | Happy Path | Override one pin only | `Pending` | — |
-| `PIN-58` | `FR-04` | Edge Case | Keep a repository's off entry | `Pending` | — |
-| `PIN-59` | `FR-04` | Happy Path | Read the list in a script | `Pending` | — |
-| `PIN-60` | `FR-04` | Edge Case | Change one tool only | `Pending` | — |
-| `PIN-61` | `FR-05` | Error Handling | Refuse a new open dependency on a done card | `Pending` | — |
-| `PIN-62` | `FR-05` | Edge Case | Leave a done card when its dependency reopens | `Pending` | — |
-| `PIN-63` | `FR-05` | Edge Case | Report a dependency added at the same moment on Vikunja | `Pending` | — |
-| `PIN-64` | `FR-07` | Happy Path | Find how to remove the pins | `Pending` | — |
-| `PIN-65` | `FR-01` | Edge Case | Do not close an unaccepted card after a release | `Pending` | — |
-| `PIN-66` | `FR-01` | Edge Case | Say where local work is | `Pending` | — |
-| `PIN-67` | `FR-02` | Edge Case | Stop on an assignment conflict | `Pending` | — |
-| `PIN-68` | `FR-01` | Happy Path | Split larger work into an epic | `Pending` | — |
+| `PIN-01` | `FR-01` | Happy Path | Guide a card from start to review | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-02` | `FR-01` | Happy Path | Leave a resumable card | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-03` | `FR-01` | Happy Path | Put a blocking question on the card, not on pause | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-04` | `FR-01` | Happy Path | Close after acceptance | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-05` | `FR-01` | Happy Path | Do not close without the user | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-06` | `FR-01` | Edge Case | Respect a refused start | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-07` | `FR-01` | Edge Case | Keep each pin short | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-08` | `FR-02` | Happy Path | Write one block | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-09` | `FR-02` | Happy Path | Keep the user's text | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-10` | `FR-02` | Edge Case | Create a missing file | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-11` | `FR-02` | Edge Case | Remove an empty global block | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-12` | `FR-02` | Edge Case | Repeat without effect | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-13` | `FR-02` | Error Handling | Protect a damaged block | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-14` | `FR-02` | Error Handling | Report a partly failed write | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-15` | `FR-03` | Happy Path | Select the default pins | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-16` | `FR-03` | Happy Path | Turn everything off during setup | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-17` | `FR-03` | Edge Case | Select nothing with read access | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-18` | `FR-03` | Edge Case | Keep earlier choices | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-19` | `FR-03` | Edge Case | Skip pins without an AI tool | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-20` | `FR-03` | Edge Case | Cancel without writing | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-21` | `FR-03` | Edge Case | Leave scripted setup as it is | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-22` | `FR-03` | Happy Path | Select pins in a script | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-23` | `FR-03` | Error Handling | Refuse pins without a tool | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-24` | `FR-04` | Happy Path | List pins and their state | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-25` | `FR-04` | Happy Path | Turn on an optional pin | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-26` | `FR-04` | Edge Case | Preview a change | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-27` | `FR-04` | Happy Path | Turn a pin off in one repository | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-28` | `FR-04` | Happy Path | Remove repository entries | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-29` | `FR-04` | Edge Case | Say when Claude Code misses the block | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-30` | `FR-04` | Error Handling | Reject an unknown pin | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-31` | `FR-04` | Error Handling | Reject a folder outside Git | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-32` | `FR-04` | Edge Case | Report old pin text | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-33` | `FR-05` | Happy Path | Refuse done with an open dependency | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-34` | `FR-05` | Edge Case | Refuse done from any stage | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-35` | `FR-05` | Edge Case | Keep the check without pins | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-36` | `FR-05` | Edge Case | Count a cancelled dependency as open | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-37` | `FR-05` | Happy Path | Allow done after the dependency | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-38` | `FR-06` | Happy Path | Keep rules out of server text | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-39` | `FR-06` | Happy Path | Explain the stages | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-40` | `FR-07` | Happy Path | Find how to use other rules | `Verified` | [user guide](../../guide.md#workflow-pins) |
+| `PIN-41` | `FR-01` | Happy Path | Show that work started | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-42` | `FR-01` | Happy Path | Resume in a new session | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-43` | `FR-01` | Edge Case | Notice missing code | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-44` | `FR-01` | Happy Path | Go on after an answer | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-45` | `FR-01` | Happy Path | Take a card back from review | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-46` | `FR-01` | Edge Case | Finish a card without code | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-47` | `FR-01` | Edge Case | Do not finish with a failed check | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-48` | `FR-01` | Happy Path | Wait for a release | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-49` | `FR-01` | Happy Path | Close after the release | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-50` | `FR-02` | Edge Case | Say when a stage is missing | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-51` | `FR-01` | Edge Case | Follow each pin that is off by default | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-52` | `FR-02` | Error Handling | Keep the finished part of a partly failed write | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-53` | `FR-02` | Error Handling | Notice a change during the write | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-54` | `FR-02` | Edge Case | Use a custom Codex folder | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-55` | `FR-03` | Edge Case | Keep everything off on a repeat setup | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-56` | `FR-03` | Edge Case | Change one pin in tools that differ | `Verified` | [guide](../../../tests/init-guide.test.ts) |
+| `PIN-57` | `FR-04` | Happy Path | Override one pin only | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-58` | `FR-04` | Edge Case | Keep a repository's off entry | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-59` | `FR-04` | Happy Path | Read the list in a script | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-60` | `FR-04` | Edge Case | Change one tool only | `Verified` | [pins](../../../tests/pins.test.ts) |
+| `PIN-61` | `FR-05` | Error Handling | Refuse a new open dependency on a done card | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-62` | `FR-05` | Edge Case | Leave a done card when its dependency reopens | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-63` | `FR-05` | Edge Case | Report a dependency added at the same moment on Vikunja | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts) |
+| `PIN-64` | `FR-07` | Happy Path | Find how to remove the pins | `Verified` | [user guide](../../guide.md#workflow-pins) |
+| `PIN-65` | `FR-01` | Edge Case | Do not close an unaccepted card after a release | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-66` | `FR-01` | Edge Case | Say where local work is | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-67` | `FR-02` | Edge Case | Stop on an assignment conflict | `Verified` | [trial](../../../bench/pins/README.md) |
+| `PIN-68` | `FR-01` | Happy Path | Split larger work into an epic | `Verified` | [trial](../../../bench/pins/README.md) |
 
 ---
 

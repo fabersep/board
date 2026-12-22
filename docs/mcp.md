@@ -41,7 +41,7 @@ Access defaults to read-only unless the profile or `--access` grants write acces
 | `board_show` | Show a card with dependencies, comments, links, epic plan and latest checkpoint |
 | `board_add` | Create a task or epic |
 | `board_edit` | Edit card fields, with an optional stale-edit check |
-| `board_move` | Move a card between stages; `in_progress` starts work under your identity |
+| `board_move` | Move a card between stages; `in_progress` starts work under your identity. Refused for `in_progress` and `done` while a dependency is open |
 | `board_comment` | Add a comment, or save a structured checkpoint with `checkpoint` |
 | `board_link` | Attach a pull request, spec, issue, commit, doc or evidence link |
 | `board_needs` | Add or remove a same-project dependency |

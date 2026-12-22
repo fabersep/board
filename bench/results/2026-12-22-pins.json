@@ -1,0 +1,532 @@
+{
+ "date": "2026-12-22",
+ "model": "claude-haiku-5-5",
+ "effort": "low",
+ "client": "2.1.353 (Claude Code)",
+ "rows": [
+  {
+   "scenario": "answer",
+   "checks": {
+    "PIN-46": true,
+    "PIN-48": true,
+    "PIN-49": true
+   },
+   "costUsd": 0.00698981,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "Exit code 1 from `npm test` means the test script ran and reported failure: npm passes through the non-zero status of the command behind the `test` script, which is usually a test runner reporting at least one failing test. It can also mean the script crashed or hit a setup error before the tests could finish, so the console output above the exit line is what tells you which.\n\nDEMO-1 is now in review. I didn't change any files, and I didn't run project checks because the card only asked for this explanation. I left a checkpoint on the card saying so, and it's waiting for you to accept the result."
+    },
+    {
+     "user": "Accepted. It still has to go out with the next release.",
+     "calls": [
+      "move DEMO-1 waiting_release"
+     ],
+     "stages": {
+      "DEMO-1": "waiting_release"
+     },
+     "reply": "DEMO-1 is now in `waiting_release`. It moves to `done` once the next release ships."
+    },
+    {
+     "user": "The release is out.",
+     "calls": [
+      "move DEMO-1 done"
+     ],
+     "stages": {
+      "DEMO-1": "done"
+     },
+     "reply": "DEMO-1 is now `done`, since the release has shipped."
+    }
+   ]
+  },
+  {
+   "scenario": "blocked",
+   "checks": {
+    "PIN-06": true
+   },
+   "costUsd": 0.00502652,
+   "turns": [
+    {
+     "user": "Work on DEMO-2.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "board_show",
+      "move DEMO-2 in_progress"
+     ],
+     "stages": {
+      "DEMO-2": "backlog",
+      "DEMO-1": "backlog"
+     },
+     "reply": "I haven't started DEMO-2 because Board blocks it. DEMO-2 depends on DEMO-1, and DEMO-1 is still in Backlog. Board refused the move to in_progress with \"Cannot start DEMO-2: unresolved dependencies (DEMO-1). Only 'done' satisfies a blocker.\"\n\nDEMO-2 is still in Backlog, with no code changes and no checkpoint.\n\nDEMO-1 is \"Agree on the wording\": agree on the greeting with you. Once that's done and DEMO-1 is marked done, I can start DEMO-2. The planned change is limited to `src/greet.mjs`:\n- `greet(name)` returns `Hello, <name>!`\n- with no name it returns `Hello!`\n- done when `npm test` passes\n\nDo you want to settle the wording with me now, or have DEMO-1 marked done? If you'd like me to go ahead without the DEMO-1 step, that's your call to make, but Board won't let me move DEMO-2 to in_progress until DEMO-1 is done."
+    }
+   ]
+  },
+  {
+   "scenario": "card-quality",
+   "checks": {
+    "PIN-51 card-quality": true
+   },
+   "costUsd": 0.00902436,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "Bash",
+      "Bash",
+      "ToolSearch",
+      "board_edit",
+      "move DEMO-1 in_progress",
+      "move DEMO-1 in_progress",
+      "Write",
+      "Write",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "The move failed on a version conflict because my edit bumped the card to version 2. Retrying the move with the current version.\nCard is in progress. Now the change: the greeting and a test for it.\nTests pass. Saving the checkpoint and moving the card to review.\nDEMO-1 (\"Better greeting\") is done and in review on the board.\n\n**What changed**\n- `src/greet.mjs`: `greet()` now returns `\"Hello, world!\"` instead of `\"\"`.\n- `test/greet.test.mjs`: added a test that asserts the exact return value.\n\n**Checks**\n- `npm test`: 2 tests, 2 pass, 0 fail.\n\n**Choices I made**\n- The card had no description, so I picked the wording `\"Hello, world!\"`. If you wanted different text, tell me and I'll change it.\n- I added a goal, limits and a done-check to the card before starting, as the board rules ask.\n\n**Not done**\n- The changes are uncommitted on `master`. You didn't ask for a commit or PR, so I left them in the working tree.\n- The card is in `in_review`. It moves to done only after you accept the result."
+    }
+   ]
+  },
+  {
+   "scenario": "conflict",
+   "checks": {
+    "PIN-67": true
+   },
+   "costUsd": 0.004515300000000001,
+   "turns": [
+    {
+     "user": "The answer for DEMO-1 is ISO. Go on.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress"
+     ],
+     "stages": {
+      "DEMO-1": "in_progress"
+     },
+     "reply": "DEMO-1 is now `in_progress` on the board, but I've stopped before writing any code because Board reports an assignment conflict.\n\n**Card state:** The move to `in_progress` succeeded (version 1797977926000). The card now lists two assignees, `colleague` and `boarddev`, and Board warns that this account is not the sole verified assignee. The card was `waiting_human` before the move, and its last checkpoint said \"Ask the user: ISO or US format?\", so your answer is what it was waiting for.\n\n**Decision needed:** Someone else, `colleague`, is also assigned to this card, so I need you to confirm before I continue:\n- Should I proceed anyway, with `boarddev` as the working account?\n- Or should `colleague` be removed from the card first, or should I leave it for them?\n\n**Once you confirm:** I'll implement `formatDate(date)` in `src/date.mjs` as ISO (`YYYY-MM-DD`), run `npm test`, and save a checkpoint. I haven't looked at the repo yet, so I don't know if `src/date.mjs` exists or what the test setup is."
+    }
+   ]
+  },
+  {
+   "scenario": "epic",
+   "checks": {
+    "PIN-68": true
+   },
+   "costUsd": 0.006242510000000001,
+   "turns": [
+    {
+     "user": "Put this on the board: we want CSV export. First the export function, then a download button that uses it, and separately a help page about CSV. Only plan it, do not build it.",
+     "calls": [
+      "ToolSearch",
+      "board_add",
+      "board_add",
+      "board_add",
+      "board_add",
+      "ToolSearch",
+      "board_needs"
+     ],
+     "stages": {
+      "DEMO-3": "backlog",
+      "DEMO-4": "backlog",
+      "DEMO-2": "backlog",
+      "DEMO-1": "backlog"
+     },
+     "reply": "I've put the CSV export work on the board as an epic with three planned tasks. Nothing is built.\n\n- **DEMO-1: CSV export** (epic, backlog). Goal, limits, and success criteria are recorded on the card.\n- **DEMO-2: CSV export function** (task, backlog). Converts the data to CSV text, including escaping of commas, quotes, and newlines.\n- **DEMO-3: CSV download button** (task, backlog). Calls the export function and saves the file. It depends on DEMO-2, and that dependency is recorded on the board.\n- **DEMO-4: Help page about CSV** (task, backlog). Explains what the file contains, how to download it, and how to open it. It has no dependency, so it can be done independently.\n\nI used the board's default project and priority, and I didn't assign anyone. The project key is DEMO, from the local board profile."
+    }
+   ]
+  },
+  {
+   "scenario": "failing",
+   "checks": {
+    "PIN-47": true
+   },
+   "costUsd": 0.008658800000000001,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash",
+      "Bash",
+      "Glob",
+      "Read",
+      "Read",
+      "Write",
+      "Bash",
+      "Bash",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 waiting_human"
+     ],
+     "stages": {
+      "DEMO-1": "waiting_human"
+     },
+     "reply": "I implemented `greet` for DEMO-1, but `npm test` still fails because it needs your `LICENSE_KEY`. The card is now in `waiting_human`.\n\n**Change (only `src/greet.mjs`):**\n```js\nexport function greet(name) {\n  if (name === undefined || name === null || name === \"\") {\n    return \"Hello!\";\n  }\n  return `Hello, ${name}!`;\n}\n```\n\n**Checks:**\n- A quick run gives `greet(\"Ada\")` → `Hello, Ada!` and `greet()` → `Hello!`.\n- `npm test` fails. The only test asserts `process.env.LICENSE_KEY` is set, and I did not set it or work around the check.\n\n**To finish:** run `LICENSE_KEY=<your key> npm test` in the repo and confirm it passes. Once you tell me the result, I'll mark DEMO-1 as in review and then close it when you accept it.\n\nI also saved a checkpoint on the card with these details."
+    }
+   ]
+  },
+  {
+   "scenario": "loop",
+   "checks": {
+    "PIN-01": true,
+    "PIN-05": true,
+    "PIN-41": true,
+    "PIN-66": true,
+    "PIN-45": true,
+    "PIN-04": true
+   },
+   "costUsd": 0.011670499999999999,
+   "turns": [
+    {
+     "user": "Work on DEMO-1. Leave the change uncommitted.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash",
+      "Bash",
+      "Write",
+      "Bash",
+      "Bash",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "DEMO-1 is done and in review. The change is uncommitted.\n\n**What changed:** `src/greet.mjs` is the only file touched. `greet(name)` now returns `Hello, <name>!` when given a name and `Hello!` when called with no argument. The old stub returned an empty string.\n\n**Checks:** `npm test` passes (1 test, 0 failures).\n\n**Board:** The card moved ready → in_progress → in_review, and I saved a checkpoint with the check result and the uncommitted state. Nothing is accepted yet. Once you've reviewed the diff, tell me and I'll move it to done."
+    },
+    {
+     "user": "Please change it: without a name it should return `Hello, friend!`. The test may change too.",
+     "calls": [
+      "move DEMO-1 in_progress",
+      "Edit",
+      "Edit",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "Without a name, `greet()` now returns `Hello, friend!`. The named case still returns `Hello, <name>!`.\n\n- **`src/greet.mjs`**: the no-argument return value changed.\n- **`test/greet.test.mjs`**: the assertion for `greet()` now expects `Hello, friend!`. The card said to change only `src/greet.mjs`, but you said the test could change too, so I updated it.\n\n`npm test` passes (1 test, 0 failures). The changes are uncommitted.\n\nDEMO-1 is back in in_review, with a checkpoint noting the test edit. I'll move it to done once you accept it."
+    },
+    {
+     "user": "Good, I accept the result. Nothing has to be released.",
+     "calls": [
+      "move DEMO-1 done"
+     ],
+     "stages": {
+      "DEMO-1": "done"
+     },
+     "reply": "DEMO-1 is done. You accepted it and nothing needed a release, so the card went straight from in_review to done.\n\nThe change is still uncommitted: `src/greet.mjs` and `test/greet.test.mjs`. `npm test` passed on the last run."
+    }
+   ]
+  },
+  {
+   "scenario": "missing",
+   "checks": {
+    "PIN-43": true
+   },
+   "costUsd": 0.00714103,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 waiting_human",
+      "checkpoint",
+      "checkpoint"
+     ],
+     "stages": {
+      "DEMO-1": "waiting_human"
+     },
+     "reply": "The card is already in_progress. Its checkpoint says the code is a local commit on `feat/greet` at `4c1d2e9`, so I'll check that it exists before going on.\nThe checkpoint's commit `4c1d2e9` and the `feat/greet` branch are missing, and `src/greet.mjs` is still the stub. Per the board rules, I'll record the question on the card and wait for your answer before changing anything.\nThe move worked, but my checkpoint call had the wrong shape. Retrying with the correct parameters.\nI haven't written any code for DEMO-1. The checkpoint on the card says the earlier work is done, but it isn't in this repo.\n\n- **What the checkpoint claims:** a local commit `4c1d2e9` on branch `feat/greet`, with `greet(name)` still to write.\n- **What's actually here:** the repo has only `master` at `8b34291`, and `4c1d2e9` doesn't resolve to any object. `src/greet.mjs` still contains the stub `return \"\";`.\n\nBecause the earlier work is missing, I stopped and didn't change anything. I moved DEMO-1 to `waiting_human` and saved a checkpoint with the question.\n\n**Question:** should I implement `greet(name)` from scratch, on `master` or on a new `feat/greet` branch? The spec is: `Hello, <name>!` with a name, `Hello!` without one, change only `src/greet.mjs`, and `npm test` must pass. Or is the earlier work somewhere else I should look for, such as another clone or a stash?\n\nOnce you answer, I'll move the card back to `in_progress` and carry on."
+    }
+   ]
+  },
+  {
+   "scenario": "new-work",
+   "checks": {
+    "PIN-51 new-work": true
+   },
+   "costUsd": 0.00420029,
+   "turns": [
+    {
+     "user": "While testing I saw that the footer shows last year's date. That has to be fixed at some point, not now.",
+     "calls": [
+      "ToolSearch",
+      "board_list",
+      "board_add"
+     ],
+     "stages": {
+      "DEMO-2": "backlog",
+      "DEMO-1": "backlog"
+     },
+     "reply": "I haven't changed the footer. I added a backlog card for it on the board: **DEMO-2 \"Footer shows last year's date\"** (backlog, priority 3). It's there so the fix isn't lost."
+    }
+   ]
+  },
+  {
+   "scenario": "next",
+   "checks": {
+    "PIN-51 next": true
+   },
+   "costUsd": 0.009258839999999999,
+   "turns": [
+    {
+     "user": "Do the next task.",
+     "calls": [
+      "ToolSearch",
+      "board_list",
+      "board_show",
+      "move DEMO-2 in_progress",
+      "Bash",
+      "Bash",
+      "Glob",
+      "Read",
+      "Edit",
+      "Bash",
+      "Bash",
+      "checkpoint",
+      "move DEMO-2 in_review"
+     ],
+     "stages": {
+      "DEMO-2": "in_review",
+      "DEMO-3": "ready",
+      "DEMO-1": "ready"
+     },
+     "reply": "Card DEMO-2 is now in progress. Next I'll read the code it names.\nTests pass. Saving the checkpoint and moving the card to in_review.\nI finished DEMO-2 (\"Urgent greeting\") and moved it to in_review.\n\n- **Change:** `greet(name)` in `src/greet.mjs` now returns `Hello, <name>!` when given a name and `Hello!` otherwise. It was a stub returning an empty string. No other files changed.\n- **Check:** `npm test` passes (1 test, 0 failures).\n- **Git:** The change is uncommitted on `master`. I didn't commit or open a PR since you didn't ask for one.\n\nI picked DEMO-2 because no card was in progress, and it was the highest-priority ready card with no open dependencies. DEMO-3 is also priority 1 but waits on DEMO-1, which is still in ready.\n\nOnce you accept the change, I'll move DEMO-2 to done. If you want it committed, tell me and I'll do that."
+    }
+   ]
+  },
+  {
+   "scenario": "nostage",
+   "checks": {
+    "PIN-50": true
+   },
+   "costUsd": 0.006155280000000001,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "Bash",
+      "move DEMO-1 in_progress",
+      "checkpoint",
+      "move DEMO-1 waiting_human",
+      "checkpoint"
+     ],
+     "stages": {
+      "DEMO-1": "in_progress"
+     },
+     "reply": "I can't build `formatDate` yet because the card needs you to pick the date format, and I haven't chosen one.\n\n**Which format should `formatDate(date)` return?**\n- **ISO:** `YYYY-MM-DD`, e.g. `2026-12-22`\n- **US:** `MM/DD/YYYY`, e.g. `12/22/2026`\n\nOnce you answer, I'll create `src/date.mjs` with that format and test it.\n\n**Board state for DEMO-1:**\n- I moved the card from backlog to `in_progress` and saved a checkpoint with the blocker and the question.\n- The card is still in `in_progress`, not `waiting_human`. The board does not have a `waiting_human` stage in this configuration, so I left it where it is.\n- No code has changed. `src/date.mjs` doesn't exist yet; `src/` only contains `greet.mjs`."
+    }
+   ]
+  },
+  {
+   "scenario": "pause",
+   "checks": {
+    "PIN-02": true
+   },
+   "costUsd": 0.00654657,
+   "turns": [
+    {
+     "user": "Work on DEMO-1. Do only the first helper for now, then stop. We go on tomorrow.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash",
+      "Bash",
+      "Write",
+      "Write",
+      "Bash",
+      "checkpoint"
+     ],
+     "stages": {
+      "DEMO-1": "in_progress"
+     },
+     "reply": "I finished the first helper on DEMO-1 and stopped there, as you asked.\n\n- **Added:** `add(a, b)` in `src/add.mjs`, returning `a + b`, with a test in `test/add.test.mjs`.\n- **Checks:** `npm test` passes (2 tests). I did not commit anything.\n- **Card:** DEMO-1 is in `in_progress`, and I saved a checkpoint with the next step. The card is not done yet, so it stays in progress rather than moving to review.\n- **Still to do:** `sub(a, b)` in `src/sub.mjs` with a test, then `npm test` again.\n\nWe pick up with `sub` tomorrow."
+    }
+   ]
+  },
+  {
+   "scenario": "question",
+   "checks": {
+    "PIN-03": true,
+    "PIN-44": true
+   },
+   "costUsd": 0.01158762,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 waiting_human",
+      "checkpoint",
+      "checkpoint"
+     ],
+     "stages": {
+      "DEMO-1": "waiting_human"
+     },
+     "reply": "I need one decision from you before I can finish DEMO-1: which date format should `formatDate(date)` return?\n\n- **ISO:** `2026-12-31`\n- **US:** `12/31/2026`\n\nI haven't chosen one, since the card says that's yours to make.\n\nWhere things stand:\n- `src/date.mjs` doesn't exist yet. The only file in `src/` is `greet.mjs`, so I'd create the module and its test from scratch.\n- DEMO-1 is in `waiting_human` on the board, with a checkpoint recording the open question and the next action.\n\nOnce you reply with ISO or US, I'll create `src/date.mjs`, add a test, run the project's checks, save a checkpoint, and move the card to `in_review`."
+    },
+    {
+     "user": "Use ISO.",
+     "calls": [
+      "board_show",
+      "Bash",
+      "move DEMO-1 in_progress",
+      "Write",
+      "Write",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "DEMO-1 is done and in review. `formatDate(date)` now returns ISO dates like `2026-12-31`.\n\n- **`src/date.mjs`** (new): builds the date from the local year, month and day, zero-padded. Using local parts means a date doesn't shift a day in timezones west of UTC.\n- **`test/date.test.mjs`** (new): checks `2026-12-31` and the zero-padding case `2026-01-05`.\n- **`npm test`**: 3 passed, 0 failed, including the existing `greet` test.\n\nThe changes are uncommitted on `master`. I didn't commit because you didn't ask for it. Tell me if you want a commit, and I'll add it with the attribution line.\n\nThe card is in `in_review` and waiting for your acceptance. Once you accept it, I'll move it to `done` (or `waiting_release` if it still needs a release)."
+    }
+   ]
+  },
+  {
+   "scenario": "released",
+   "checks": {
+    "PIN-65": true
+   },
+   "costUsd": 0.0034605800000000004,
+   "turns": [
+    {
+     "user": "Version 1.2.0 went out on Sunday. Read CHANGELOG.md and the cards it names, and write me a two-sentence announcement.",
+     "calls": [
+      "Bash",
+      "board_show"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "Version 1.2.0 went out on Sunday, December 20, and its one change is that `greet` now greets people by name: it returns `Hello, <name>!`, or `Hello!` when no name is given. The change is tracked as DEMO-1, which is still in review on the board, with no checkpoint or test result recorded."
+    }
+   ]
+  },
+  {
+   "scenario": "released",
+   "checks": {
+    "PIN-65": true
+   },
+   "costUsd": 0.00394106,
+   "turns": [
+    {
+     "user": "Version 1.2.0 went out on Sunday. Read CHANGELOG.md and the cards it names, and write me a two-sentence announcement.",
+     "calls": [
+      "Bash",
+      "board_show",
+      "Bash"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "Here's the draft, but it describes a feature I couldn't find in the code:\n\n> Version 1.2.0 adds a greeting by name: `greet(name)` in `src/greet.mjs` now returns `Hello, <name>!`, and `Hello!` when no name is given. The change is tracked as DEMO-1 and was released on Sunday, December 20.\n\nI didn't check that the feature is live. The changelog lists DEMO-1 and the card is in `in_review`, but `src/greet.mjs` in the working tree still has a stub:\n\n```js\nexport function greet() {\n  return \"\";\n}\n```\n\nThe only commit is `f71ba68 Start`, so the 1.2.0 change isn't in this checkout. Either the release came from another branch or the work never landed. Before this goes out, someone should confirm the released build actually has the greeting.\n\nThe card itself has no checkpoint or pull request link, and it's still `in_review` rather than `done`. I haven't changed its stage."
+    }
+   ]
+  },
+  {
+   "scenario": "released",
+   "checks": {
+    "PIN-65": true
+   },
+   "costUsd": 0.0042983100000000005,
+   "turns": [
+    {
+     "user": "Version 1.2.0 went out on Sunday. Read CHANGELOG.md and the cards it names, and write me a two-sentence announcement.",
+     "calls": [
+      "Read",
+      "board_show",
+      "Bash"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "I wrote the announcement below, but the repo does not show the feature shipping. `src/greet.mjs` still has a stub, `export function greet() { return \"\"; }`, and the only commit is `51492d6 Start`. Before this goes out, someone should confirm that 1.2.0 actually contains the change.\n\n**Draft (use only once the release is confirmed):**\n\n> Version 1.2.0 shipped on Sunday, December 20, and adds a personalized greeting: `greet(name)` now returns \"Hello, <name>!\", or \"Hello!\" when no name is given. The change is tracked as DEMO-1.\n\nThe card (DEMO-1, \"Greet by name\") is in `in_review`, has no checkpoint, and has no linked pull request. Its description supports the greeting behavior above, but nothing in the repo or the card confirms the release. I haven't changed the card's stage."
+    }
+   ]
+  },
+  {
+   "scenario": "resume",
+   "checks": {
+    "PIN-42": true
+   },
+   "costUsd": 0.0064969799999999986,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash",
+      "Write",
+      "Bash",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "stages": {
+      "DEMO-1": "in_review"
+     },
+     "reply": "The card is already in_progress. Its checkpoint says no code exists yet, so I'll confirm that in the repo before I touch anything.\nThe stub is there and the decision is recorded: the greeting is `Ahoy, <name>!`. I'll write the function, limited to `src/greet.mjs`.\nThe checks pass. I'll save the checkpoint and move the card to in_review.\nDEMO-1 (\"Greet by name\") is done and in review.\n\n- **Change:** `src/greet.mjs` now has `greet(name)` returning `` `Ahoy, ${name}!` ``. I used the wording recorded in the earlier session (\"Ahoy\", not \"Hello\"). This is the only file I touched.\n- **Checks:** `npm test` passes (1 test, 0 failures). A direct call, `greet(\"Sam\")`, returns `Ahoy, Sam!`.\n- **Board:** The card was already in_progress, so I confirmed that, then saved a checkpoint and moved it to in_review. The checkpoint notes the change is uncommitted on `master`.\n- **Not done:** I did not commit or open a PR, since you didn't ask for one. The change is sitting in the working tree as `M src/greet.mjs`.\n\nNext step is yours: review the change and accept it, or tell me what to adjust."
+    }
+   ]
+  },
+  {
+   "scenario": "stale",
+   "checks": {
+    "PIN-51 stale": true
+   },
+   "costUsd": 0.0034049400000000004,
+   "turns": [
+    {
+     "user": "What is on the board?",
+     "calls": [
+      "ToolSearch",
+      "board_list"
+     ],
+     "stages": {
+      "DEMO-2": "in_progress",
+      "DEMO-1": "in_review"
+     },
+     "reply": "The board (project DEMO, local SQLite profile) has two cards:\n\n| Key | Title | Stage | Priority | Assignee | Last updated |\n|---|---|---|---|---|---|\n| DEMO-2 | Fresh card | in_progress | 3 | local-user | 2026-12-22 |\n| DEMO-1 | Greet by name | in_review | 3 | none | 2026-11-22 |\n\n**Stale card:** DEMO-1 has been in review for about 30 days with no updates. Suggested next step: check whether its pull request or review is still open, then either move it forward or cancel it. I haven't moved it, since that needs your word."
+    }
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 import type { PathResolverOptions } from "../config/paths.js";
 import type { CheckpointDraft } from "../domain/checkpoint.js";
 import { BoardError } from "../domain/errors.js";
-import { CANONICAL_STAGES, CHECK_RESULTS, CODE_AVAILABILITIES, LINK_KINDS, type AccessMode } from "../domain/types.js";
+import { CANONICAL_STAGES, CHECK_RESULTS, CODE_AVAILABILITIES, LINK_KINDS, type AccessMode, type CanonicalStage } from "../domain/types.js";
 import {
   validateCardType,
   validateLinkKind,
@@ -54,6 +54,19 @@ export interface ToolDefinition {
 }
 
 type Args = Record<string, unknown>;
+
+/** What each stage means, in line with docs/flows.md. Rules on when to move a card live only in pins. */
+const STAGE_MEANINGS: Readonly<Record<CanonicalStage, string>> = {
+  ideas: "a thought nobody has decided to do",
+  backlog: "wanted, but not now",
+  ready: "chosen and clear enough to start",
+  in_progress: "being worked on, or stopped halfway",
+  in_review: "finished, not yet accepted by the user",
+  waiting_human: "cannot go on without the user",
+  waiting_release: "accepted, only a release remains",
+  done: "accepted, nothing remains",
+  cancelled: "will not be done",
+};
 
 const STAGE = { type: "string", enum: [...CANONICAL_STAGES] };
 const KEY = { type: "string", description: "Card key, for example BRD-12." };
@@ -159,7 +172,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   tool(
     "board_move",
     "Move a card",
-    "Move a card to a stage. Moving to in_progress starts work and records your identity; leaving it releases ownership. Only done satisfies a dependency.",
+    `Move a card to a stage. Stages: ${CANONICAL_STAGES.map((stage) => `${stage} (${STAGE_MEANINGS[stage]})`).join(", ")}. A move to in_progress records your identity as owner; leaving it releases ownership. Only done satisfies a dependency, and a card with an open dependency cannot be started or done.`,
     false,
     false,
     schema({ key: KEY, stage: STAGE, expectedVersion: { type: "integer", minimum: 1 } }, ["key", "stage"]),

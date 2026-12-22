@@ -698,7 +698,7 @@ export async function runNeedsCommand(
       dependsOnKey,
       changed: guarded.value.changed,
       card: guarded.value.card,
-      warnings: guarded.warnings,
+      warnings: withCardWarnings(guarded.value.card, guarded.warnings),
     };
   } finally {
     await ctx.provider.close();

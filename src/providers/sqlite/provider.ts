@@ -9,6 +9,7 @@ import {
   summarizeCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
+import { blockedMoveText, openBlockerOnDoneText, type DependencyGate } from "../../domain/dependencies.js";
 import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
   ACTIVE_STAGES,
@@ -1043,44 +1044,13 @@ export class LocalSqliteProvider implements BoardProvider {
           });
         }
 
-        const depRows = db
-          .prepare(
-            `SELECT d.depends_on_key, c.stage, c.native_column
-             FROM card_dependencies d
-             JOIN cards c ON c.key = d.depends_on_key
-             WHERE d.card_key = ?
-             ORDER BY d.depends_on_key ASC`,
-          )
-          .all(safeKey) as unknown as {
-          depends_on_key: string;
-          stage: string | null;
-          native_column: string;
-        }[];
-
-        const unresolved = depRows
-          .filter((dep) => {
-            const depStage =
-              resolveStageForColumn(dep.native_column, input.stageMapping) ?? dep.stage;
-            return depStage !== "done";
-          })
-          .map((dep) => dep.depends_on_key);
-
-        if (unresolved.length > 0) {
-          throw new BoardError({
-            code: "CONFLICT",
-            message: `Cannot start "${safeKey}": unresolved dependencies (${unresolved.join(", ")}). Only "done" satisfies a blocker.`,
-            details: {
-              cardKey: safeKey,
-              unresolvedDependencies: unresolved,
-            },
-          });
-        }
-
+        this.assertDependenciesDone(db, safeKey, input.stageMapping, "in_progress");
         nextAssignee = input.actorIdentity;
       } else if (currentStage === "in_progress") {
         // Release active ownership when leaving in_progress (FR-06).
         nextAssignee = null;
       }
+      if (toStage === "done") this.assertDependenciesDone(db, safeKey, input.stageMapping, "done");
 
       db.prepare(
         `UPDATE cards
@@ -1214,7 +1184,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
       const changed =
         input.action === "add"
-          ? this.insertDependency(db, existing, blockerKey, now)
+          ? this.insertDependency(db, existing, blockerKey, now, stageMapping)
           : this.deleteDependency(db, safeKey, blockerKey);
 
       if (changed) {
@@ -1237,16 +1207,40 @@ export class LocalSqliteProvider implements BoardProvider {
     });
   }
 
+  /** Only `done` satisfies a dependency, at a start and at a move to `done` (AC-71, PIN-33). */
+  private assertDependenciesDone(db: DatabaseSync, cardKey: string, stageMapping: StageMapping, gate: DependencyGate): void {
+    const rows = db
+      .prepare(
+        `SELECT d.depends_on_key, c.stage, c.native_column
+         FROM card_dependencies d
+         JOIN cards c ON c.key = d.depends_on_key
+         WHERE d.card_key = ?
+         ORDER BY d.depends_on_key ASC`,
+      )
+      .all(cardKey) as unknown as { depends_on_key: string; stage: string | null; native_column: string }[];
+    const unresolved = rows
+      .filter((row) => (resolveStageForColumn(row.native_column, stageMapping) ?? row.stage) !== "done")
+      .map((row) => row.depends_on_key);
+    if (unresolved.length === 0) return;
+    const { start, hint } = blockedMoveText(cardKey, gate, unresolved);
+    throw new BoardError({
+      code: "CONFLICT",
+      message: `${start}: unresolved dependencies (${unresolved.join(", ")}). Only "done" satisfies a blocker.${hint}`,
+      details: { cardKey, unresolvedDependencies: unresolved },
+    });
+  }
+
   /** Add a same-project dependency unless it already exists; reject cycles (AC-71). */
   private insertDependency(
     db: DatabaseSync,
-    card: Pick<CardRow, "key" | "project_key">,
+    card: Pick<CardRow, "key" | "project_key" | "stage" | "native_column">,
     blockerKey: string,
     now: string,
+    stageMapping: StageMapping,
   ): boolean {
     const blocker = db
-      .prepare("SELECT key, project_key FROM cards WHERE key = ?")
-      .get(blockerKey) as { key: string; project_key: string } | undefined;
+      .prepare("SELECT key, project_key, stage, native_column FROM cards WHERE key = ?")
+      .get(blockerKey) as Pick<CardRow, "key" | "project_key" | "stage" | "native_column"> | undefined;
     if (blocker === undefined) {
       throw new BoardError({
         code: "NOT_FOUND",
@@ -1283,6 +1277,16 @@ export class LocalSqliteProvider implements BoardProvider {
         code: "CONFLICT",
         message: `Adding "${blockerKey}" as a blocker of "${card.key}" would create a dependency cycle.`,
         details: { cardKey: card.key, dependsOnKey: blockerKey },
+      });
+    }
+
+    const isDone = (row: Pick<CardRow, "stage" | "native_column">): boolean =>
+      (resolveStageForColumn(row.native_column, stageMapping) ?? row.stage) === "done";
+    if (isDone(card) && !isDone(blocker)) {
+      throw new BoardError({
+        code: "CONFLICT",
+        message: openBlockerOnDoneText(card.key, blockerKey),
+        details: { cardKey: card.key, unresolvedDependencies: [blockerKey] },
       });
     }
 

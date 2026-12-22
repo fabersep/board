@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
-import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readSharedFile, writeSharedFile } from "../config/shared-files.js";
 import { BoardError } from "../domain/errors.js";
 import type { AccessMode } from "../domain/types.js";
 
@@ -21,6 +20,16 @@ import type { AccessMode } from "../domain/types.js";
 export const MCP_CLIENTS = ["claude-code", "codex", "antigravity"] as const;
 export type McpClientKind = (typeof MCP_CLIENTS)[number];
 export const MCP_ENTRY_NAME = "faber-board";
+
+const CLIENT_NAMES: Readonly<Record<McpClientKind, string>> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
+
+export function clientName(client: McpClientKind): string {
+  return CLIENT_NAMES[client];
+}
 
 export interface McpEntry {
   readonly command: string;
@@ -55,14 +64,14 @@ export function parseMcpClient(raw: string): McpClientKind {
   });
 }
 
-function home(options: Pick<RegisterOptions, "env" | "homedir">): string {
+export function clientHome(options: Pick<RegisterOptions, "env" | "homedir">): string {
   const env = options.env ?? process.env;
   return options.homedir ?? env["HOME"] ?? env["USERPROFILE"] ?? os.homedir();
 }
 
 export function clientConfigFile(client: McpClientKind, options: Pick<RegisterOptions, "env" | "homedir"> = {}): string {
   const env = options.env ?? process.env;
-  const h = home(options);
+  const h = clientHome(options);
   switch (client) {
     case "claude-code":
       return path.join(h, ".claude.json");
@@ -83,34 +92,6 @@ export function boardMcpEntry(options: RegisterOptions): McpEntry {
     args: [path.resolve(cli), "mcp", "--profile", options.profileName, "--access", options.access],
     env: boardHome !== undefined && boardHome.length > 0 ? { FABER_BOARD_HOME: path.resolve(boardHome) } : {},
   };
-}
-
-async function readIfExists(file: string): Promise<string | null> {
-  try {
-    if (!(await fs.lstat(file)).isFile()) {
-      throw new BoardError({ code: "CONFIG_INVALID", message: `Not a regular MCP client config file: ${file}. It was left unchanged.` });
-    }
-    return await fs.readFile(file, "utf8");
-  } catch (err: unknown) {
-    if (err instanceof BoardError) throw err;
-    if ((err as { code?: unknown }).code === "ENOENT") return null;
-    throw new BoardError({ code: "STORAGE_ERROR", message: `Cannot read MCP client configuration ${file}.`, cause: err });
-  }
-}
-
-async function writePreservingMode(file: string, content: string, expected: string | null): Promise<void> {
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const mode = expected === null ? 0o600 : (await fs.lstat(file)).mode & 0o777;
-  const tmp = `${file}.faber-board-${randomUUID()}.tmp`;
-  await fs.writeFile(tmp, content, { mode, flag: "wx" });
-  try {
-    if (await readIfExists(file) !== expected) {
-      throw new BoardError({ code: "CONFLICT", message: `${file} changed during registration. Retry after saving client settings.` });
-    }
-    await fs.rename(tmp, file);
-  } finally {
-    await fs.rm(tmp, { force: true });
-  }
 }
 
 // ---- JSON clients (Claude Code, Antigravity): `mcpServers` object ----
@@ -212,6 +193,21 @@ function planToml(existing: string | null, entry: McpEntry): { action: ClientReg
   }
 }
 
+/** Whether Board's entry is in the client's configuration now. */
+export async function isBoardRegistered(client: McpClientKind, options: Pick<RegisterOptions, "env" | "homedir"> = {}): Promise<boolean> {
+  const file = clientConfigFile(client, options);
+  const existing = await readSharedFile(file);
+  if (existing === null || existing.trim() === "") return false;
+  let servers: unknown;
+  try {
+    const root = (client === "codex" ? parse(existing) : JSON.parse(existing)) as Record<string, unknown> | null;
+    servers = root?.[client === "codex" ? "mcp_servers" : "mcpServers"];
+  } catch (cause: unknown) {
+    throw new BoardError({ code: "CONFIG_INVALID", message: `Cannot read the MCP servers in ${file}. It was left unchanged.`, cause });
+  }
+  return typeof servers === "object" && servers !== null && Object.hasOwn(servers, MCP_ENTRY_NAME);
+}
+
 /** Register (or preview registering) Board in exactly the selected clients. */
 export async function registerMcpClients(options: RegisterOptions): Promise<readonly ClientRegistration[]> {
   const unique = [...new Set(options.clients)];
@@ -220,13 +216,13 @@ export async function registerMcpClients(options: RegisterOptions): Promise<read
   const plans = [];
   for (const client of unique) {
     const file = clientConfigFile(client, options);
-    const existing = await readIfExists(file);
+    const existing = await readSharedFile(file);
     const plan = client === "codex" ? planToml(existing, entry) : planJson(client, file, existing, entry);
     plans.push({ client, file, existing, ...plan });
   }
   const results: ClientRegistration[] = [];
   for (const plan of plans) {
-    if (options.preview !== true) await writePreservingMode(plan.file, plan.content, plan.existing);
+    if (options.preview !== true) await writeSharedFile(plan.file, plan.content, plan.existing);
     results.push({ client: plan.client, file: plan.file, action: plan.action, entry, written: options.preview !== true });
   }
   return results;
