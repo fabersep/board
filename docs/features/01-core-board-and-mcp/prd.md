@@ -20,6 +20,8 @@ last_updated: 2026-12-22
 
 > The readable card text revision (FR-02, OQ-25, OQ-26 and AC-243–AC-250) was approved for implementation on 2026-12-22.
 
+> The agent signature revision (FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258) is proposed and awaits the project owner's approval.
+
 ## 1. Capability Scope Matrix
 
 | Capability | Target | Priority | Caller | Status |
@@ -112,6 +114,11 @@ A developer who just wants a personal board should not need a server. A develope
 - `faber-board <command> --help` and `-h` show that command's usage and options without reading or changing configuration. `faber-board --help` includes the list filters.
 - Support typed links to PRs, specs and other evidence. Allow writers to add or remove same-project task dependencies. Reject missing tasks, self-links and cycles. Repeated additions do not duplicate a dependency.
 - MCP uses standard output for JSON-RPC only. Setup, credentials, host actions, developer transfers and provider switching stay outside MCP. No deletion tools.
+- **Agent signature.** Several agents can share one board account, so each text they leave says who wrote it. A signature has two parts, the app and the model, for example `Antigravity · Opus 5.6`.
+  - In MCP the app comes from the name the client gives when it connects. Claude Code, Codex and Antigravity get a readable name; another client is shown by the name it gives. The model is not known to Board, so `board_add` and `board_comment` require the agent to state it. Tool descriptions ask for the model the agent runs on, not a model planned for the task.
+  - In the CLI, `--agent <text>` or the `FABER_BOARD_AGENT` environment variable sets the whole signature. Without either, the text has no signature, as for a person at the terminal.
+  - Comments and checkpoints start with the signature in the provider's own page, and reads return it as a separate field, apart from the text. A created card keeps the signature of its creator as a separate field that later description edits do not change.
+  - A signature is one line of at most 80 characters. It is stated by the client and not verified. It never affects access, ownership or stage. Texts without a signature stay as they are.
 
 ### FR-05: Basic access
 
@@ -129,7 +136,7 @@ A developer who just wants a personal board should not need a server. A develope
 
 ### FR-07: Write history
 
-- For each authorized card write append a private JSONL intent before mutation and a linked success or error outcome afterwards. Include time, caller, operation and card or project. Serialize concurrent entries on every supported OS, including Windows. Store compact metadata only, excluding secrets, card text and comment bodies. Record denied attempts without contacting the provider for mutation.
+- For each authorized card write append a private JSONL intent before mutation and a linked success or error outcome afterwards. Include time, caller, operation, card or project, and the agent signature when there is one. Serialize concurrent entries on every supported OS, including Windows. Store compact metadata only, excluding secrets, card text and comment bodies. Record denied attempts without contacting the provider for mutation.
 - An unwritable intent log blocks the write. If the outcome cannot be recorded after a successful change, report the result with a warning and do not replay it.
 
 ### FR-08: Qualification and recovery
@@ -209,6 +216,9 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-24 | Remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
 | OQ-25 | Return plain text, not Markdown or HTML | Agents read fewer characters, and no formatting has to survive a round trip. |
 | OQ-26 | Convert a card only when its text is edited | Existing cards need no migration and keep their formatting until someone replaces it. |
+| OQ-27 | Board writes the signature instead of relying on an instruction to agents (proposed) | The same form everywhere, and no agent can forget it. |
+| OQ-28 | Require the model in MCP and take the app from the connection (proposed) | An agent knows its model and Board cannot; the app name needs no trust in the agent's memory. |
+| OQ-29 | Keep one Vikunja account (proposed) | An account per agent would show native authors, but needs a token, a profile and ownership transfers for each. |
 
 ## 8. Review & Approval Record
 
