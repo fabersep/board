@@ -651,7 +651,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ...(offset !== undefined ? { offset } : {}),
     });
 
-    writeOutput(parsed.values.json, result, formatListHuman(result));
+    // One line: indentation would add about 40% to a list of short rows (OQ-31).
+    process.stdout.write(`${parsed.values.json ? JSON.stringify(result) : formatListHuman(result)}\n`);
     return 0;
   }
 
