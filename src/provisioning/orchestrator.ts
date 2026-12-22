@@ -319,7 +319,13 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
       record = await persist({ ...record, steps: { ...record.steps, accountCreated: true }, created });
     }
 
-    const identity = status.state === "owned-running" ? status.identity : await method.start(ctx);
+    const beforeStart = record;
+    const identity =
+      status.state === "owned-running"
+        ? status.identity
+        : await method.start(ctx, async (early) => {
+            record = await persist({ ...beforeStart, identity: early, created });
+          });
     record = await persist({ ...record, identity, created });
 
     await waitForReady(baseUrl, VIKUNJA_RELEASE.version, options.setupTimeoutMs ?? DEFAULT_SETUP_TIMEOUT_MS);
