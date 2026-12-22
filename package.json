@@ -3,6 +3,17 @@
   "version": "0.1.0-alpha.0",
   "description": "Standalone personal AI-agent task board CLI, local stdio MCP, and provider boundary.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fabersep/board.git"
+  },
+  "homepage": "https://github.com/fabersep/board#readme",
+  "bugs": {
+    "url": "https://github.com/fabersep/board/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "engines": {
     "node": ">=24.0.0"

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, private GitHub repository, not published to npm yet).
+Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, public GitHub repository, not published to npm yet).
 
 ## Project
 
@@ -16,7 +16,7 @@ FaberSEP Board is a standalone personal task board for developers and their chos
 
 - Specs first: nothing is built before the project owner approves the Master PRD and feature PRD/acceptance criteria by name.
 - Open-source hygiene: CI runs `npm run check:privacy` over tracked files **and** git history (authors, committers and commit messages) with built-in patterns for personal emails, home paths, private keys and tokens. A private term list is optional (`--denylist-file` or `PRIVACY_DENYLIST`) and is never stored in the repository. Commits use the GitHub noreply identity; personal emails must never appear.
-- The repository is private. Push your own branch and open a pull request when the work is ready. Merging, publishing, tagging and making the repository public need the project owner's explicit word.
+- The repository is public. Push your own branch and open a pull request when the work is ready. Merging, publishing, tagging and making the repository public need the project owner's explicit word.
 
 ## Working here
 
