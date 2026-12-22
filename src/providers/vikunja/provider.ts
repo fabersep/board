@@ -996,6 +996,9 @@ export class VikunjaProvider implements BoardProvider {
     const open = relatedIds(task, "blocked").filter((id) => !this.isComplete(id, snapshot, stageMapping));
     if (open.length === 0) return [];
     const key = this.keyFor(task.id);
+    if (!snapshot.complete) {
+      return [{ code: "DEPENDENCY_UNVERIFIED", message: `${key} is done, but Vikunja did not return the complete view after the write, so its dependencies could not be checked again. Read the card again.` }];
+    }
     return [{
       code: "DEPENDENCY_CONFLICT",
       message: `${key} is done, but a check after the write found dependencies that are not (${open.map((id) => this.keyFor(id)).join(", ")}). Finish them, remove a dependency that no longer applies, or move ${key} back.`,

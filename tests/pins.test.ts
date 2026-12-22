@@ -1,10 +1,11 @@
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { execFileSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { BLOCK_END, BLOCK_START } from "../src/pins/block.js";
 import { DEFAULT_PIN_IDS, PIN_IDS, PIN_TEXT_LIMIT, PINS } from "../src/pins/catalog.js";
-import { applyPins, openGlobalPins, planGlobalPins } from "../src/pins/files.js";
+import { applyPins, openGlobalPins, openRepositoryPins, planEntries, planGlobalPins, refreshCommand } from "../src/pins/files.js";
 import { CANONICAL_STAGES } from "../src/domain/types.js";
 import { runCli } from "./helpers/boards.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
@@ -77,6 +78,48 @@ describe("Pin texts and instruction files (FR-01, FR-02)", () => {
         await ok(run("pins", "off", "start", "close", "--client", "claude-code"));
         assert.equal(await read(claude), text);
       }
+    });
+  });
+
+  it("PIN-09, PIN-13: markers quoted in a sentence are the user's own text", async () => {
+    await withTools(async ({ claude, run }) => {
+      const text = `The block runs from \`${BLOCK_START}\` over my own words to \`${BLOCK_END}\`.\n`;
+      await put(claude, text);
+      await ok(run("pins", "on", "start", "--client", "claude-code"));
+      assert.ok((await read(claude)).startsWith(text));
+      await ok(run("pins", "off", "start", "--client", "claude-code"));
+      assert.equal(await read(claude), text);
+    });
+  });
+
+  it("FR-02: an existing file keeps its mode", { skip: process.platform === "win32" }, async () => {
+    await withTools(async ({ claude, run }) => {
+      await put(claude, "mine\n");
+      await fs.chmod(claude, 0o666);
+      await ok(run("pins", "on", "start", "--client", "claude-code"));
+      assert.equal((await fs.stat(claude)).mode & 0o777, 0o666);
+    });
+  });
+
+  it("FR-02: a link or folder that changed after the plan is not followed", { skip: process.platform === "win32" }, async () => {
+    await withTools(async ({ home, claude, repo }) => {
+      const [first, second] = [path.join(home.rootDir, "first.md"), path.join(home.rootDir, "second.md")];
+      for (const file of [first, second]) await put(file, "same\n");
+      await fs.mkdir(path.dirname(claude), { recursive: true });
+      await fs.symlink(first, claude);
+      const plan = planGlobalPins(await openGlobalPins("claude-code", { env: home.env }), ["start"]);
+      await fs.rm(claude);
+      await fs.symlink(second, claude);
+      assert.match((await applyPins(plan)).error ?? "", /now leads to another file/);
+      for (const file of [first, second]) assert.equal(await read(file), "same\n");
+
+      const outside = path.join(home.rootDir, "outside");
+      await fs.mkdir(outside);
+      const repoPlan = planEntries(await openRepositoryPins(repo), ["start"], "on");
+      await fs.rename(repo, `${repo}-old`);
+      await fs.symlink(outside, repo);
+      assert.equal((await applyPins(repoPlan)).status, "failed");
+      assert.deepEqual(await fs.readdir(outside), []);
     });
   });
 
@@ -264,6 +307,25 @@ describe("The pins command (FR-04)", () => {
       assert.match(await ok(run("pins", "on", "next", "--repo", repo)), /Add this line/);
       await put(path.join(repo, "CLAUDE.md"), "Rules:\n@AGENTS.md\n");
       assert.doesNotMatch(await ok(run("pins", "on", "next", "--repo", repo)), /Add this line/);
+    });
+  });
+
+  it("PIN-29: a CLAUDE.md that cannot be read does not hide the finished write", { skip: process.platform === "win32" }, async () => {
+    await withTools(async ({ repo, run }) => {
+      await fs.symlink("CLAUDE.md", path.join(repo, "CLAUDE.md"));
+      assert.match(await ok(run("pins", "on", "next", "--repo", repo)), /Repository: changed/);
+    });
+  });
+
+  it("PIN-32: the refresh command cannot run anything from the repository's path", { skip: process.platform === "win32" }, async () => {
+    await withTools(async ({ home }) => {
+      const repo = path.join(await fs.realpath(home.rootDir), "it's $(touch pwned) `touch pwned`");
+      await put(path.join(repo, "AGENTS.md"), `${BLOCK_START}\n- [start] old text\n${BLOCK_END}\n`);
+      const command = refreshCommand(await openRepositoryPins(repo));
+      assert.ok(command);
+      const seen = execFileSync("sh", ["-c", `printf '%s\\n' ${command}`], { cwd: home.rootDir, encoding: "utf8" });
+      assert.equal(seen.trimEnd().split("\n").at(-1), repo);
+      await missing(path.join(home.rootDir, "pwned"));
     });
   });
 

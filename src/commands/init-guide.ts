@@ -8,7 +8,7 @@ import { CANONICAL_STAGES, type AccessMode, type CanonicalStage, type Connection
 import { MCP_CLIENTS, clientConfigFile, clientName, formatRegistrations, isBoardRegistered, registerMcpClients, type McpClientKind } from "../mcp/clients.js";
 import { pinsOn } from "../pins/block.js";
 import { DEFAULT_PIN_IDS, PINS } from "../pins/catalog.js";
-import { applyPins, openGlobalPins, planGlobalPins, type PinFile, type PinPlan } from "../pins/files.js";
+import { applyPins, openGlobalPins, planGlobalPins, retryCommand, type PinFile, type PinPlan } from "../pins/files.js";
 import { STARTER_PROJECT_IDENTIFIER } from "../provisioning/bootstrap.js";
 import { getInstallMethods } from "../provisioning/methods.js";
 import { DEFAULT_MANAGED_PORT, formatProvisionHuman, runProvisionCommand } from "../provisioning/orchestrator.js";
@@ -89,8 +89,15 @@ async function selectClients(prompts: Prompts, explicit: GuidedOptions["clients"
   })));
 }
 
+interface PinChoices {
+  readonly plans: readonly PinPlan[];
+  /** Tools whose pins could not be read, with the reason. */
+  readonly failed: ReadonlyMap<McpClientKind, string>;
+}
+
 /** Choose the workflow pins for the chosen tools; nothing is written here (Feature 06, FR-03). */
-async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], access: AccessMode): Promise<readonly PinPlan[]> {
+async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], access: AccessMode): Promise<PinChoices> {
+  const failed = new Map<McpClientKind, string>();
   const tools: { client: McpClientKind; source: PinFile; on: ReadonlySet<string> }[] = [];
   for (const client of new Set(clients)) {
     try {
@@ -99,10 +106,11 @@ async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], a
       const source = await openGlobalPins(client);
       tools.push({ client, source, on: known ? pinsOn(source.block) : new Set(access === "write" ? DEFAULT_PIN_IDS : []) });
     } catch (error) {
+      failed.set(client, getErrorMessage(error));
       print(`${clientName(client)}: its workflow pins stay as they are. ${getErrorMessage(error)}`);
     }
   }
-  if (tools.length === 0) return [];
+  if (tools.length === 0) return { plans: [], failed };
   printHeading("Workflow pins");
   printDetail("Pins are short rules that tell agents when to move a card. Change them later with faber-board pins.");
   if (access === "read") print("Agents cannot move cards with read access.");
@@ -114,7 +122,7 @@ async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], a
       detail: `${pin.summary}${differs ? ` (now on only in ${on.map((tool) => clientName(tool.client)).join(", ")})` : ""}`,
     };
   }));
-  return tools.map(({ source, on }) => {
+  const plans = tools.map(({ source, on }) => {
     const next = new Set(on);
     for (const [id, mark] of marks) {
       if (mark === true) next.add(id);
@@ -122,6 +130,7 @@ async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], a
     }
     return planGlobalPins(source, next);
   });
+  return { plans, failed };
 }
 
 function pinRow({ source, on, changed }: PinPlan): Row {
@@ -133,7 +142,7 @@ async function confirm(
   prompts: Prompts,
   profile: Awaited<ReturnType<typeof selectProfile>>,
   clients: readonly McpClientKind[],
-  pins: readonly PinPlan[],
+  pins: PinChoices,
   title: string,
   rows: readonly Row[],
 ): Promise<void> {
@@ -152,7 +161,7 @@ async function confirm(
       print(`${client}: cannot plan registration for ${clientConfigFile(client)}. ${getErrorMessage(error)}`);
     }
   }
-  for (const plan of pins) printRow(...pinRow(plan));
+  for (const plan of pins.plans) printRow(...pinRow(plan));
   const apply = await prompts.select("Apply this setup?", [
     { value: false, name: "Cancel", detail: "nothing is changed" },
     { value: true, name: "Apply this setup" },
@@ -161,7 +170,7 @@ async function confirm(
   prompts.close();
 }
 
-async function finish(profileName: string, access: AccessMode, clients: readonly McpClientKind[], pins: readonly PinPlan[]): Promise<number> {
+async function finish(profileName: string, access: AccessMode, clients: readonly McpClientKind[], pins: PinChoices): Promise<number> {
   let failed = false;
   const unregistered = new Set<McpClientKind>();
   for (const client of new Set(clients)) {
@@ -174,15 +183,20 @@ async function finish(profileName: string, access: AccessMode, clients: readonly
       print(`Retry with: faber-board mcp register --client ${client} --profile ${profileName} --access ${access}`);
     }
   }
-  for (const plan of pins) {
+  for (const plan of pins.plans) {
     // Pins without the tools they talk about would only confuse the agent.
     if (plan.source.client !== null && unregistered.has(plan.source.client)) {
-      if (plan.changed) print(`Pins: not written for ${clientName(plan.source.client)}. After registering it, choose them with faber-board pins on default --client ${plan.source.client}`);
+      if (plan.changed) print(`Pins: not written for ${clientName(plan.source.client)}. After registering it, run: ${retryCommand(plan)}`);
       continue;
     }
     const outcome = await applyPins(plan);
     if (outcome.status === "failed") failed = true;
     if (outcome.status !== "unchanged") print(`Pins: ${formatPinOutcomes([outcome]).join("\n")}`);
+  }
+  for (const [client, reason] of pins.failed) {
+    if (unregistered.has(client)) continue;
+    failed = true;
+    print(`Pins: failed for ${clientName(client)}. ${reason}\nThen choose them with: faber-board pins on <pin...|default> --client ${client}`);
   }
   print("\nNext: faber-board doctor\n      faber-board list\n      faber-board mcp register --help");
   return failed ? 1 : 0;

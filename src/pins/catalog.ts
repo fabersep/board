@@ -20,7 +20,7 @@ export const PINS: readonly Pin[] = [
     id: "start",
     summary: "read the card, move it to in_progress",
     defaultOn: true,
-    text: "When the user asks you to start, continue, change or reopen work on a FaberSEP Board card: read the card and its latest checkpoint first, and check that the earlier work named in the checkpoint is really there. If that work is missing, tell the user, ask how to go on, and change nothing until the answer arrives. Then move the card to in_progress before the first change, also when it is already there. If Board refuses, tell the user why. Do not start the work or go around it.",
+    text: "When the user asks you to start, continue, change or reopen work on a FaberSEP Board card: read the card and its latest checkpoint first, and check that the earlier work named in the checkpoint is really there. If that work is missing, tell the user, ask how to go on, and change no files until the answer arrives. Then move the card to in_progress before the first change, also when it is already there. If Board refuses, tell the user why. Do not start the work or go around it.",
   },
   {
     id: "pause",
@@ -50,7 +50,7 @@ export const PINS: readonly Pin[] = [
     id: "epic",
     summary: "split larger work into an epic with tasks",
     defaultOn: true,
-    text: "When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and record which task needs which. Keep the instructions for one task on that task.",
+    text: "When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and set every dependency between them in Board, not only in the text. Keep the instructions for one task on that task.",
   },
   {
     id: "new-work",
@@ -68,7 +68,7 @@ export const PINS: readonly Pin[] = [
     id: "next",
     summary: "how to pick the next card",
     defaultOn: false,
-    text: "When the user asks for the next task without naming a FaberSEP Board card: continue a card in in_progress first, then take one from ready, by priority and then due date. Skip cards with open dependencies. Say which card you chose and why before you start.",
+    text: "When the user asks for the next task without naming a FaberSEP Board card: continue a card in in_progress first, then take one from ready, by priority and then due date. Skip cards with open dependencies. Before you move the chosen card, write to the user which card you chose and why.",
   },
   {
     id: "stale",

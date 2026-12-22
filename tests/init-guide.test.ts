@@ -240,6 +240,30 @@ it("PIN-19: without an AI tool the pins screen does not appear", { skip: noPty }
   });
 });
 
+it("PIN-13, PIN-14: guided setup finishes the other tool and fails for a damaged block", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    const damaged = "<!-- faber-board:pins:start -->\n";
+    await fs.mkdir(path.dirname(codexPins(home)));
+    await fs.writeFile(codexPins(home), damaged);
+    const result = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", "\r"], APPLY], setupFlags("write", "claude-code", "codex"));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Pins: failed for Codex\.[^]*damaged[^]*--client codex/);
+    assert.deepEqual(await pinIds(claudePins(home)), SIX);
+    assert.equal(await fs.readFile(codexPins(home), "utf8"), damaged);
+  });
+});
+
+it("PIN-14: when registration fails, the retry command keeps the chosen pins", { skip: noPty || (process.getuid?.() === 0 ? "root ignores file modes" : false) }, async () => {
+  await withHome(async (home) => {
+    const configDir = path.join(home.rootDir, ".codex");
+    await fs.mkdir(configDir, { mode: 0o500 });
+    const result = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", `aa${UP.repeat(2)} \r`], APPLY], setupFlags("write", "codex"));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /After registering it, run: faber-board pins on next --client codex/);
+    assert.deepEqual(await fs.readdir(configDir), []);
+  });
+});
+
 it("AC-154: init help lists all setup flags without starting setup", async () => {
   const home = await createDisposableHome();
   try {

@@ -58,8 +58,11 @@ async function realFile(file: string): Promise<string> {
   try {
     return await fs.realpath(file);
   } catch (err: unknown) {
-    // A missing file is created. A dangling link is found and refused by the read.
-    if ((err as { code?: unknown }).code === "ENOENT") return file;
+    // A missing file is created below its nearest real folder. A dangling link is found and refused by the read.
+    if ((err as { code?: unknown }).code === "ENOENT") {
+      const folder = path.dirname(file);
+      return folder === file ? file : path.join(await realFile(folder), path.basename(file));
+    }
     throw new BoardError({ code: "STORAGE_ERROR", message: `Cannot read ${file}.`, cause: err });
   }
 }
@@ -148,13 +151,14 @@ export function planEntries(source: PinFile, ids: readonly string[], state: PinS
 }
 
 /** The command that brings a global block to the planned state. */
-function retryCommand(plan: PinPlan): string {
+export function retryCommand(plan: PinPlan): string {
   const client = plan.source.client;
+  if (plan.on.length === 0) return `faber-board pins off all --client ${client}`;
   const known = plan.on.filter((id) => PIN_IDS.includes(id));
   const off = [...pinsOn(plan.source.block)].filter((id) => PIN_IDS.includes(id) && !known.includes(id));
   return [
     ...(known.length === 0 ? [] : [`faber-board pins on ${known.join(" ")} --client ${client}`]),
-    ...(off.length === 0 ? [] : [`faber-board pins off ${known.length === 0 ? "all" : off.join(" ")} --client ${client}`]),
+    ...(off.length === 0 ? [] : [`faber-board pins off ${off.join(" ")} --client ${client}`]),
   ].join(" && ");
 }
 
@@ -164,6 +168,9 @@ export async function applyPins(plan: PinPlan, preview = false): Promise<PinOutc
   if (!plan.changed || plan.after === null) return { ...outcome, status: "unchanged" };
   if (preview) return { ...outcome, status: "would change" };
   try {
+    if (await realFile(source.file) !== source.target) {
+      throw new BoardError({ code: "CONFLICT", message: `${source.file} now leads to another file, and was left as it is. Try again.` });
+    }
     // Two tools can share one file through a link; the first write already did the work.
     if (await readSharedFile(source.target) === plan.after) return { ...outcome, status: "unchanged" };
     // Repository files are shared, so a new one gets the usual mode.
@@ -174,6 +181,11 @@ export async function applyPins(plan: PinPlan, preview = false): Promise<PinOutc
   }
 }
 
+/** Quote a path for the user's shell, so that nothing in it can run. */
+function shellQuote(value: string): string {
+  return process.platform === "win32" ? `"${value}"` : `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
 /** The command that refreshes old text, or null when the block is current. */
 export function refreshCommand(source: PinFile): string | null {
   if (!isOutdated(source.block)) return null;
@@ -181,6 +193,6 @@ export function refreshCommand(source: PinFile): string | null {
   // Any change rewrites the whole block, so repeating one entry is enough.
   const [id, state] = states[0] ?? [];
   if (id === undefined || state === undefined) return null;
-  const scope = source.client === null ? `--repo ${JSON.stringify(path.dirname(source.file))}` : `--client ${source.client}`;
+  const scope = source.client === null ? `--repo ${shellQuote(path.dirname(source.file))}` : `--client ${source.client}`;
   return `faber-board pins ${state} ${id} ${scope}`;
 }

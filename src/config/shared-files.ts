@@ -28,13 +28,18 @@ export async function readSharedFile(file: string): Promise<string | null> {
   return text;
 }
 
-/** Replace the file in one step, only while it still holds `expected`. */
+/**
+ * Replace the file in one step, only while it still holds `expected`. File systems offer no
+ * conditional replace, so a save by another program between the last read and the rename is lost.
+ */
 export async function writeSharedFile(file: string, content: string, expected: string | null, newFileMode = 0o600): Promise<void> {
   const tmp = `${file}.faber-board-${randomUUID()}.tmp`;
   try {
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     const mode = expected === null ? newFileMode : (await fs.lstat(file)).mode & 0o777;
     await fs.writeFile(tmp, content, { mode, flag: "wx" });
+    // The umask applies to the new file, but an existing file keeps its exact mode.
+    if (expected !== null) await fs.chmod(tmp, mode);
     if (await readSharedFile(file) !== expected) {
       throw new BoardError({ code: "CONFLICT", message: `${file} changed while Board was updating it, and was left as it is. Try again.` });
     }

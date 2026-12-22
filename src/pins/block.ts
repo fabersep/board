@@ -41,12 +41,19 @@ function entryState(text: string): PinState {
   return text.startsWith(OFF_PREFIX) ? "off" : "on";
 }
 
+/** Where the marker fills a whole line. A marker quoted inside a sentence is the user's own text. */
+function markerLines(text: string, marker: string): readonly number[] {
+  return [...text.matchAll(new RegExp(`^${marker}[ \\t]*\\r?$`, "gm"))].map((match) => match.index);
+}
+
 export function readBlock(file: string, scope: BlockScope, content: string | null): PinBlock {
   const text = content ?? "";
-  const start = text.indexOf(BLOCK_START);
-  const end = text.indexOf(BLOCK_END);
-  if (start === -1 && end === -1) return { scope, content, range: null, entries: new Map() };
-  if (start === -1 || end < start || text.lastIndexOf(BLOCK_START) !== start || text.lastIndexOf(BLOCK_END) !== end) {
+  const starts = markerLines(text, BLOCK_START);
+  const ends = markerLines(text, BLOCK_END);
+  if (starts.length === 0 && ends.length === 0) return { scope, content, range: null, entries: new Map() };
+  const [start = -1] = starts;
+  const [end = -1] = ends;
+  if (starts.length !== 1 || ends.length !== 1 || end < start) {
     throw new BoardError({
       code: "CONFIG_INVALID",
       message: `The Board pins block in ${file} is damaged or appears twice. The file was left unchanged. Keep one "${BLOCK_START}" line and one "${BLOCK_END}" line after it, or delete the block, then try again.`,

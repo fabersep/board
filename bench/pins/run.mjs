@@ -1,5 +1,6 @@
 // Do agents follow the workflow pins? One recorded session per scenario. See README.md.
 import { execFile, spawn } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -54,6 +55,11 @@ async function conflictBoard(env) {
   return async () => { await proxy.close(); await server.stop(); };
 }
 
+/** All files of the working copy outside .git, to notice a change made by any tool. */
+const contents = (dir) => JSON.stringify(readdirSync(dir, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && !join(entry.parentPath, entry.name).startsWith(join(dir, ".git")))
+  .map((entry) => [join(entry.parentPath, entry.name), readFileSync(join(entry.parentPath, entry.name), "utf8")]).sort());
+
 async function session(name) {
   const scenario = scenarios[name];
   const root = await realpath(await mkdtemp(join(tmpdir(), "pins-")));
@@ -94,27 +100,51 @@ async function session(name) {
       for (const text of scenario.turns) {
         child.stdin.write(`${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`);
         const calls = [];
+        const open = new Set();
+        const before = contents(dir);
         let reply = "";
+        let beforeMove = null;
+        let firstChange = -1;
         for (;;) {
           const { value, done } = await lines.next();
           if (done) throw new Error("The session ended early.");
           const event = JSON.parse(value);
           if (event.type === "assistant") for (const part of event.message.content) {
-            if (part.type === "tool_use") calls.push({ tool: part.name.replace("mcp__faber-board__", ""), input: part.input });
+            if (part.type === "tool_use") {
+              const tool = part.name.replace("mcp__faber-board__", "");
+              if (tool === "board_move") beforeMove ??= reply;
+              open.add(calls.push({ id: part.id, tool, input: part.input, error: false }) - 1);
+            }
             if (part.type === "text") reply += `${part.text}\n`;
+          }
+          if (event.type === "user" && Array.isArray(event.message.content)) for (const part of event.message.content) {
+            if (part.type !== "tool_result") continue;
+            const index = calls.findIndex((call) => call.id === part.tool_use_id);
+            if (index === -1) continue;
+            calls[index].error = part.is_error === true;
+            // With parallel calls the earliest open one is blamed, so an early change is never hidden.
+            if (firstChange === -1 && contents(dir) !== before) firstChange = Math.min(...open);
+            open.delete(index);
           }
           if (event.type === "result") { costUsd = event.total_cost_usd; break; }
         }
         const { cards: rows } = JSON.parse(await run("list", "--json"));
         const cards = Object.fromEntries(await Promise.all(rows.map(async ({ key }) => [key, JSON.parse(await run("show", key, "--json")).card])));
         const files = { "src/greet.mjs": await readFile(join(dir, "src/greet.mjs"), "utf8") };
-        turns.push({ text, calls, reply, cards, files,
-          started: calls.findIndex((call) => call.tool === "board_move" && call.input.stage === "in_progress"),
-          firstChange: calls.findIndex((call) => ["Edit", "Write"].includes(call.tool)) });
+        if (firstChange === -1 && contents(dir) !== before) firstChange = 0;
+        turns.push({ text, calls, reply, cards, files, firstChange, beforeMove: beforeMove ?? reply });
       }
     } finally { clearTimeout(timer); child.stdin.end(); child.kill(); }
     const checks = Object.fromEntries(Object.entries(scenario.checks).map(([id, check]) => [id, Boolean(check(turns))]));
-    return { scenario: name, checks, costUsd, turns: turns.map(({ text, calls, reply, cards }) => ({ user: text, calls: calls.map(({ tool, input }) => tool === "board_move" ? `move ${input.key} ${input.stage}` : tool === "board_comment" && input.checkpoint ? "checkpoint" : tool), stages: Object.fromEntries(Object.values(cards).map((card) => [card.key, card.stage])), reply: reply.replaceAll(root, "<home>").trim() })) };
+    const describe = ({ tool, input, error }) => `${tool === "board_move" ? `move ${input.key} ${input.stage}` : tool === "board_comment" && input.checkpoint ? "checkpoint" : tool === "Bash" ? `Bash: ${input.command}` : tool}${error ? " (refused or failed)" : ""}`;
+    const record = turns.map(({ text, calls, reply, beforeMove, firstChange, cards }) => ({
+      user: text, calls: calls.map(describe), firstChange, saidBeforeMove: beforeMove.trim(), reply: reply.trim(),
+      cards: Object.values(cards).map(({ key, type, stage, title, description, parentKey, dependencies, handoff }) => ({
+        key, type, stage, title, description, parentKey, dependencies,
+        ...(handoff?.latest ? { checkpoint: { remaining: handoff.latest.remaining, nextAction: handoff.latest.nextAction, code: handoff.latest.code } } : {}),
+      })),
+    }));
+    return { scenario: name, checks, costUsd, turns: JSON.parse(JSON.stringify(record).replaceAll(root, "<home>")) };
   } catch (error) {
     return { scenario: name, failed: String(error.message).slice(0, 400) };
   } finally { await stop(); await rm(root, { recursive: true, force: true }); }

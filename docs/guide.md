@@ -111,7 +111,7 @@ Pins are short rules that tell agents when to move a card. With them, "work on D
 1. The agent reads the card and moves it to `in_progress`.
 2. If it stops halfway, it saves a checkpoint. If it needs you, it puts the question on the card and moves it to `waiting_human`.
 3. When the work is finished, it runs the checks, saves the result and moves the card to `in_review`.
-4. You accept it. Then the agent moves the card to `done`, or to `waiting_release` while a release remains.
+4. You accept it, or merge the pull request that completes it. Then the agent moves the card to `done`, or to `waiting_release` while a release remains.
 
 Setup offers the pins for each AI tool you connect. With write access, the first six are selected for a new tool.
 
@@ -121,7 +121,7 @@ Setup offers the pins for each AI tool you connect. With write access, the first
 | `pause` | Yes | Saves a checkpoint when it stops halfway |
 | `finish` | Yes | Runs the checks, saves the result and moves the card to `in_review` |
 | `waiting` | Yes | Puts a blocking question on the card and moves it to `waiting_human` |
-| `close` | Yes | Moves the card to `done` or `waiting_release`, only after you accept |
+| `close` | Yes | Moves the card to `done` or `waiting_release`, only after you accept or the pull request that completes it is merged. A release alone is not enough |
 | `epic` | Yes | Splits work that needs several cards into an epic with tasks |
 | `new-work` | No | Creates a card in `backlog` when new work comes up |
 | `card-quality` | No | Completes a card that is too thin before starting it |

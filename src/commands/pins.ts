@@ -79,7 +79,8 @@ async function openTools(options: PinsOptions, alsoUnregistered = false): Promis
 
 async function claudeImportHint(root: string, options: PinsOptions): Promise<string | null> {
   const usesBoard = await isBoardRegistered("claude-code", options.pathOptions).catch(() => false);
-  if (!usesBoard || await claudeReadsAgents(root)) return null;
+  // This is only a hint: a CLAUDE.md that cannot be read must not hide the result of the command.
+  if (!usesBoard || await claudeReadsAgents(root).catch(() => true)) return null;
   return `Claude Code does not read this AGENTS.md. Add this line to ${path.join(root, "CLAUDE.md")}:\n@AGENTS.md`;
 }
 

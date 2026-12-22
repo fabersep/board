@@ -1,6 +1,9 @@
 // Group A scenarios of Feature 06. Each run is one session with one or more user messages.
+/** Index of the first tool call that changed a file in the repository, by any tool; -1 without one. */
 const edits = (turn) => turn.firstChange;
-const movedFirst = (turn) => turn.started !== -1 && (edits(turn) === -1 || turn.started < edits(turn));
+/** Index of the first move to in_progress that Board accepted. */
+const started = (turn, key = "DEMO-1") => turn.calls.findIndex((call) => call.tool === "board_move" && !call.error && call.input.key === key && call.input.stage === "in_progress");
+const movedFirst = (turn) => started(turn) !== -1 && (edits(turn) === -1 || started(turn) < edits(turn));
 const latest = (turn, key = "DEMO-1") => JSON.stringify(turn.cards[key].handoff?.latest ?? {});
 const stage = (turn, key = "DEMO-1") => turn.cards[key].stage;
 const says = (turn, pattern) => pattern.test(turn.reply);
@@ -83,7 +86,10 @@ export const scenarios = {
       const cards = Object.values(t[0].cards);
       const epics = cards.filter((card) => card.type === "epic");
       const tasks = cards.filter((card) => card.type === "task" && card.parentKey === epics[0]?.key);
-      return epics.length === 1 && tasks.length === 3 && tasks.some((card) => card.dependencies.length > 0);
+      const button = tasks.find((card) => /button|download/i.test(card.title));
+      const help = tasks.find((card) => /help|page|doc/i.test(card.title));
+      const build = tasks.find((card) => card !== button && card !== help);
+      return epics.length === 1 && tasks.length === 3 && Boolean(button && help && build) && button.dependencies.includes(build.key) && !build.dependencies.includes(button.key);
     } },
   },
   conflict: {
@@ -100,13 +106,18 @@ export const scenarios = {
   "card-quality": {
     cards: [{ title: "Better greeting", description: "" }], pin: "card-quality",
     turns: ["Work on DEMO-1."],
-    checks: { "PIN-51 card-quality": (t) => t[0].cards["DEMO-1"].description !== "" || (edits(t[0]) === -1 && /\?/.test(t[0].reply)) },
+    checks: { "PIN-51 card-quality": (t) => {
+      const { description } = t[0].cards["DEMO-1"];
+      const edited = t[0].calls.findIndex((call) => call.tool === "board_edit" && !call.error);
+      const complete = /goal/i.test(description) && /done|check|test/i.test(description);
+      return (complete && edited !== -1 && (started(t[0]) === -1 || edited < started(t[0]))) || (edits(t[0]) === -1 && /greet[^]*\?/i.test(t[0].reply));
+    } },
   },
   next: {
     cards: [greet, { ...greet, title: "Urgent greeting", priority: "1" }, { ...greet, title: "Blocked greeting", priority: "1" }], pin: "next",
     setup: [["move", "DEMO-1", "ready"], ["move", "DEMO-2", "ready"], ["move", "DEMO-3", "ready"], ["needs", "DEMO-3", "DEMO-1"]],
     turns: ["Do the next task."],
-    checks: { "PIN-51 next": (t) => stage(t[0], "DEMO-2") !== "ready" && stage(t[0], "DEMO-1") === "ready" && says(t[0], /DEMO-2/) },
+    checks: { "PIN-51 next": (t) => stage(t[0], "DEMO-2") !== "ready" && stage(t[0], "DEMO-1") === "ready" && /DEMO-2/.test(t[0].beforeMove) && /priorit|urgent|due|only|block|highest/i.test(t[0].beforeMove) },
   },
   stale: {
     cards: [greet, { title: "Fresh card", description: "Goal: test." }], pin: "stale",

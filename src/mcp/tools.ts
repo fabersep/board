@@ -122,7 +122,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   tool(
     "board_add",
     "Add a card",
-    "Create a task or epic. A project and a nonblank title create a backlog task. Model and effort hints never start an agent.",
+    "Create a task or epic. A project and a nonblank title create a backlog task. Dependencies between cards are set with board_needs. Model and effort hints never start an agent.",
     false,
     false,
     schema(
