@@ -22,6 +22,8 @@ last_updated: 2026-12-22
 
 > The agent signature revision (FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258) was approved for implementation on 2026-12-22.
 
+> The slow native first start revision (FR-12 and AC-263–AC-265) was approved on 2026-12-22.
+
 ## 1. Capability Scope Matrix
 
 | Capability | Target | Priority | Caller | Status |
@@ -243,3 +245,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-22 | waiver | Cross-model discussion of the readable card text revision | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-22 | approval | Readable card text revision: FR-02, OQ-25, OQ-26 and AC-243–AC-250 | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-22 | approval | Agent signature revision: FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258 | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-22 | waiver | Spec approval before code for the slow native first start revision | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-22 | approval | Slow native first start revision: FR-12 and AC-263–AC-265 | Claude Sonnet 5.6 | — | Project owner | private |
