@@ -12,7 +12,7 @@ import {
   runShowCommand,
 } from "../src/commands/tasks.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
-import { loadBoardConfig } from "../src/config/store.js";
+import { loadBoardConfig, saveBoardConfig } from "../src/config/store.js";
 import type { CheckpointDraft } from "../src/domain/checkpoint.js";
 import { isBoardError } from "../src/domain/errors.js";
 import type { ShowCardResult } from "../src/domain/types.js";
@@ -44,11 +44,11 @@ function draft(nextAction: string, overrides: Partial<CheckpointDraft> = {}): Ch
 }
 
 /** Leaves an in-progress card with no owner, as a tool that never assigns does. */
-type DropOwner = (board: BoardUnderTest, key: string) => Promise<void>;
+type DropOwner = (board: BoardUnderTest, key: string, profile?: string) => Promise<void>;
 
-const dropSqliteOwner: DropOwner = async (board, key) => {
+const dropSqliteOwner: DropOwner = async (board, key, profile) => {
   const config = await loadBoardConfig(resolveBoardPaths({ env: board.home.env }).configFile);
-  const db = new DatabaseSync(config!.profiles[config!.activeProfile]!.databasePath!);
+  const db = new DatabaseSync(config!.profiles[profile ?? config!.activeProfile]!.databasePath!);
   try {
     db.prepare("UPDATE cards SET assignee = NULL WHERE key = ?").run(key);
   } finally {
@@ -66,11 +66,31 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
       assert.equal((await runCli(["move", key, "in_progress"], board.home)).exitCode, 0);
       await dropOwner(board, key);
 
-      const refused = await runCli(["comment", key, "Progress note"], board.home);
-      assert.equal(refused.exitCode, 1);
-      assert.ok(refused.stderr.includes(`"faber-board move ${key} in_progress"`), refused.stderr);
+      // The card's profile is not the active one, so the printed command has to name it.
+      const { configFile } = resolveBoardPaths({ env: board.home.env });
+      const config = (await loadBoardConfig(configFile))!;
+      const profile = config.activeProfile;
+      await saveBoardConfig(configFile, {
+        ...config,
+        activeProfile: "other",
+        profiles: {
+          ...config.profiles,
+          other: {
+            ...config.profiles[profile]!, name: "other", provider: "sqlite", projectKey: "OTHER", identity: "someone-else",
+            access: "write", databasePath: `${configFile}.other.db`,
+          },
+        },
+      });
 
-      const client = await McpTestClient.start(["--access", "write"], board.home.env);
+      const refused = await runCli(["comment", key, "Progress note", "--profile", profile], board.home);
+      assert.equal(refused.exitCode, 1);
+      const command = /"faber-board (move [^"]+)"/.exec(refused.stderr)?.[1];
+      assert.equal(command, `move ${key} in_progress --profile ${profile}`, refused.stderr);
+      const taken = await runCli(command.split(" "), board.home);
+      assert.equal(taken.exitCode, 0, taken.stderr);
+      await dropOwner(board, key, profile);
+
+      const client = await McpTestClient.start(["--profile", profile, "--access", "write"], board.home.env);
       try {
         const viaMcp = await client.call("board_comment", { key, body: "Progress note", agentModel: "Test" });
         assert.equal(viaMcp.isError, true);

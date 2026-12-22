@@ -184,6 +184,7 @@ export function createDefaultProvider(
     return new LocalSqliteProvider({
       databasePath: profile.databasePath,
       readOnly,
+      profileName: profile.name,
     });
   }
   if (
@@ -195,6 +196,7 @@ export function createDefaultProvider(
   ) {
     const credentialRef = profile.credentialRef;
     return new VikunjaProvider({
+      profileName: profile.name,
       baseUrl: profile.baseUrl,
       ...(profile.insecureHttpConsent !== undefined ? { insecureHttpConsent: profile.insecureHttpConsent } : {}),
       loadToken: async () => {

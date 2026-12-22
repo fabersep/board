@@ -173,6 +173,8 @@ interface Snapshot {
 }
 
 export interface VikunjaProviderOptions {
+  /** Board profile behind this connection, named in suggested commands. */
+  readonly profileName?: string;
   readonly baseUrl: string;
   readonly insecureHttpConsent?: string;
   readonly loadToken: () => Promise<string>;
@@ -942,7 +944,7 @@ export class VikunjaProvider implements BoardProvider {
       throw new BoardError({
         code: "CONFLICT",
         message: assigned.length === 0
-          ? unownedInProgressMessage(this.keyFor(task.id))
+          ? unownedInProgressMessage(this.keyFor(task.id), this.options.profileName)
           : `${this.keyFor(task.id)} requires one verified current owner. Assigned: ${assigned.join(", ")}. Resolve the assignment before continuing.`,
         details: { cardKey: this.keyFor(task.id), currentOwner: assigned.join(", "), actorIdentity },
       });
