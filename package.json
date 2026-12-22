@@ -1,7 +1,7 @@
 {
   "name": "@fabersep/board",
   "version": "0.1.0-alpha.0",
-  "description": "Standalone personal AI-agent task board CLI, local stdio MCP, and provider boundary.",
+  "description": "A personal task board for you and your AI agents: hand over a task by its key and continue in any session. CLI and local MCP server on SQLite or Vikunja.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -11,6 +11,19 @@
   "bugs": {
     "url": "https://github.com/fabersep/board/issues"
   },
+  "keywords": [
+    "fabersep",
+    "ai-agents",
+    "task-board",
+    "kanban",
+    "mcp",
+    "vikunja",
+    "sqlite",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "developer-tools"
+  ],
   "publishConfig": {
     "access": "public"
   },
@@ -32,10 +45,13 @@
   "files": [
     "dist",
     "docs/backups.md",
+    "docs/guide.md",
+    "docs/how-it-works.md",
     "docs/local-vikunja.md",
     "docs/local-vikunja-compose.md",
     "docs/mcp.md",
     "docs/provider-interface.md",
+    "docs/trust-privacy-cost.md",
     "README.md"
   ],
   "scripts": {

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" role="img" aria-label="One card carries the work between sessions: a Claude Code session saves a checkpoint on card DEMO-1, and a new Codex session continues from the card key alone.">
+<style>
+:root { --bg:#ffffff; --card:#ffffff; --line:#d0d7de; --fg:#1f2328; --muted:#59636e; --accent:#8250df; --accent-bg:#fbefff; --good:#1a7f37; --good-bg:#dafbe1; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --muted:#9198a1; --accent:#a371f7; --accent-bg:#1f1830; --good:#3fb950; --good-bg:#12261e; } }
+text { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; fill:var(--fg); }
+.bg { fill:var(--bg); stroke:var(--line); }
+.title { font-size:30px; font-weight:700; letter-spacing:-0.02em; }
+.tag { font-size:16px; fill:var(--muted); }
+.panel { fill:var(--card); stroke:var(--line); stroke-width:1.3; }
+.core { fill:var(--accent-bg); stroke:var(--accent); stroke-width:2; }
+.h { font-size:16px; font-weight:700; }
+.t { font-size:14px; }
+.m { font-size:13px; fill:var(--muted); }
+.key { font-size:15px; font-weight:700; fill:var(--accent); }
+.pill { fill:var(--good-bg); stroke:var(--good); }
+.pt { font-size:12px; font-weight:600; fill:var(--good); }
+.flow { fill:none; stroke:var(--accent); stroke-width:2.2; stroke-dasharray:4 6; animation:flow 1.6s linear infinite; }
+.head { fill:var(--accent); }
+.s { animation:step 9s ease-in-out infinite; }
+.s2 { animation-delay:1.5s; } .s3 { animation-delay:3s; }
+@keyframes flow { to { stroke-dashoffset:-20; } }
+@keyframes step { 0%,30%,100% { opacity:1; } 10%,20% { opacity:.45; } }
+@media (prefers-reduced-motion: reduce) { .flow,.s { animation:none; } }
+</style>
+  <rect class="bg" x="0.5" y="0.5" width="919" height="399" rx="14"/>
+  <text x="460" y="58" text-anchor="middle" class="title">Stop in one session. Continue in another.</text>
+  <text x="460" y="87" text-anchor="middle" class="tag">The card remembers what is done, what was checked and what comes next.</text>
+
+  <g class="s">
+    <rect class="panel" x="32" y="140" width="220" height="190" rx="14"/>
+    <text x="52" y="172" class="h">Claude Code</text>
+    <text x="52" y="192" class="m">Monday, your laptop</text>
+    <text x="52" y="230" class="t">Fixes the redirect</text>
+    <text x="52" y="256" class="t">Runs the tests</text>
+    <text x="52" y="282" class="t">Saves a checkpoint</text>
+    <text x="52" y="310" class="m">Session ends</text>
+  </g>
+  <path class="flow" d="M256,235 H302"/><path class="head" d="M302,229 L312,235 L302,241 Z"/>
+
+  <g class="s s2">
+    <rect class="core" x="316" y="122" width="288" height="226" rx="16"/>
+    <text x="338" y="154" class="key">DEMO-1</text>
+    <rect class="pill" x="492" y="137" width="92" height="25" rx="12.5"/>
+    <text x="538" y="154" text-anchor="middle" class="pt">in progress</text>
+    <text x="338" y="182" class="h">Fix the login redirect</text>
+    <line x1="338" y1="198" x2="582" y2="198" stroke="var(--line)"/>
+    <text x="338" y="223" class="m">Done</text><text x="408" y="223" class="t">Return address kept</text>
+    <text x="338" y="251" class="m">Checked</text><text x="408" y="251" class="t">npm test passed</text>
+    <text x="338" y="279" class="m">Remains</text><text x="408" y="279" class="t">Open the pull request</text>
+    <text x="338" y="307" class="m">Code</text><text x="408" y="307" class="t">Pushed branch</text>
+    <text x="338" y="333" class="m">In SQLite or your Vikunja</text>
+  </g>
+  <path class="flow" d="M608,235 H654"/><path class="head" d="M654,229 L664,235 L654,241 Z"/>
+
+  <g class="s s3">
+    <rect class="panel" x="668" y="140" width="220" height="190" rx="14"/>
+    <text x="688" y="172" class="h">Codex</text>
+    <text x="688" y="192" class="m">Tuesday, a new session</text>
+    <text x="688" y="230" class="t">“Continue DEMO-1”</text>
+    <text x="688" y="256" class="t">Reads the card</text>
+    <text x="688" y="282" class="t">Opens the pull request</text>
+    <text x="688" y="310" class="m">No recap from you</text>
+  </g>
+  <text x="460" y="378" text-anchor="middle" class="m">You follow every project from the same board.</text>
+</svg>
