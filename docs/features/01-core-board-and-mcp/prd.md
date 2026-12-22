@@ -20,7 +20,7 @@ last_updated: 2026-12-22
 
 > The readable card text revision (FR-02, OQ-25, OQ-26 and AC-243–AC-250) was approved for implementation on 2026-12-22.
 
-> The agent signature revision (FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258) is proposed and awaits the project owner's approval.
+> The agent signature revision (FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258) was approved for implementation on 2026-12-22.
 
 ## 1. Capability Scope Matrix
 
@@ -216,9 +216,9 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-24 | Remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
 | OQ-25 | Return plain text, not Markdown or HTML | Agents read fewer characters, and no formatting has to survive a round trip. |
 | OQ-26 | Convert a card only when its text is edited | Existing cards need no migration and keep their formatting until someone replaces it. |
-| OQ-27 | Board writes the signature instead of relying on an instruction to agents (proposed) | The same form everywhere, and no agent can forget it. |
-| OQ-28 | Require the model in MCP and take the app from the connection (proposed) | An agent knows its model and Board cannot; the app name needs no trust in the agent's memory. |
-| OQ-29 | Keep one Vikunja account (proposed) | An account per agent would show native authors, but needs a token, a profile and ownership transfers for each. |
+| OQ-27 | Board writes the signature instead of relying on an instruction to agents | The same form everywhere, and no agent can forget it. |
+| OQ-28 | Require the model in MCP and take the app from the connection | An agent knows its model and Board cannot; the app name needs no trust in the agent's memory. |
+| OQ-29 | Keep one Vikunja account | An account per agent would show native authors, but needs a token, a profile and ownership transfers for each. |
 
 ## 8. Review & Approval Record
 
@@ -242,3 +242,4 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | Saved connection update revision: FR-03, OQ-23, OQ-24, AC-228–AC-242, changed AC-194 and the update screen | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-22 | waiver | Cross-model discussion of the readable card text revision | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-22 | approval | Readable card text revision: FR-02, OQ-25, OQ-26 and AC-243–AC-250 | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-22 | approval | Agent signature revision: FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258 | Claude Opus 5.6 | — | Project owner | private |
