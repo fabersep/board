@@ -207,4 +207,4 @@ The approval of 2026-12-22 also covers the [Master PRD](../../master-prd.md) lin
 | 2026-12-22 | approval | whole spec (FR-01–FR-07, PIN-01–PIN-68), flow map, Master PRD lines on pins | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-22 | change | Texts of `start` and `close`, after the trial that OQ-03 asks for | Claude Opus 5.6 | — | Confirmed by the project owner after the review of the pull request | [trial](../../../bench/pins/README.md) |
 | 2026-12-22 | waiver | Texts of `start` and `close`, and `off --client` without registration (FR-04), without a second discussion | Claude Opus 5.6 | gpt-6.3-astra (medium), pull request review | Project owner approved the changes | private |
-| 2026-12-22 | change | Texts of `epic` and `next`, after the trial ran again with stricter checks | Claude Opus 5.6 | — | For the project owner to confirm in the pull request | [trial](../../../bench/pins/README.md) |
+| 2026-12-22 | change | Texts of `epic` and `next`, after the trial ran again with stricter checks | Claude Opus 5.6 | — | Confirmed by the project owner, without a second discussion | [trial](../../../bench/pins/README.md) |
