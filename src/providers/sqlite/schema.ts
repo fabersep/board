@@ -103,6 +103,9 @@ CREATE TABLE IF NOT EXISTS card_comments (
 CREATE INDEX IF NOT EXISTS idx_card_comments_card ON card_comments(card_key, id);
 `;
 
+/** How long a connection waits for another Board process, for reads as well as writes. */
+export const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 /** Databases made before agent signatures lack these columns; adding them keeps every row. */
 export function addSignatureColumns(db: DatabaseSync): void {
   for (const [table, column] of [["cards", "creator_signature"], ["card_comments", "signature"]] as const) {
@@ -115,7 +118,7 @@ export function addSignatureColumns(db: DatabaseSync): void {
 
 export function initializeSqliteSchema(db: DatabaseSync): void {
   db.exec("PRAGMA foreign_keys = ON;");
-  db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS};`);
   db.exec("PRAGMA journal_mode = WAL;");
 
   db.exec("BEGIN IMMEDIATE;");
