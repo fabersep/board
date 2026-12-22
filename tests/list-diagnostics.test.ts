@@ -104,7 +104,7 @@ describe("List paging, unmapped columns and diagnostics (FR-01, FR-03, FR-04)", 
         callTool("board_move", { key: mapped.card.key, stage: "unmapped" }, { pathOptions, access: "write" }),
         invalidArgument,
       );
-      await assert.rejects(callTool("board_add", { title: "No", stage: "unmapped" }, { pathOptions }), invalidArgument);
+      await assert.rejects(callTool("board_add", { title: "No", stage: "unmapped", agentModel: "Test" }, { pathOptions }), invalidArgument);
       await assert.rejects(
         execFileAsync(process.execPath, [CLI_ENTRY, "move", mapped.card.key, "unmapped"], { env: home.env }),
       );

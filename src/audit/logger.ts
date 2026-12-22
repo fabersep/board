@@ -30,6 +30,7 @@ export interface AuditRecord {
   readonly operation: string;
   readonly projectKey?: string;
   readonly cardKey?: string;
+  readonly signature?: string;
   readonly errorCode?: string;
 }
 
@@ -40,6 +41,7 @@ export interface AuditIntentInput {
   readonly operation: string;
   readonly projectKey?: string;
   readonly cardKey?: string;
+  readonly signature?: string;
 }
 
 export interface AuditOutcomeInput extends AuditIntentInput {
@@ -92,6 +94,9 @@ function buildRecord(
       : {}),
     ...(input.cardKey !== undefined
       ? { cardKey: sanitizeMetadataValue(input.cardKey, knownSecrets) }
+      : {}),
+    ...(input.signature !== undefined
+      ? { signature: sanitizeMetadataValue(input.signature, knownSecrets) }
       : {}),
     ...(errorCode !== undefined
       ? { errorCode: sanitizeMetadataValue(errorCode, knownSecrets) }

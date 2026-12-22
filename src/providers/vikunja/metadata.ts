@@ -27,6 +27,8 @@ export interface FallbackMetadata {
   readonly model: string | null;
   readonly effort: string | null;
   readonly links: readonly StoredLink[];
+  /** Signature of the agent that created the card. */
+  readonly createdBy: string | null;
 }
 
 interface DescriptionParts {
@@ -45,7 +47,7 @@ export type ParsedDescription = DescriptionParts &
     | { readonly status: "malformed"; readonly rawBlock: string }
   );
 
-export const EMPTY_METADATA: FallbackMetadata = { type: "task", model: null, effort: null, links: [] };
+export const EMPTY_METADATA: FallbackMetadata = { type: "task", model: null, effort: null, links: [], createdBy: null };
 
 function optionalString(value: unknown): string | null | undefined {
   if (value === undefined || value === null) {
@@ -97,10 +99,11 @@ function parseMetadataJson(json: string): FallbackMetadata | null {
   const model = optionalString(rec["model"]);
   const effort = optionalString(rec["effort"]);
   const links = parseLinks(rec["links"]);
-  if ((type !== "task" && type !== "epic") || model === undefined || effort === undefined || links === undefined) {
+  const createdBy = optionalString(rec["createdBy"]);
+  if ((type !== "task" && type !== "epic") || model === undefined || effort === undefined || links === undefined || createdBy === undefined) {
     return null;
   }
-  return { type, model, effort, links };
+  return { type, model, effort, links, createdBy };
 }
 
 /**
@@ -131,7 +134,7 @@ export function parseDescription(raw: string): ParsedDescription {
 }
 
 function isEmpty(metadata: FallbackMetadata): boolean {
-  return metadata.type === "task" && metadata.model === null && metadata.effort === null && metadata.links.length === 0;
+  return metadata.type === "task" && metadata.model === null && metadata.effort === null && metadata.links.length === 0 && metadata.createdBy === null;
 }
 
 function joinBlock(stored: string, block: string): string {
@@ -153,6 +156,7 @@ export function renderDescription(stored: string, metadata: FallbackMetadata): s
   if (metadata.model !== null) payload["model"] = metadata.model;
   if (metadata.effort !== null) payload["effort"] = metadata.effort;
   if (metadata.links.length > 0) payload["links"] = metadata.links;
+  if (metadata.createdBy !== null) payload["createdBy"] = metadata.createdBy;
   const block = `${FENCE_OPEN}\n${JSON.stringify(payload, null, 2)}\n${FENCE_CLOSE}`;
   // A code block keeps the lines when Vikunja's editor saves the card again.
   return joinBlock(text, text === "" || startsFormatted(text) ? `<pre><code>${escapeHtml(block)}</code></pre>` : block);

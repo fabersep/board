@@ -62,7 +62,8 @@ import {
   type FallbackMetadata,
   type ParsedDescription,
 } from "./metadata.js";
-import { lostFormatting, textToHtml, toPlainText } from "./rich-text.js";
+import { lostFormatting } from "./rich-text.js";
+import { readSigned, signedHtml } from "./signed-text.js";
 
 /**
  * Connection-only Vikunja provider (FR-01, FR-02, FR-03, FR-06, FR-08).
@@ -375,6 +376,7 @@ export class VikunjaProvider implements BoardProvider {
       model: input.modelHint?.trim() || null,
       effort: input.effortHint?.trim() || null,
       links: [],
+      createdBy: input.signature ?? null,
     };
     if (parentId !== null) {
       await this.assertValidParent(parentId, { id: null, type: cardType });
@@ -585,7 +587,7 @@ export class VikunjaProvider implements BoardProvider {
     assertNoReservedMarkers(body, "comment");
     const task = await this.getTask(id);
     await this.assertActiveOwner(task, input.actorIdentity);
-    const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, { comment: textToHtml(body) });
+    const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, { comment: signedHtml(input.signature, body) });
     return this.toComment(this.keyFor(id), created);
   }
 
@@ -595,13 +597,14 @@ export class VikunjaProvider implements BoardProvider {
     const task = await this.getTask(id);
     await this.assertActiveOwner(task, input.actorIdentity);
     const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, {
-      comment: textToHtml(`${CHECKPOINT_COMMENT_MARKER}\n${JSON.stringify(input.content)}`),
+      comment: signedHtml(input.signature, `${CHECKPOINT_COMMENT_MARKER}\n${JSON.stringify(input.content)}`),
     });
     return {
       ...input.content,
       id: String(created.id),
       cardKey: this.keyFor(id),
       author: created.author?.username ?? input.author,
+      signature: input.signature ?? null,
       createdAt: created.created,
     };
   }
@@ -889,6 +892,7 @@ export class VikunjaProvider implements BoardProvider {
       parentKey: parentId !== undefined ? this.keyFor(parentId) : null,
       modelHint: metadata?.model ?? null,
       effortHint: metadata?.effort ?? null,
+      creatorSignature: metadata?.createdBy ?? null,
       version: versionOf(task),
       createdAt: task.created,
       updatedAt: task.updated,
@@ -1075,7 +1079,7 @@ export class VikunjaProvider implements BoardProvider {
   }
 
   private toComment(cardKey: string, comment: VComment): CardComment {
-    const text = toPlainText(comment.comment);
+    const { signature, text } = readSigned(comment.comment);
     const isCheckpoint = text.startsWith(CHECKPOINT_COMMENT_MARKER);
     return {
       id: String(comment.id),
@@ -1083,6 +1087,7 @@ export class VikunjaProvider implements BoardProvider {
       author: comment.author?.username ?? "unknown",
       kind: isCheckpoint ? "checkpoint" : "comment",
       body: isCheckpoint ? "Checkpoint (structured handoff)" : text,
+      signature,
       createdAt: comment.created,
     };
   }
@@ -1091,7 +1096,7 @@ export class VikunjaProvider implements BoardProvider {
     const history: CheckpointRecord[] = [];
     let invalidCount = 0;
     for (const comment of comments) {
-      const text = toPlainText(comment.comment);
+      const { signature, text } = readSigned(comment.comment);
       if (!text.startsWith(CHECKPOINT_COMMENT_MARKER)) continue;
       const content = parseStoredCheckpoint(text.slice(CHECKPOINT_COMMENT_MARKER.length).trim());
       if (content === null) {
@@ -1103,6 +1108,7 @@ export class VikunjaProvider implements BoardProvider {
         id: String(comment.id),
         cardKey,
         author: comment.author?.username ?? "unknown",
+        signature,
         createdAt: comment.created,
       });
     }

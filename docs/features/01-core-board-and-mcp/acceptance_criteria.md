@@ -794,6 +794,8 @@ Automated checks for updating a saved connection (AC-228–AC-242) are in the [t
 
 Automated checks for readable card text (AC-243–AC-250) are in the [readable card text suite](../../../tests/vikunja-readable-text.test.ts) and use an in-process stand-in server.
 
+Automated checks for agent signatures (AC-251–AC-258) are in the [agent signature suite](../../../tests/agent-signature.test.ts). They run on SQLite and on an in-process Vikunja stand-in.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide

@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS cards (
   parent_key TEXT,
   model_hint TEXT,
   effort_hint TEXT,
+  creator_signature TEXT,
   version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -94,12 +95,23 @@ CREATE TABLE IF NOT EXISTS card_comments (
   kind TEXT NOT NULL DEFAULT 'comment' CHECK (kind IN ('comment', 'checkpoint')),
   body TEXT NOT NULL,
   checkpoint_json TEXT,
+  signature TEXT,
   created_at TEXT NOT NULL,
   FOREIGN KEY (card_key) REFERENCES cards(key) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS idx_card_comments_card ON card_comments(card_key, id);
 `;
+
+/** Databases made before agent signatures lack these columns; adding them keeps every row. */
+export function addSignatureColumns(db: DatabaseSync): void {
+  for (const [table, column] of [["cards", "creator_signature"], ["card_comments", "signature"]] as const) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+    if (columns.length > 0 && !columns.some((c) => c.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+    }
+  }
+}
 
 export function initializeSqliteSchema(db: DatabaseSync): void {
   db.exec("PRAGMA foreign_keys = ON;");
@@ -109,6 +121,7 @@ export function initializeSqliteSchema(db: DatabaseSync): void {
   db.exec("BEGIN IMMEDIATE;");
   try {
     db.exec(SCHEMA_SQL);
+    addSignatureColumns(db);
     const stmt = db.prepare(
       "INSERT OR IGNORE INTO board_meta (key, value) VALUES (?, ?)",
     );

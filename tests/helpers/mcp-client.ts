@@ -52,13 +52,13 @@ export class McpTestClient {
     this.exited = new Promise((resolve) => proc.once("exit", (code) => resolve(code)));
   }
 
-  public static async start(args: readonly string[], env: NodeJS.ProcessEnv): Promise<McpTestClient> {
+  public static async start(args: readonly string[], env: NodeJS.ProcessEnv, clientName = "faber-board-tests"): Promise<McpTestClient> {
     const proc = spawn(process.execPath, [CLI_ENTRY, "mcp", ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
     const client = new McpTestClient(proc);
     const init = await client.request("initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
-      clientInfo: { name: "faber-board-tests", version: "1.0.0" },
+      clientInfo: { name: clientName, version: "1.0.0" },
     });
     if (init["error"] !== undefined) throw new Error(`initialize failed: ${JSON.stringify(init["error"])}`);
     client.notify("notifications/initialized");

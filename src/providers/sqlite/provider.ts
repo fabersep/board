@@ -60,7 +60,7 @@ import {
   validateTitle,
 } from "../../domain/validation.js";
 import type { BoardProvider } from "../contract.js";
-import { initializeSqliteSchema, seedDefaultStageColumns } from "./schema.js";
+import { addSignatureColumns, initializeSqliteSchema, seedDefaultStageColumns } from "./schema.js";
 
 /**
  * Local SQLite board provider built on Node.js 24+ `node:sqlite` (FR-03, AC-89, AC-110, AC-113).
@@ -108,6 +108,7 @@ interface CardRow {
   readonly parent_key: string | null;
   readonly model_hint: string | null;
   readonly effort_hint: string | null;
+  readonly creator_signature?: string | null;
   readonly version: number;
   readonly created_at: string;
   readonly updated_at: string;
@@ -130,6 +131,7 @@ interface CommentRow {
   readonly kind: string;
   readonly body: string;
   readonly checkpoint_json: string | null;
+  readonly signature?: string | null;
   readonly created_at: string;
 }
 
@@ -177,6 +179,7 @@ function toCardRecord(
     parentKey: row.parent_key,
     modelHint: row.model_hint,
     effortHint: row.effort_hint,
+    creatorSignature: row.creator_signature ?? null,
     version: Number(row.version),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -190,6 +193,7 @@ function toCardComment(row: CommentRow): CardComment {
     author: row.author,
     kind: row.kind === "checkpoint" ? "checkpoint" : "comment",
     body: row.body,
+    signature: row.signature ?? null,
     createdAt: row.created_at,
   };
 }
@@ -272,6 +276,7 @@ function buildHandoff(commentRows: readonly CommentRow[]): CardHandoff {
       id: String(row.id),
       cardKey: row.card_key,
       author: row.author,
+      signature: row.signature ?? null,
       createdAt: row.created_at,
     });
   }
@@ -605,9 +610,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
       const rows = db
         .prepare(
-          `SELECT c.key, c.project_key, c.title, c.description, c.stage, c.native_column,
-                  c.type, c.assignee, c.priority, c.start_date, c.due_date, c.parent_key,
-                  c.model_hint, c.effort_hint, c.version, c.created_at, c.updated_at
+          `SELECT c.*
            FROM cards c
            WHERE ${clauses.join(" AND ")}
            ORDER BY c.updated_at DESC, c.key ASC
@@ -641,9 +644,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
     const row = db
       .prepare(
-        `SELECT key, project_key, title, description, stage, native_column,
-                type, assignee, priority, start_date, due_date, parent_key,
-                model_hint, effort_hint, version, created_at, updated_at
+        `SELECT *
          FROM cards
          WHERE key = ?`,
       )
@@ -656,7 +657,7 @@ export class LocalSqliteProvider implements BoardProvider {
     const { labelsByCard, depsByCard } = loadCardRelationsBatch(db, [row.key]);
     const commentRows = db
       .prepare(
-        `SELECT id, card_key, author, kind, body, checkpoint_json, created_at
+        `SELECT *
          FROM card_comments
          WHERE card_key = ?
          ORDER BY id ASC`,
@@ -817,8 +818,8 @@ export class LocalSqliteProvider implements BoardProvider {
         `INSERT INTO cards (
            key, project_key, title, description, stage, native_column,
            type, assignee, priority, start_date, due_date, parent_key,
-           model_hint, effort_hint, version, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+           model_hint, effort_hint, creator_signature, version, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
       ).run(
         cardKey,
         input.projectKey,
@@ -833,6 +834,7 @@ export class LocalSqliteProvider implements BoardProvider {
         parentKey,
         modelHint,
         effortHint,
+        input.signature ?? null,
         now,
         now,
       );
@@ -1099,6 +1101,7 @@ export class LocalSqliteProvider implements BoardProvider {
       });
     }
     assertNoReservedMarkers(body, "comment");
+    const signature = input.signature ?? null;
     const author = input.author.trim();
     if (author.length === 0) {
       throw new BoardError({
@@ -1116,10 +1119,10 @@ export class LocalSqliteProvider implements BoardProvider {
 
       const res = db
         .prepare(
-          `INSERT INTO card_comments (card_key, author, kind, body, created_at)
-           VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO card_comments (card_key, author, kind, body, signature, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .run(safeKey, author, kind, body, now);
+        .run(safeKey, author, kind, body, signature, now);
 
       db.prepare("UPDATE cards SET updated_at = ? WHERE key = ?").run(now, safeKey);
 
@@ -1129,6 +1132,7 @@ export class LocalSqliteProvider implements BoardProvider {
         author,
         kind,
         body,
+        signature,
         createdAt: now,
       };
     });
@@ -1146,6 +1150,7 @@ export class LocalSqliteProvider implements BoardProvider {
     }
     const payload = JSON.stringify(input.content);
     const body = summarizeCheckpoint(input.content);
+    const signature = input.signature ?? null;
 
     const db = await this.openWritable();
     const now = new Date().toISOString();
@@ -1158,10 +1163,10 @@ export class LocalSqliteProvider implements BoardProvider {
 
       const res = db
         .prepare(
-          `INSERT INTO card_comments (card_key, author, kind, body, checkpoint_json, created_at)
-           VALUES (?, ?, 'checkpoint', ?, ?, ?)`,
+          `INSERT INTO card_comments (card_key, author, kind, body, checkpoint_json, signature, created_at)
+           VALUES (?, ?, 'checkpoint', ?, ?, ?, ?)`,
         )
-        .run(safeKey, author, body, payload, now);
+        .run(safeKey, author, body, payload, signature, now);
 
       db.prepare("UPDATE cards SET updated_at = ? WHERE key = ?").run(now, safeKey);
 
@@ -1170,6 +1175,7 @@ export class LocalSqliteProvider implements BoardProvider {
         id: String(res.lastInsertRowid),
         cardKey: safeKey,
         author,
+        signature,
         createdAt: now,
       };
     });
@@ -1405,9 +1411,7 @@ export class LocalSqliteProvider implements BoardProvider {
   private loadCardRow(db: DatabaseSync, cardKey: string): CardRow {
     const row = db
       .prepare(
-        `SELECT key, project_key, title, description, stage, native_column,
-                type, assignee, priority, start_date, due_date, parent_key,
-                model_hint, effort_hint, version, created_at, updated_at
+        `SELECT *
          FROM cards
          WHERE key = ?`,
       )
@@ -1542,6 +1546,8 @@ export class LocalSqliteProvider implements BoardProvider {
     if (!this.readOnly) {
       db.exec("PRAGMA foreign_keys = ON;");
       db.exec("PRAGMA busy_timeout = 5000;");
+      // This handle is reused for writes, so an older database gets the columns here too.
+      addSignatureColumns(db);
     }
     this.db = db;
     return db;
