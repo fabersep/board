@@ -90,6 +90,20 @@ describe("Native first start that outlasts the settle time (FR-12)", () => {
     });
   });
 
+  it("AC-263: a process that becomes readable only when the settle time ends is still recorded", async () => {
+    await withInstance(async ({ ctx, binary, config, make }) => {
+      const saved: ManagedIdentity[] = [];
+      const method = make({
+        settleMs: 0,
+        spawnService: () => ({ pid: 4242, unref: () => undefined, exitCode: null, signalCode: null }),
+        readProcessInfo: async () => info(`${binary} --config ${config} web`),
+      });
+      const identity = await method.start(ctx, async (early) => void saved.push(early));
+      assert.equal(identity.pid, 4242);
+      assert.deepEqual(saved, [identity]);
+    });
+  });
+
   it("AC-263: a process that never becomes readable is reported and saves nothing", async () => {
     await withInstance(async ({ ctx, make }) => {
       const saved: ManagedIdentity[] = [];
@@ -165,6 +179,38 @@ describe("Native first start that outlasts the settle time (FR-12)", () => {
         });
         const status = await method.identify(ctx, null);
         assert.equal(status.state, "ambiguous");
+      } finally {
+        await close(server);
+      }
+    });
+  });
+
+  it("AC-265 / AC-127: a listener replaced during the check is refused", async () => {
+    await withInstance(async ({ ctx, binary, config, make }) => {
+      const server = await listenAs(ctx.port, VIKUNJA_RELEASE.version);
+      try {
+        const pids = [777, 888];
+        const method = make({
+          loopbackListenerPid: async () => pids.shift() ?? null,
+          readProcessInfo: async () => info(`${binary} --config ${config} web`),
+        });
+        assert.equal((await method.identify(ctx, null)).state, "ambiguous");
+      } finally {
+        await close(server);
+      }
+    });
+  });
+
+  it("AC-265 / AC-127: a saved identity without a process ID is refused, not replaced", async () => {
+    await withInstance(async ({ ctx, binary, config, make }) => {
+      const server = await listenAs(ctx.port, VIKUNJA_RELEASE.version);
+      try {
+        const method = make({
+          loopbackListenerPid: async () => 777,
+          readProcessInfo: async () => info(`${binary} --config ${config} web`),
+        });
+        const damaged: ManagedIdentity = { kind: "process", ref: binary, startedAt: STARTED_AT, configPath: config };
+        assert.equal((await method.identify(ctx, damaged)).state, "ambiguous");
       } finally {
         await close(server);
       }

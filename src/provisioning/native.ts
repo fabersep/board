@@ -373,9 +373,12 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
       child.unref();
       const deadline = Date.now() + system.settleMs;
       // Record the identity as soon as the process can be read, before waiting for readiness (AC-263).
-      while (pid !== undefined && identity === null && Date.now() < deadline) {
+      while (pid !== undefined && identity === null) {
+        // Checked before the read, so the last read never starts before the settle time ends.
+        const lastRead = Date.now() >= deadline;
         const info = await system.readProcessInfo(pid);
         if (info !== null) identity = { kind: "process", ref: binary, startedAt: info.startedAt, configPath: f.config, pid };
+        else if (lastRead) break;
         else await new Promise((resolve) => setTimeout(resolve, 25));
       }
       if (identity !== null) await onStarted?.(identity);
@@ -398,21 +401,22 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
   public async identify(ctx: ProvisioningContext, recorded: ManagedIdentity | null): Promise<IdentityStatus> {
     const f = this.files(ctx);
     if (!(await pathExists(f.config))) return { state: "absent" };
-    if (recorded === null || recorded.pid === undefined) {
+    if (recorded === null) {
       if (await isLoopbackPortFree(ctx.port)) return { state: "owned-stopped" };
       const pid = await this.system.loopbackListenerPid(ctx.port);
       const info = pid === null ? null : await this.system.readProcessInfo(pid);
       if (pid !== null && info !== null && runsInstance(info, f)) {
         // Lost identity after a slow first start: adopt only a listener that runs this profile's
         // executable and configuration and answers as the pinned Vikunja on this profile's port (AC-264).
-        if (await answersAsVikunja(ctx.baseUrl)) {
+        // The listener is read again after the answer, so both come from the same process.
+        if (await answersAsVikunja(ctx.baseUrl) && await this.system.loopbackListenerPid(ctx.port) === pid) {
           return { state: "owned-running", identity: { kind: "process", ref: f.binary, startedAt: info.startedAt, configPath: f.config, pid } };
         }
         return { state: "ambiguous", reason: `process ${pid} runs the managed executable and config but does not answer as Vikunja ${VIKUNJA_RELEASE.version} at ${ctx.baseUrl}. Wait for it to finish starting and repeat setup, or verify it locally and stop it by PID` };
       }
       return { state: "ambiguous", reason: "the loopback port is occupied and there is no recorded process identity" };
     }
-    if (recorded.kind !== "process" || recorded.ref !== f.binary || recorded.configPath !== f.config) {
+    if (recorded.kind !== "process" || recorded.pid === undefined || recorded.ref !== f.binary || recorded.configPath !== f.config) {
       return { state: "ambiguous", reason: "the recorded identity does not describe this profile's native install" };
     }
     const info = await this.system.readProcessInfo(recorded.pid);
