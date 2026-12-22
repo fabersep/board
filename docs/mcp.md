@@ -50,6 +50,25 @@ Access defaults to read-only unless the profile or `--access` grants write acces
 
 Each tool runs the same operation as its CLI command, with the same access checks, audit entries and error codes. Results are the same JSON as the CLI's `--json` output. Setup, credentials, transfers, service management, provider switching and deletion are not available over MCP.
 
+## Agent signature
+
+Several agents can share one board account, so each text says who wrote it, for example `Antigravity · Opus 5.6`.
+
+`board_add` and `board_comment` require `agentModel`: the model the agent runs on now. It is not `model`, which is the model planned for a task. Without it Board refuses before writing. Board takes the app from the name the client gives when it connects:
+
+| Client gives | Shown as |
+| --- | --- |
+| `claude-code` | Claude Code |
+| `codex-mcp-client` | Codex |
+| `antigravity-client` | Antigravity |
+| another name | that name |
+
+In the CLI, `add` and `comment` take `--agent <text>`, or the `FABER_BOARD_AGENT` environment variable, as the whole signature. Without either the text is unsigned.
+
+Reads return `signature` on comments and checkpoints, apart from the text, and `creatorSignature` on cards. On Vikunja, a comment starts with the signature on the page and a signed card keeps its creator in the `faber-board` block. A signature is one line of at most 80 characters. It is not verified and gives no access or ownership.
+
+Every client of one Vikunja board needs this Board version: an earlier one does not recognize a signed checkpoint and shows it as an ordinary comment, and it drops the creator of a signed card when it changes the card's description or other details kept in the `faber-board` block.
+
 ## Client compatibility
 
 Tested with Board `0.1.0-alpha.0` on macOS (Apple silicon), Node.js 24:
@@ -59,5 +78,7 @@ Tested with Board `0.1.0-alpha.0` on macOS (Apple silicon), Node.js 24:
 | Claude Code | 2.1 | Yes (`claude mcp list`) | Yes (`board_show`) |
 | Codex CLI | 0.177 | Yes (`codex mcp list`) | Yes (`board_show`) |
 | Antigravity CLI | 1.6 | Yes (`agy mcp list`) | Yes (`board_show`) |
+
+The connection names in [Agent signature](#agent-signature) were read on macOS from Claude Code 2.1, Codex CLI 0.177 and Antigravity CLI 1.6. The Claude desktop app and the Antigravity editor have not been checked.
 
 Linux and Windows clients have not been tested yet.

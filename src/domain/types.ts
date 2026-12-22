@@ -198,6 +198,8 @@ export interface CardComment {
   readonly author: string;
   readonly kind: CommentKind;
   readonly body: string;
+  /** Agent that wrote the text, apart from the text itself; null when unsigned. */
+  readonly signature: string | null;
   readonly createdAt: string;
 }
 
@@ -220,6 +222,8 @@ export interface CardRecord {
   readonly parentKey: string | null;
   readonly modelHint: string | null;
   readonly effortHint: string | null;
+  /** Signature of the agent that created the card; description edits keep it. */
+  readonly creatorSignature: string | null;
   readonly version: number;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -270,6 +274,7 @@ export interface CheckpointRecord extends CheckpointContent {
   readonly id: string;
   readonly cardKey: string;
   readonly author: string;
+  readonly signature: string | null;
   readonly createdAt: string;
 }
 
@@ -362,6 +367,8 @@ export interface CreateCardInput {
   readonly parentKey?: string | null;
   readonly modelHint?: string | null;
   readonly effortHint?: string | null;
+  /** Already validated agent signature. */
+  readonly signature?: string;
 }
 
 export interface EditCardInput {
@@ -396,6 +403,8 @@ export interface AddCommentInput {
   readonly actorIdentity: string;
   readonly body: string;
   readonly kind?: CommentKind;
+  /** Already validated agent signature. */
+  readonly signature?: string;
 }
 
 export interface AddCheckpointInput {
@@ -404,6 +413,8 @@ export interface AddCheckpointInput {
   readonly actorIdentity: string;
   /** Already validated content (see validateCheckpointDraft). */
   readonly content: CheckpointContent;
+  /** Already validated agent signature. */
+  readonly signature?: string;
 }
 
 export type DependencyAction = "add" | "remove";

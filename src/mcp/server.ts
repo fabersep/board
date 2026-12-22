@@ -68,6 +68,9 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
     ...(options.pathOptions !== undefined ? { pathOptions: options.pathOptions } : {}),
   };
 
+  // The app half of the agent signature comes from the connecting client.
+  let clientName: string | undefined;
+
   const send = (message: unknown): void => {
     write(`${JSON.stringify(message)}\n`);
   };
@@ -80,6 +83,8 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
     const isNotification = request.id === undefined;
     switch (request.method) {
       case "initialize": {
+        const clientInfo = request.params?.["clientInfo"] as { name?: unknown } | undefined;
+        clientName = typeof clientInfo?.name === "string" ? clientInfo.name : undefined;
         const requested = request.params?.["protocolVersion"];
         const protocolVersion =
           typeof requested === "string" && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
@@ -107,7 +112,10 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
           return;
         }
         try {
-          const result = await callTool(name, request.params?.["arguments"], ctx);
+          const result = await callTool(name, request.params?.["arguments"], {
+            ...ctx,
+            ...(clientName !== undefined ? { clientName } : {}),
+          });
           const text = JSON.stringify(result, null, 2);
           reply(id, {
             content: [{ type: "text", text }],

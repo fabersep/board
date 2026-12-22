@@ -38,6 +38,7 @@ import type {
   StageFilter,
   TransferMutationResult,
 } from "../domain/types.js";
+import { validateSignature } from "../domain/signature.js";
 import {
   getOwnershipBoundaryText,
   validateCardKey,
@@ -97,6 +98,8 @@ export interface AddCommandOptions extends BaseTaskCommandOptions {
   readonly parentKey?: string | null;
   readonly modelHint?: string | null;
   readonly effortHint?: string | null;
+  /** Agent signature of this text; omitted for a person. */
+  readonly signature?: string;
 }
 
 export interface EditCommandOptions extends BaseTaskCommandOptions {
@@ -124,11 +127,15 @@ export interface MoveCommandOptions extends BaseTaskCommandOptions {
 export interface CommentCommandOptions extends BaseTaskCommandOptions {
   readonly cardKey: string;
   readonly body: string;
+  /** Agent signature of this text; omitted for a person. */
+  readonly signature?: string;
 }
 
 export interface CheckpointCommandOptions extends BaseTaskCommandOptions {
   readonly cardKey: string;
   readonly draft: CheckpointDraft;
+  /** Agent signature of this text; omitted for a person. */
+  readonly signature?: string;
 }
 
 export interface NeedsCommandOptions extends BaseTaskCommandOptions {
@@ -428,7 +435,12 @@ export async function runShowCommand(options: ShowCommandOptions): Promise<ShowC
   }
 }
 
+function signedFields(signature: string | undefined): { readonly signature?: string } {
+  return signature === undefined ? {} : { signature: validateSignature(signature) };
+}
+
 export async function runAddCommand(options: AddCommandOptions): Promise<CardMutationResult> {
+  const signed = signedFields(options.signature);
   const ctx = await openCommandContext(options, false);
   try {
     const projectKey = options.projectKey ?? ctx.profile.projectKey;
@@ -438,7 +450,7 @@ export async function runAddCommand(options: AddCommandOptions): Promise<CardMut
       options.parentKey != null && "parents",
     ]);
     const guarded = await ctx.guard.executeWrite(
-      { operation: "add", projectKey },
+      { operation: "add", projectKey, ...signed },
       () => {
         if (options.stage === "in_progress") {
           throw new BoardError({ code: "INVALID_ARGUMENT", message: "Create the card outside In Progress, then move it to In Progress to start work." });
@@ -457,6 +469,7 @@ export async function runAddCommand(options: AddCommandOptions): Promise<CardMut
             ...(options.parentKey !== undefined ? { parentKey: options.parentKey } : {}),
             ...(options.modelHint !== undefined ? { modelHint: options.modelHint } : {}),
             ...(options.effortHint !== undefined ? { effortHint: options.effortHint } : {}),
+            ...signed,
           },
           ctx.profile.stageMapping,
         );
@@ -563,10 +576,11 @@ export async function runCommentCommand(
   options: CommentCommandOptions,
 ): Promise<CommentMutationResult> {
   const safeKey = validateCardKey(options.cardKey);
+  const signed = signedFields(options.signature);
   const ctx = await openCommandContext(options, false);
   try {
     const guarded = await ctx.guard.executeWrite(
-      { operation: "comment", projectKey: ctx.profile.projectKey, cardKey: safeKey },
+      { operation: "comment", projectKey: ctx.profile.projectKey, cardKey: safeKey, ...signed },
       () =>
         ctx.provider.addComment({
           cardKey: safeKey,
@@ -574,6 +588,7 @@ export async function runCommentCommand(
           actorIdentity: ctx.accessProfile.identity,
           body: options.body,
           kind: "comment",
+          ...signed,
         }),
     );
 
@@ -597,17 +612,19 @@ export async function runCheckpointCommand(
 ): Promise<CheckpointMutationResult> {
   const safeKey = validateCardKey(options.cardKey);
   const content = validateCheckpointDraft(options.draft);
+  const signed = signedFields(options.signature);
   const ctx = await openCommandContext(options, false);
   try {
     assertCapabilities(ctx.provider.getCapabilities(), ["checkpoints"]);
     const guarded = await ctx.guard.executeWrite(
-      { operation: "checkpoint", projectKey: ctx.profile.projectKey, cardKey: safeKey },
+      { operation: "checkpoint", projectKey: ctx.profile.projectKey, cardKey: safeKey, ...signed },
       () =>
         ctx.provider.addCheckpoint({
           cardKey: safeKey,
           author: ctx.accessProfile.caller,
           actorIdentity: ctx.accessProfile.identity,
           content,
+          ...signed,
         }),
     );
 
@@ -866,6 +883,10 @@ export function formatShowHuman(result: ShowCardResult): string {
     lines.push(`Effort hint: ${card.effortHint}`);
   }
 
+  if (card.creatorSignature !== null) {
+    lines.push(`Created by:  ${card.creatorSignature}`);
+  }
+
   lines.push(`Updated:     ${card.updatedAt}`);
   lines.push(`Ownership:   ${result.ownershipBoundary}`);
   for (const warning of card.providerWarnings ?? []) {
@@ -897,7 +918,8 @@ export function formatShowHuman(result: ShowCardResult): string {
   if (card.comments.length > 0) {
     lines.push("", "Comments:");
     for (const comment of card.comments) {
-      lines.push(`  - [${comment.createdAt}] ${comment.author} (${comment.kind}): ${comment.body}`);
+      const signed = comment.signature === null ? "" : `, ${comment.signature}`;
+      lines.push(`  - [${comment.createdAt}] ${comment.author}${signed} (${comment.kind}): ${comment.body}`);
     }
   }
 
@@ -949,6 +971,7 @@ function formatCheckpointLines(checkpoint: CheckpointRecord): string[] {
   const lines = [
     `  Author:      ${checkpoint.author} at ${checkpoint.createdAt}`,
   ];
+  if (checkpoint.signature !== null) lines.push(`  Signed:      ${checkpoint.signature}`);
   if (checkpoint.phase !== null) lines.push(`  Phase:       ${checkpoint.phase}`);
   lines.push(`  Completed:   ${checkpoint.completed}`);
   lines.push("  Checks:");

@@ -101,6 +101,9 @@ function usage(): string {
     "  --remote-ref <ref>     Required for remote (confirmed publication)",
     "  --phase, --decision, --blocker, --evidence  Optional details",
     "",
+    "Signing (add, comment):",
+    AGENT_OPTION,
+    "",
     "Epic options: add --type epic; add/edit --parent <epic-key>; edit --clear-parent",
     "",
     "List filters and paging:",
@@ -130,6 +133,14 @@ const LIST_OPTIONS: readonly string[] = [
   "  --offset <n>           Skip this many matching cards",
 ];
 
+const AGENT_OPTION = "  --agent <text>         Sign the text, for example \"Codex · GPT-6\" (or FABER_BOARD_AGENT)";
+
+/** The signature of a CLI text: the option, else the environment; a person sets neither. */
+function cliSignature(flag: string | undefined): { readonly signature?: string } {
+  const signature = flag ?? (process.env["FABER_BOARD_AGENT"]?.trim() || undefined);
+  return signature === undefined ? {} : { signature };
+}
+
 const PROFILE_OPTION = "  --profile <name>       Select a configured profile";
 const ACCESS_OPTION = "  --access <read|write>  Explicit startup access level";
 const WRITE_OPTIONS: readonly string[] = [PROFILE_OPTION, ACCESS_OPTION];
@@ -153,7 +164,7 @@ function commandUsage(command: string): string {
     list: ["list", [PROFILE_OPTION, ...LIST_OPTIONS]],
     show: ["show <key>", [PROFILE_OPTION]],
     add: ["add <title>", [
-      ...WRITE_OPTIONS, ...CARD_OPTIONS,
+      ...WRITE_OPTIONS, AGENT_OPTION, ...CARD_OPTIONS,
       "  --project <key>        Project key (default: the profile's project)",
       "  --stage <stage>        Initial stage (default backlog)",
       "  --type <task|epic>     Card type",
@@ -168,6 +179,7 @@ function commandUsage(command: string): string {
     move: ["move <key> <stage>", [...WRITE_OPTIONS, "  --stage <stage>        Destination, instead of the argument", "  --version <n>          Refuse the move if the card changed"]],
     comment: ["comment <key> <body>", [
       ...WRITE_OPTIONS,
+      AGENT_OPTION,
       "  --body <text>          Comment, instead of the argument",
       "",
       "Handoff, instead of a comment body:",
@@ -690,6 +702,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         parent: { type: "string" },
         model: { type: "string" },
         effort: { type: "string" },
+        agent: { type: "string" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -713,6 +726,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     const result = await runAddCommand({
       title,
+      ...cliSignature(parsed.values.agent),
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
       ...(access !== undefined ? { access } : {}),
       ...(parsed.values.project !== undefined ? { projectKey: parsed.values.project } : {}),
@@ -889,6 +903,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         decision: { type: "string", multiple: true },
         blocker: { type: "string", multiple: true },
         evidence: { type: "string", multiple: true },
+        agent: { type: "string" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -908,6 +923,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const access = parseAccess(parsed.values.access);
     const common = {
       cardKey,
+      ...cliSignature(parsed.values.agent),
       ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
       ...(access !== undefined ? { access } : {}),
     };

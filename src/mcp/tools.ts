@@ -10,6 +10,7 @@ import {
   validateStage,
   validateStageFilter,
 } from "../domain/validation.js";
+import { mcpSignature } from "../domain/signature.js";
 import {
   runAddCommand,
   runCheckpointCommand,
@@ -40,6 +41,8 @@ export interface ToolContext {
   readonly caller?: string;
   readonly pathOptions?: PathResolverOptions;
   readonly startupBinding?: StartupBinding;
+  /** Name the MCP client gave when it connected. */
+  readonly clientName?: string;
 }
 
 export interface ToolDefinition {
@@ -56,6 +59,10 @@ const STAGE = { type: "string", enum: [...CANONICAL_STAGES] };
 const KEY = { type: "string", description: "Card key, for example BRD-12." };
 const NULLABLE_STRING = { type: ["string", "null"] };
 const STRING_LIST = { type: "array", items: { type: "string" } };
+const AGENT_MODEL = {
+  type: "string",
+  description: "The model you are running on now, for example Opus 5.6 (not a model planned for the task). Board signs the text with it.",
+};
 
 function schema(properties: Record<string, unknown>, required: readonly string[] = []): Record<string, unknown> {
   return { type: "object", properties, required: [...required], additionalProperties: false };
@@ -117,10 +124,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         startDate: NULLABLE_STRING,
         dueDate: NULLABLE_STRING,
         parent: NULLABLE_STRING,
-        model: NULLABLE_STRING,
+        model: { ...NULLABLE_STRING, description: "Model planned for the task. Not your own model." },
         effort: NULLABLE_STRING,
+        agentModel: AGENT_MODEL,
       },
-      ["title"],
+      ["title", "agentModel"],
     ),
   ),
   tool(
@@ -166,6 +174,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       {
         key: KEY,
         body: { type: "string", description: "Comment text. Not used with checkpoint." },
+        agentModel: AGENT_MODEL,
         checkpoint: {
           type: "object",
           additionalProperties: false,
@@ -201,7 +210,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           },
         },
       },
-      ["key"],
+      ["key", "agentModel"],
     ),
   ),
   tool(
@@ -351,6 +360,8 @@ export async function callTool(name: string, rawArgs: unknown, ctx: ToolContext)
     return s === undefined ? undefined : validateStageFilter(s);
   };
 
+  const signature = (): string => mcpSignature(ctx.clientName, str(args, "agentModel", true));
+
   switch (name) {
     case "board_list":
       return runListCommand({
@@ -372,6 +383,7 @@ export async function callTool(name: string, rawArgs: unknown, ctx: ToolContext)
       const type = str(args, "type");
       return runAddCommand({
         ...base,
+        signature: signature(),
         title: str(args, "title", true),
         ...opt("projectKey", str(args, "project")),
         ...opt("description", str(args, "description")),
@@ -410,11 +422,12 @@ export async function callTool(name: string, rawArgs: unknown, ctx: ToolContext)
     }
     case "board_comment": {
       const cardKey = str(args, "key", true);
+      const signed = { signature: signature() };
       if (args["checkpoint"] !== undefined) {
         if (args["body"] !== undefined) throw invalid("A checkpoint takes structured fields, not a free-text body.");
-        return runCheckpointCommand({ ...base, cardKey, draft: readCheckpoint(args["checkpoint"]) });
+        return runCheckpointCommand({ ...base, ...signed, cardKey, draft: readCheckpoint(args["checkpoint"]) });
       }
-      return runCommentCommand({ ...base, cardKey, body: str(args, "body", true) });
+      return runCommentCommand({ ...base, ...signed, cardKey, body: str(args, "body", true) });
     }
     case "board_link": {
       const label = str(args, "label");

@@ -119,11 +119,11 @@ describe("Local stdio MCP server (FR-04, FR-05)", () => {
       const cliError = (JSON.parse(viaCli.stderr) as { error: { code: string; message: string } }).error;
 
       await withServer(home, ["--access", "read"], async (client) => {
-        const denied = await client.call("board_add", { title: "Denied" });
+        const denied = await client.call("board_add", { agentModel: "Test", title: "Denied" });
         assert.equal(denied.isError, true);
         assert.deepEqual((denied.structuredContent as { error: unknown }).error, cliError, "same code and message as the CLI");
 
-        const escalate = await client.call("board_add", { title: "Escalate", access: "write" });
+        const escalate = await client.call("board_add", { agentModel: "Test", title: "Escalate", access: "write" });
         assert.equal(escalate.isError, true);
         assert.match(JSON.stringify(escalate.structuredContent), /Unknown argument \\"access\\"/);
       });
@@ -138,10 +138,10 @@ describe("Local stdio MCP server (FR-04, FR-05)", () => {
     await withBoard(async (home) => {
       assert.equal((await cli(home, ["init", "--profile", "reader", "--project", "READ"])).exitCode, 0);
       await withServer(home, [], async (client) => {
-        const before = await client.call("board_add", { title: "Denied" });
+        const before = await client.call("board_add", { agentModel: "Test", title: "Denied" });
         assert.match(JSON.stringify(before.structuredContent), /ACCESS_DENIED/);
         assert.equal((await cli(home, ["init", "--profile", "dev"])).exitCode, 0);
-        const after = await client.call("board_add", { title: "Denied after switch" });
+        const after = await client.call("board_add", { agentModel: "Test", title: "Denied after switch" });
         assert.equal(after.isError, true);
         assert.match(JSON.stringify(after.structuredContent), /Restart the MCP session/);
       });
@@ -200,10 +200,10 @@ describe("Local stdio MCP server (FR-04, FR-05)", () => {
       await withServer(home, ["--access", "write"], async (client) => {
         const shown = await client.call("board_show", { key });
         assert.equal((shown.structuredContent as unknown as ShowCardResult).card.stage, "in_progress");
-        assert.equal((await client.call("board_comment", { key, body: "Implemented and tested." })).isError, false);
+        assert.equal((await client.call("board_comment", { key, body: "Implemented and tested.", agentModel: "Test" })).isError, false);
         assert.equal((await client.call("board_link", { key, url: "https://example.com/pull/1", kind: "pr" })).isError, false);
         const cp = await client.call("board_comment", {
-          key,
+          key, agentModel: "Test",
           checkpoint: {
             completed: "Finished the daily task.",
             checks: [{ name: "npm test", result: "passed" }],

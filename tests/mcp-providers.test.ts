@@ -58,7 +58,7 @@ function scenario(label: string, create: () => Promise<BoardUnderTest>): void {
 
       // AC-104: another fresh session records evidence and finishes the task.
       await session(board, async (client) => {
-        assert.equal((await client.call("board_comment", { key, body: "Parser connected." })).isError, false);
+        assert.equal((await client.call("board_comment", { key, body: "Parser connected.", agentModel: "Test" })).isError, false);
         assert.equal((await client.call("board_link", { key, url: "https://example.com/pull/7", kind: "pr" })).isError, false);
         const done = await client.call("board_move", { key, stage: "done" });
         assert.equal(done.isError, false, JSON.stringify(done.structuredContent));

@@ -25,6 +25,7 @@ export interface WriteOperationMetadata {
   readonly operation: string;
   readonly projectKey?: string;
   readonly cardKey?: string;
+  readonly signature?: string;
 }
 
 function parseAccessEnv(value: string | undefined): AccessMode | undefined {
@@ -123,6 +124,7 @@ export class AccessGuard {
       operation: meta.operation,
       ...(meta.projectKey !== undefined ? { projectKey: meta.projectKey } : {}),
       ...(meta.cardKey !== undefined ? { cardKey: meta.cardKey } : {}),
+      ...(meta.signature !== undefined ? { signature: meta.signature } : {}),
     };
 
     if (this.profile.access !== "write") {
