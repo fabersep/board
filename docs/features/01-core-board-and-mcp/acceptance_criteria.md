@@ -218,6 +218,14 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-248` | `FR-02` | Warn when formatting is replaced | Pending |
 | `AC-249` | `FR-02` | Read the metadata block after a Vikunja edit | Pending |
 | `AC-250` | `FR-02` | Read earlier Board text | Pending |
+| `AC-251` | `FR-04` | Sign a comment with app and model | Pending |
+| `AC-252` | `FR-04` | Tell the same model apart in two apps | Pending |
+| `AC-253` | `FR-04` | Refuse an unsigned MCP text | Pending |
+| `AC-254` | `FR-04` | Keep the creator on a card | Pending |
+| `AC-255` | `FR-04` | Sign CLI text on request | Pending |
+| `AC-256` | `FR-04` | Leave a person's text unsigned | Pending |
+| `AC-257` | `FR-04` | Give a signature no authority | Pending |
+| `AC-258` | `FR-07` | Record the signature in the write history | Pending |
 
 ### Deprecated scenarios
 
@@ -1099,6 +1107,41 @@ Automated checks for readable card text (AC-243–AC-250) are in the [readable c
 - **WHEN:** The user runs `faber-board --help`
 - **THEN:** The help includes the list filters, `--limit` and `--offset`
 
+#### Scenario AC-251: Sign a comment with app and model
+- **GIVEN:** Antigravity is connected over MCP
+- **WHEN:** Its agent adds a comment and states the model Opus 5.6
+- **THEN:** The comment starts with `Antigravity · Opus 5.6` on the provider's page and reads return the signature apart from the text
+
+#### Scenario AC-252: Tell the same model apart in two apps
+- **GIVEN:** Agents in Claude Code and Antigravity use the same model and the same board account
+- **WHEN:** Each records a checkpoint on one card
+- **THEN:** The card shows a different signature on each checkpoint
+
+#### Scenario AC-253: Refuse an unsigned MCP text
+- **GIVEN:** A connected MCP client with write access
+- **WHEN:** Its agent adds a comment or a card without stating a model
+- **THEN:** Board refuses before writing and the error names the missing value
+
+#### Scenario AC-254: Keep the creator on a card
+- **GIVEN:** A card was created by a signed agent
+- **WHEN:** Another writer replaces its description
+- **THEN:** The card still shows who created it
+
+#### Scenario AC-255: Sign CLI text on request
+- **GIVEN:** A script sets a signature through the option or the environment variable
+- **WHEN:** It adds a comment
+- **THEN:** The comment carries that signature
+
+#### Scenario AC-256: Leave a person's text unsigned
+- **GIVEN:** No signature is set in the terminal
+- **WHEN:** A person adds a comment with the CLI
+- **THEN:** The comment is saved without a signature
+
+#### Scenario AC-257: Give a signature no authority
+- **GIVEN:** A task is in progress under another account
+- **WHEN:** An agent signs with that account's name and tries to comment
+- **THEN:** Board refuses the write as for any other caller
+
 ### FR-05 — Basic access
 
 #### Scenario AC-22: Default to read-only
@@ -1194,6 +1237,11 @@ Automated checks for readable card text (AC-243–AC-250) are in the [readable c
 - **GIVEN:** A checkpoint contains a private note
 - **WHEN:** A writer records the checkpoint
 - **THEN:** The private note is absent from the audit log
+
+#### Scenario AC-258: Record the signature in the write history
+- **GIVEN:** A signed agent writes to a card
+- **WHEN:** The write completes
+- **THEN:** Its intent and outcome entries hold the signature and no comment text
 
 ### FR-08 — Conformance
 
