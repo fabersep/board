@@ -191,18 +191,20 @@ describe("Preview, confirmation and preflight protect existing state (FR-12)", (
     });
   });
 
-  it("refuses inaccessible storage before creating anything", { skip: process.platform === "win32" }, async () => {
+  // Root ignores folder permissions, so this cannot be shown in a container that runs as root.
+  it("refuses inaccessible storage before creating anything", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
     await withWorkingSqlite(async (home) => {
       const paths = resolveBoardPaths({ env: home.env });
       await fs.chmod(paths.dataDir, 0o500);
+      const method = new StubMethod({ behavior: "ready" });
       try {
-        const method = new StubMethod({ behavior: "ready" });
         await assert.rejects(
           async () => runProvisionCommand(options(home, { methods: [method] }, await freePort())),
           rejectsWith("PERMISSION_ERROR", "not writable"),
         );
         assert.deepEqual(method.calls, []);
       } finally {
+        await method.stop();
         await fs.chmod(paths.dataDir, 0o700);
       }
       await assertNothingCreated(home);

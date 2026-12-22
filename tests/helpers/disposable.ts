@@ -21,6 +21,8 @@ export async function createDisposableHome(prefix = "faber-board-test-"): Promis
     HOME: rootDir,
     FABER_BOARD_HOME: boardHome,
   };
+  // An inherited CODEX_HOME would point registration tests at the developer's real Codex settings.
+  delete env["CODEX_HOME"];
 
   return {
     rootDir,
