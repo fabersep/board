@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.prd
 type: prd
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # Board setup, everyday tasks and handoff — Feature 01
@@ -17,6 +17,8 @@ last_updated: 2026-12-21
 > The list and diagnostics revision (FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and the changed AC-01) was approved for implementation on 2026-12-21.
 
 > The saved connection update revision (FR-03, OQ-23, OQ-24, AC-228–AC-242 and the changed AC-194) was approved for implementation on 2026-12-21.
+
+> The readable card text revision (FR-02, OQ-25, OQ-26 and AC-243–AC-250) was approved for implementation on 2026-12-22.
 
 ## 1. Capability Scope Matrix
 
@@ -61,6 +63,11 @@ A developer who just wants a personal board should not need a server. A develope
 - Each provider reports connection and installation support independently. Report native, preserved fallback or unsupported behavior for dates, labels, links, parents, dependencies, checkpoints, assignment and conflict checks. Explain unsupported requests before writing. Never silently drop a requested value.
 - Use native fields where possible. A visible fenced `faber-board` block at the end of a description may preserve descriptive fields such as model, effort and parent references. Keep unrelated text and links intact. Warn and ignore malformed fallback data, refusing to overwrite the block until the user corrects it. Never accept access, ownership or stage instructions from prose or metadata.
 - Reject known stale edits. Distinguish a conditional update from a best-effort timestamp check. Warn when the latter cannot rule out concurrent changes. A fallback cannot confer exclusive ownership.
+- **Readable card text on Vikunja.** Vikunja shows descriptions and comments as formatted HTML. Board gives CLI and MCP callers plain text instead.
+  - On reads, return the visible text without tags or entities. Paragraphs and line breaks become lines, list items keep a marker, and a link keeps its address when its text differs. Text that was stored without formatting is returned as it is, even when it mentions a tag.
+  - On writes, store text so that the Vikunja page shows the same characters and line breaks. Text that looks like a tag is shown as text and never becomes formatting.
+  - An edit that does not change the description leaves the stored prose unchanged. Replacing a description that holds formatting plain text cannot keep, such as an image, a table or bold text, succeeds with a warning that names what was removed.
+  - The `faber-board` block stays readable after Vikunja's own editor saves the card. Blocks and comments stored before this revision stay readable. No card is rewritten only to change its format.
 
 ### FR-03: Choose and verify a board
 
@@ -200,6 +207,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-22 | Continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
 | OQ-23 | Offer saved connections before the provider screen | Changing one value no longer needs the address and token again. |
 | OQ-24 | Remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
+| OQ-25 | Return plain text, not Markdown or HTML | Agents read fewer characters, and no formatting has to survive a round trip. |
+| OQ-26 | Convert a card only when its text is edited | Existing cards need no migration and keep their formatting until someone replaces it. |
 
 ## 8. Review & Approval Record
 
@@ -221,3 +230,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | List and diagnostics revision: FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and changed AC-01 | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | waiver | Cross-model discussion of the saved connection update revision | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | approval | Saved connection update revision: FR-03, OQ-23, OQ-24, AC-228–AC-242, changed AC-194 and the update screen | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-22 | waiver | Cross-model discussion of the readable card text revision | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-22 | approval | Readable card text revision: FR-02, OQ-25, OQ-26 and AC-243–AC-250 | Claude Opus 5.6 | — | Project owner | private |

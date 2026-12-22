@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # Board setup, everyday tasks and handoff — Acceptance Criteria
@@ -210,6 +210,14 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-240` | `FR-03` | Remove a replaced token | Pending |
 | `AC-241` | `FR-03` | Keep a shared token | Pending |
 | `AC-242` | `FR-03` | Recheck a saved connection before writing | Pending |
+| `AC-243` | `FR-02` | Read formatted card text | Pending |
+| `AC-244` | `FR-02` | Keep unformatted text as written | Pending |
+| `AC-245` | `FR-02` | Show written text the same in Vikunja | Pending |
+| `AC-246` | `FR-02` | Never turn text into formatting | Pending |
+| `AC-247` | `FR-02` | Leave formatting alone on other edits | Pending |
+| `AC-248` | `FR-02` | Warn when formatting is replaced | Pending |
+| `AC-249` | `FR-02` | Read the metadata block after a Vikunja edit | Pending |
+| `AC-250` | `FR-02` | Read earlier Board text | Pending |
 
 ### Deprecated scenarios
 
@@ -776,6 +784,8 @@ Automated checks for the list and diagnostics revision are in the [list and diag
 
 Automated checks for updating a saved connection (AC-228–AC-242) are in the [terminal setup suite](../../../tests/init-guide.test.ts) and use an in-process stand-in server.
 
+Automated checks for readable card text (AC-243–AC-250) are in the [readable card text suite](../../../tests/vikunja-readable-text.test.ts) and use an in-process stand-in server.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide
@@ -991,6 +1001,46 @@ Automated checks for updating a saved connection (AC-228–AC-242) are in the [t
 - **GIVEN:** Only timestamp prechecks are available
 - **WHEN:** A developer edits a description
 - **THEN:** The response warns that concurrent changes during the write cannot be ruled out
+
+#### Scenario AC-243: Read formatted card text
+- **GIVEN:** A Vikunja card whose description and comment hold paragraphs, a list, a link and escaped characters
+- **WHEN:** A caller opens the card with the CLI or MCP
+- **THEN:** Both texts appear as plain lines without tags or entities, with list markers and the link address
+
+#### Scenario AC-244: Keep unformatted text as written
+- **GIVEN:** A description stored without formatting that mentions `<p>` in a sentence
+- **WHEN:** A caller opens the card
+- **THEN:** The sentence still contains `<p>`
+
+#### Scenario AC-245: Show written text the same in Vikunja
+- **GIVEN:** A writer saves a description and a comment with several lines and the characters `<`, `>` and `&`
+- **WHEN:** The card is opened in Vikunja and then read again through Board
+- **THEN:** Vikunja shows the same lines and characters, and Board returns the text that was saved
+
+#### Scenario AC-246: Never turn text into formatting
+- **GIVEN:** A writer saves text that contains an HTML image or script tag
+- **WHEN:** The card is opened in Vikunja
+- **THEN:** The tag appears as text and has no effect
+
+#### Scenario AC-247: Leave formatting alone on other edits
+- **GIVEN:** A card with formatted text
+- **WHEN:** A writer changes only its title or priority, or adds a link
+- **THEN:** The stored formatted prose is unchanged
+
+#### Scenario AC-248: Warn when formatting is replaced
+- **GIVEN:** A card whose description holds an image
+- **WHEN:** A writer replaces the description
+- **THEN:** The new text is saved and a warning names the removed image
+
+#### Scenario AC-249: Read the metadata block after a Vikunja edit
+- **GIVEN:** A card with a `faber-board` block and an attached link was saved again in Vikunja's own editor
+- **WHEN:** A caller opens the card and a writer then changes its effort hint
+- **THEN:** The link is still listed, the new hint is saved and no damaged block is reported
+
+#### Scenario AC-250: Read earlier Board text
+- **GIVEN:** A card with a description, a `faber-board` block, a comment and a checkpoint stored before this revision
+- **WHEN:** A caller opens the card
+- **THEN:** All four are read as before and nothing is written to the card
 
 ### FR-04 — Public interfaces
 
