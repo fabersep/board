@@ -4,14 +4,33 @@ A personal task board for developers and AI agents. Create a card in the termina
 
 **v0.1 release candidate.** Implemented and awaiting the owner's release review. Not published to npm yet. See the [release readiness report](docs/release/v0.1-readiness.md).
 
+## Support
+
+| Platform | Local SQLite | Existing Vikunja | Automatic Vikunja install |
+| --- | --- | --- | --- |
+| macOS arm64 | Yes | Yes | Native and Docker Compose |
+| macOS x64 | Untested | Untested | Not offered |
+| Linux | Yes | Yes | Not offered |
+| Windows | Experimental: CLI and local MCP only | Refused | Refused |
+
+On Windows, private storage permissions are not verified and `faber-board doctor` warns. Board offers an automatic install only where a full round trip passed. Details are in the [release readiness report](docs/release/v0.1-readiness.md).
+
+MCP clients tried: Claude Code, Codex CLI and Antigravity CLI, all on macOS. No client has been tried on Linux or Windows.
+
 ## Quick start
 
-Install once with Node.js 24 or newer. Run setup from any directory.
+Requires Node.js 24 or newer. Board is not on npm yet, so `npm install -g @fabersep/board` does not work today. Install from a clone instead:
 
 ```sh
-npm install -g @fabersep/board
+git clone https://github.com/fabersep/board.git
+cd board
+npm ci
+npm pack
+npm install -g ./fabersep-board-*.tgz
 faber-board init
 ```
+
+Once the package is published, the install becomes `npm install -g @fabersep/board`. Run `faber-board init` from any directory.
 
 Move with the arrow keys and press Enter to choose. The first screen offers Local SQLite and Vikunja. Vikunja then lets you connect an existing server or install one locally. The installer offers the native executable and Docker Compose where each route has been tested. Only the Compose route needs Docker. Board can be used independently of Scout, Loop and other FaberSEP tools.
 
