@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" role="img" aria-label="A bigger plan becomes one main card with a card for each task. The main card shows how many are done.">
+<style>
+:root { --bg:#ffffff; --card:#ffffff; --line:#d0d7de; --bar:#e6eaef; --fg:#1f2328; --muted:#59636e; --accent:#8250df; --accent-bg:#fbefff; --good:#1a7f37; --good-bg:#dafbe1; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --bar:#2a313b; --fg:#e6edf3; --muted:#9198a1; --accent:#a371f7; --accent-bg:#1f1830; --good:#3fb950; --good-bg:#12261e; } }
+text { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; fill:var(--fg); }
+.bg { fill:var(--bg); stroke:var(--line); }
+.title { font-size:30px; font-weight:700; letter-spacing:-0.02em; }
+.label { font-size:14px; fill:var(--muted); }
+.say { font-size:17px; font-weight:600; }
+.bubble { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+.card { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+.shadow { fill:var(--line); opacity:.45; }
+.strip { fill:var(--accent); }
+.key { font-size:15px; font-weight:700; fill:var(--accent); }
+.name { font-size:18px; font-weight:700; }
+.t { font-size:14px; }
+.bar { fill:var(--bar); }
+.rule { stroke:var(--line); }
+.pill { fill:var(--good-bg); stroke:var(--good); }
+.pt { font-size:13px; font-weight:600; fill:var(--good); }
+.wpill { fill:var(--accent-bg); stroke:var(--accent); }
+.wt { font-size:13px; font-weight:600; fill:var(--accent); }
+.flow { fill:none; stroke:var(--accent); stroke-width:2.2; stroke-dasharray:4 6; animation:flow 1.6s linear infinite; }
+.head { fill:var(--accent); }
+@keyframes flow { to { stroke-dashoffset:-20; } }
+.k { font-size:15px; font-weight:600; }
+.link { fill:none; stroke:var(--accent); stroke-width:2; }
+.track { fill:var(--bar); } .fill { fill:var(--good); }
+@media (prefers-reduced-motion: reduce) { .flow { animation:none; } }
+</style>
+  <rect class="bg" x="0.5" y="0.5" width="919" height="399" rx="14"/>
+  <text x="460" y="54" text-anchor="middle" class="title">A bigger plan? One main card, one card per task.</text>
+  <path class="bubble" d="M50,130 H226 a14,14 0 0 1 14,14 V192 a14,14 0 0 1 -14,14 H72 L54,222 V206 H50 a14,14 0 0 1 -14,-14 V144 a14,14 0 0 1 14,-14 Z"/>
+  <text x="54" y="162" class="say">“Write this plan</text>
+  <text x="54" y="185" class="say">to cards.”</text>
+  <path class="flow" d="M248,168 H430"/><path class="head" d="M430,162 L440,168 L430,174 Z"/>
+  <path class="link" d="M582,218 V240 M388,262 V240 H776 V262 M582,240 V262"/>
+  <rect class="shadow" x="456" y="102" width="260" height="122" rx="12"/>
+  <rect class="card" x="452" y="96" width="260" height="122" rx="12"/>
+  <path class="strip" d="M464,96 H700 a12,12 0 0 1 12,12 V104 H452 V108 a12,12 0 0 1 12,-12 Z"/>
+  <text x="472" y="132" class="key">DEMO-1</text><text x="692" y="132" text-anchor="end" class="label">main card</text>
+  <text x="472" y="160" class="name">New login</text>
+  <rect class="track" x="472" y="184" width="150" height="10" rx="5"/><rect class="fill" x="472" y="184" width="50" height="10" rx="5"/>
+  <text x="692" y="194" text-anchor="end" class="label">1 of 3</text>
+  <rect class="shadow" x="304" y="268" width="176" height="104" rx="12"/>
+  <rect class="card" x="300" y="262" width="176" height="104" rx="12"/>
+  <path class="strip" d="M312,262 H464 a12,12 0 0 1 12,12 V270 H300 V274 a12,12 0 0 1 12,-12 Z"/>
+  <text x="318" y="296" class="key">DEMO-2</text>
+  <text x="318" y="320" class="k">Sign-in page</text>
+  <rect class="pill" x="318" y="331" width="62" height="24" rx="12"/><text x="349" y="348" text-anchor="middle" class="pt">done</text>
+  <rect class="shadow" x="498" y="268" width="176" height="104" rx="12"/>
+  <rect class="card" x="494" y="262" width="176" height="104" rx="12"/>
+  <path class="strip" d="M506,262 H658 a12,12 0 0 1 12,12 V270 H494 V274 a12,12 0 0 1 12,-12 Z"/>
+  <text x="512" y="296" class="key">DEMO-3</text>
+  <text x="512" y="320" class="k">Password reset</text>
+  <rect class="wpill" x="512" y="331" width="92" height="24" rx="12"/><text x="558" y="348" text-anchor="middle" class="wt">in progress</text>
+  <rect class="shadow" x="692" y="268" width="176" height="104" rx="12"/>
+  <rect class="card" x="688" y="262" width="176" height="104" rx="12"/>
+  <path class="strip" d="M700,262 H852 a12,12 0 0 1 12,12 V270 H688 V274 a12,12 0 0 1 12,-12 Z"/>
+  <text x="706" y="296" class="key">DEMO-4</text>
+  <text x="706" y="320" class="k">Sign-out</text>
+  <rect class="card" x="706" y="331" width="62" height="24" rx="12"/><text x="737" y="348" text-anchor="middle" class="label">ready</text>
+</svg>

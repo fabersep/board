@@ -1,72 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" role="img" aria-label="Talk a plan through and tell the agent to write it to cards. In a new session, say which card to do. The agent opens the pull request and updates the card. Then the next card.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" role="img" aria-label="Talk a feature through and tell the agent to write the details to a card. In a new session, say the card number. The agent does the work, opens the pull request and updates the same card.">
 <style>
-:root { --bg:#ffffff; --card:#ffffff; --line:#d0d7de; --fg:#1f2328; --muted:#59636e; --accent:#8250df; --accent-bg:#fbefff; --good:#1a7f37; --good-bg:#dafbe1; }
-@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --muted:#9198a1; --accent:#a371f7; --accent-bg:#1f1830; --good:#3fb950; --good-bg:#12261e; } }
+:root { --bg:#ffffff; --card:#ffffff; --line:#d0d7de; --bar:#e6eaef; --fg:#1f2328; --muted:#59636e; --accent:#8250df; --accent-bg:#fbefff; --good:#1a7f37; --good-bg:#dafbe1; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --bar:#2a313b; --fg:#e6edf3; --muted:#9198a1; --accent:#a371f7; --accent-bg:#1f1830; --good:#3fb950; --good-bg:#12261e; } }
 text { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; fill:var(--fg); }
 .bg { fill:var(--bg); stroke:var(--line); }
 .title { font-size:30px; font-weight:700; letter-spacing:-0.02em; }
 .label { font-size:14px; fill:var(--muted); }
 .say { font-size:17px; font-weight:600; }
 .bubble { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
-.ring { fill:none; stroke:var(--accent); stroke-width:2.5; opacity:0; animation:ring 12s linear infinite; }
-.r2 { animation-delay:4s; } .r3 { animation-delay:8s; }
-.epic { fill:var(--accent-bg); stroke:var(--accent); stroke-width:2; }
-.task { fill:var(--card); stroke:var(--line); stroke-width:1.3; }
+.card { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+.shadow { fill:var(--line); opacity:.45; }
+.strip { fill:var(--accent); }
 .key { font-size:15px; font-weight:700; fill:var(--accent); }
-.name { font-size:15px; font-weight:600; }
+.name { font-size:18px; font-weight:700; }
+.t { font-size:14px; }
+.bar { fill:var(--bar); }
+.rule { stroke:var(--line); }
 .pill { fill:var(--good-bg); stroke:var(--good); }
 .pt { font-size:13px; font-weight:600; fill:var(--good); }
-.work { fill:var(--accent-bg); stroke:var(--accent); }
+.wpill { fill:var(--accent-bg); stroke:var(--accent); }
 .wt { font-size:13px; font-weight:600; fill:var(--accent); }
 .flow { fill:none; stroke:var(--accent); stroke-width:2.2; stroke-dasharray:4 6; animation:flow 1.6s linear infinite; }
 .head { fill:var(--accent); }
-.after { opacity:0; animation:after 12s linear infinite; }
-.before { animation:before 12s linear infinite; }
 @keyframes flow { to { stroke-dashoffset:-20; } }
+.ring { fill:none; stroke:var(--accent); stroke-width:2.5; opacity:0; animation:ring 12s linear infinite; }
+.r2 { animation-delay:4s; } .r3 { animation-delay:8s; }
+.s1 { opacity:0; animation:s1 12s linear infinite; }
+.s2 { opacity:0; animation:s2 12s linear infinite; }
+.s3 { animation:s3 12s linear infinite; }
+.from2 { animation:from2 12s linear infinite; }
 @keyframes ring { 0% { opacity:0; } 3%,30% { opacity:1; } 33%,100% { opacity:0; } }
-@keyframes after { 0%,74% { opacity:0; } 77%,97% { opacity:1; } 100% { opacity:0; } }
-@keyframes before { 0%,74% { opacity:1; } 77%,97% { opacity:0; } 100% { opacity:1; } }
-@media (prefers-reduced-motion: reduce) { .flow,.ring,.after,.before { animation:none; } }
+@keyframes s1 { 0%,36% { opacity:1; } 39%,100% { opacity:0; } }
+@keyframes s2 { 0%,36% { opacity:0; } 39%,70% { opacity:1; } 73%,100% { opacity:0; } }
+@keyframes s3 { 0%,70% { opacity:0; } 73%,98% { opacity:1; } 100% { opacity:0; } }
+@keyframes from2 { 0%,50% { opacity:0; } 54%,98% { opacity:1; } 100% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .flow,.ring,.s1,.s2,.s3,.from2 { animation:none; } }
 </style>
   <rect class="bg" x="0.5" y="0.5" width="919" height="419" rx="14"/>
-  <text x="460" y="58" text-anchor="middle" class="title">Plan once. Then just say the card number.</text>
-
-  <text x="36" y="176" class="label">You talk it through</text>
-  <path class="bubble" d="M50,190 H226 a14,14 0 0 1 14,14 V252 a14,14 0 0 1 -14,14 H72 L54,282 V266 H50 a14,14 0 0 1 -14,-14 V204 a14,14 0 0 1 14,-14 Z"/>
-  <path class="ring" d="M50,190 H226 a14,14 0 0 1 14,14 V252 a14,14 0 0 1 -14,14 H72 L54,282 V266 H50 a14,14 0 0 1 -14,-14 V204 a14,14 0 0 1 14,-14 Z"/>
-  <text x="54" y="222" class="say">“Write this plan</text>
-  <text x="54" y="245" class="say">to cards.”</text>
-  <path class="flow" d="M248,228 H284"/><path class="head" d="M284,222 L294,228 L284,234 Z"/>
-
-  <rect class="epic" x="302" y="96" width="290" height="284" rx="16"/>
-  <text x="322" y="129" class="key">DEMO-1</text><text x="388" y="129" class="name">New login</text>
-  <text x="572" y="129" text-anchor="end" class="label before">1 of 3</text>
-  <text x="572" y="129" text-anchor="end" class="label after">2 of 3</text>
-
-  <rect class="task" x="322" y="148" width="250" height="62" rx="10"/>
-  <text x="338" y="174" class="key">DEMO-2</text><text x="338" y="196" class="name">Sign-in page</text>
-  <rect class="pill" x="482" y="166" width="76" height="26" rx="13"/><text x="520" y="184" text-anchor="middle" class="pt">✓ PR</text>
-
-  <rect class="task" x="322" y="222" width="250" height="62" rx="10"/>
-  <rect class="ring r2" x="322" y="222" width="250" height="62" rx="10"/>
-  <text x="338" y="248" class="key">DEMO-3</text><text x="338" y="270" class="name">Password reset</text>
-  <g class="before"><rect class="work" x="482" y="240" width="76" height="26" rx="13"/><text x="520" y="258" text-anchor="middle" class="wt">working</text></g>
-  <g class="after"><rect class="pill" x="482" y="240" width="76" height="26" rx="13"/><text x="520" y="258" text-anchor="middle" class="pt">✓ PR</text></g>
-
-  <rect class="task" x="322" y="296" width="250" height="62" rx="10"/>
-  <text x="338" y="322" class="key">DEMO-4</text><text x="338" y="344" class="name">Sign-out</text>
-  <text x="520" y="332" text-anchor="middle" class="label">next</text>
-
-  <path class="flow" d="M600,176 H636"/><path class="head" d="M636,170 L646,176 L636,182 Z"/>
-  <text x="656" y="134" class="label">New session</text>
-  <path class="bubble" d="M670,148 H870 a14,14 0 0 1 14,14 V190 a14,14 0 0 1 -14,14 H692 L674,220 V204 H670 a14,14 0 0 1 -14,-14 V162 a14,14 0 0 1 14,-14 Z"/>
-  <path class="ring r2" d="M670,148 H870 a14,14 0 0 1 14,14 V190 a14,14 0 0 1 -14,14 H692 L674,220 V204 H670 a14,14 0 0 1 -14,-14 V162 a14,14 0 0 1 14,-14 Z"/>
-  <text x="674" y="182" class="say">“Do DEMO-3.”</text>
-
-  <path class="flow" d="M770,212 V254"/><path class="head" d="M764,254 L770,264 L776,254 Z"/>
-  <path class="bubble" d="M670,272 H870 a14,14 0 0 1 14,14 V334 a14,14 0 0 1 -14,14 H692 L674,364 V348 H670 a14,14 0 0 1 -14,-14 V286 a14,14 0 0 1 14,-14 Z"/>
-  <path class="ring r3" d="M670,272 H870 a14,14 0 0 1 14,14 V334 a14,14 0 0 1 -14,14 H692 L674,364 V348 H670 a14,14 0 0 1 -14,-14 V286 a14,14 0 0 1 14,-14 Z"/>
-  <text x="674" y="304" class="say">“Open the PR and</text>
-  <text x="674" y="327" class="say">update the card.”</text>
-  <path class="flow" d="M648,310 H612"/><path class="head" d="M612,304 L602,310 L612,316 Z"/>
+  <text x="460" y="58" text-anchor="middle" class="title">Write it to a card. Then just say its number.</text>
+  <text x="36" y="188" class="label">You talk a feature through</text>
+  <path class="bubble" d="M50,202 H226 a14,14 0 0 1 14,14 V264 a14,14 0 0 1 -14,14 H72 L54,294 V278 H50 a14,14 0 0 1 -14,-14 V216 a14,14 0 0 1 14,-14 Z"/>
+  <path class="ring r1" d="M50,202 H226 a14,14 0 0 1 14,14 V264 a14,14 0 0 1 -14,14 H72 L54,294 V278 H50 a14,14 0 0 1 -14,-14 V216 a14,14 0 0 1 14,-14 Z"/>
+  <text x="54" y="234" class="say">“Write the details</text>
+  <text x="54" y="257" class="say">to a card.”</text>
+  <path class="flow" d="M248,240 H290"/><path class="head" d="M290,234 L300,240 L290,246 Z"/>
+  <rect class="shadow" x="316" y="110" width="270" height="270" rx="12"/>
+  <rect class="card" x="312" y="104" width="270" height="270" rx="12"/>
+  <path class="strip" d="M324,104 H570 a12,12 0 0 1 12,12 V112 H312 V116 a12,12 0 0 1 12,-12 Z"/>
+  <text x="332" y="142" class="key">DEMO-1</text>
+  <g class="s1"><rect class="card" x="488" y="125" width="76" height="26" rx="13"/><text x="526" y="143" text-anchor="middle" class="label">ready</text></g>
+  <g class="s2"><rect class="wpill" x="470" y="125" width="94" height="26" rx="13"/><text x="517" y="143" text-anchor="middle" class="wt">in progress</text></g>
+  <g class="s3"><rect class="pill" x="478" y="125" width="86" height="26" rx="13"/><text x="521" y="143" text-anchor="middle" class="pt">in review</text></g>
+  <text x="332" y="176" class="name">Password reset</text>
+  <rect class="bar" x="332" y="192" width="230" height="9" rx="4.5"/>
+  <rect class="bar" x="332" y="209" width="206" height="9" rx="4.5"/>
+  <rect class="bar" x="332" y="226" width="150" height="9" rx="4.5"/>
+  <line class="rule" x1="332" y1="254" x2="562" y2="254"/>
+  <text x="332" y="279" class="label">Comments</text>
+  <g class="from2"><circle cx="339" cy="303" r="6" class="strip"/><text x="354" y="308" class="t">Reset email works, tests pass</text></g>
+  <g class="s3"><circle cx="339" cy="333" r="6" class="strip"/><text x="354" y="338" class="t">PR opened, ready for you</text></g>
+  <path class="flow" d="M594,184 H636"/><path class="head" d="M636,178 L646,184 L636,190 Z"/>
+  <text x="656" y="142" class="label">New session</text>
+  <path class="bubble" d="M670,156 H870 a14,14 0 0 1 14,14 V198 a14,14 0 0 1 -14,14 H692 L674,228 V212 H670 a14,14 0 0 1 -14,-14 V170 a14,14 0 0 1 14,-14 Z"/>
+  <path class="ring r2" d="M670,156 H870 a14,14 0 0 1 14,14 V198 a14,14 0 0 1 -14,14 H692 L674,228 V212 H670 a14,14 0 0 1 -14,-14 V170 a14,14 0 0 1 14,-14 Z"/>
+  <text x="674" y="190" class="say">“Do DEMO-1.”</text>
+  <path class="flow" d="M770,220 V262"/><path class="head" d="M764,262 L770,272 L776,262 Z"/>
+  <path class="bubble" d="M670,280 H870 a14,14 0 0 1 14,14 V342 a14,14 0 0 1 -14,14 H692 L674,372 V356 H670 a14,14 0 0 1 -14,-14 V294 a14,14 0 0 1 14,-14 Z"/>
+  <path class="ring r3" d="M670,280 H870 a14,14 0 0 1 14,14 V342 a14,14 0 0 1 -14,14 H692 L674,372 V356 H670 a14,14 0 0 1 -14,-14 V294 a14,14 0 0 1 14,-14 Z"/>
+  <text x="674" y="312" class="say">“Open the PR and</text>
+  <text x="674" y="335" class="say">update the card.”</text>
+  <path class="flow" d="M648,318 H606"/><path class="head" d="M606,312 L596,318 L606,324 Z"/>
 </svg>

@@ -8,7 +8,7 @@
 Pre-1.0 and used daily. Feedback is welcome.
 
 <p align="center">
-  <img src="docs/assets/board-hero.svg" alt="You talk a plan through and say: write this plan to cards. A main card holds three tasks. In a new session you say: do DEMO-3, then: open the PR and update the card. The next card follows the same way." width="920">
+  <img src="docs/assets/board-hero.svg" alt="You talk a feature through and say: write the details to a card. In a new session you say: do DEMO-1, then: open the PR and update the card. The card collects its status and comments." width="920">
 </p>
 
 ---
@@ -21,11 +21,17 @@ The answers sit in old chats, so you search for them and explain the work again 
 
 With Board, the task keeps its own state, and a few sentences run the whole loop:
 
-1. You talk a feature through, then say: *"Write this plan to cards."* A bigger plan becomes a main card with tasks under it.
-2. In a new session: *"Do DEMO-3."* The agent reads the card and starts.
+1. You talk a feature through, then say: *"Write the details to a card."*
+2. In a new session: *"Do DEMO-1."* The agent reads the card and starts.
 3. *"Open the PR and update the card."* The card keeps what was done, what was checked and what remains.
 
-Then the next card, in any session or tool. You see everything in one list.
+Any session or tool can continue from there. You see everything in one list.
+
+**Bigger plans** become one main card with a card for each task. Do them one by one, and the main card shows how far you are.
+
+<p align="center">
+  <img src="docs/assets/plan-cards.svg" alt="You say: write this plan to cards. A main card, New login, has three task cards under it: one done, one in progress, one ready. The main card shows 1 of 3." width="920">
+</p>
 
 ## How it differs
 
