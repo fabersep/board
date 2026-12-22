@@ -8,6 +8,7 @@ import { stripVTControlCharacters, styleText } from "node:util";
  * markers carry the same meaning without color.
  */
 
+/** The message, when set, replaces the generic cancel line. */
 export class SetupCancelled extends Error {}
 
 export interface Choice<T> {
