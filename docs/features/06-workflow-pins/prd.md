@@ -63,11 +63,11 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 
 | Pin | Text |
 | :--- | :--- |
-| `start` | When the user asks you to work on a FaberSEP Board card: read it with its latest checkpoint first. Move it to in_progress before the first change, also when it was in review and needs more work. If Board refuses the move, tell the user why. Do not start the work or go around the refusal. |
-| `pause` | When you stop work on a FaberSEP Board card before it is finished, for any reason: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress. |
-| `finish` | When the work on a FaberSEP Board card is finished: run the project's checks, link the pull request or other result, save a checkpoint and move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests. |
-| `waiting` | When work on a FaberSEP Board card cannot go on without the user and you are about to end your turn: save a checkpoint with the exact question, move the card to waiting_human, then ask. Move it back to in_progress when the answer arrives. Do not move the card for a quick question during active work. |
-| `close` | When the user accepts the result of a FaberSEP Board card, or its pull request is merged: move the card to done, or to waiting_release when only a release remains. Never move a card to done or cancelled on your own judgment. |
+| `start` | When the user asks you to start, continue, change or reopen work on a FaberSEP Board card: read the card and its latest checkpoint first, and check that the code it names is really there. If that code is missing, tell the user and settle it before you go on. Then move the card to in_progress before the first change, also when it is already there. If Board refuses, tell the user why. Do not start the work or go around it. |
+| `pause` | When you stop work on a FaberSEP Board card before it is finished, and it does not wait for the user's answer: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress. |
+| `finish` | When the work on a FaberSEP Board card is finished: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests. |
+| `waiting` | When work on a FaberSEP Board card cannot go on without the user and you are about to end your turn: save a checkpoint with the exact question as the next action, move the card to waiting_human, then ask. When the answer arrives, read the card again and move it to in_progress before you go on. Do not move the card for a quick question during active work. |
+| `close` | When the user accepts the result of a FaberSEP Board card, or the pull request that completes it is merged: move the card to waiting_release if it still has to be released, otherwise to done. When a card in waiting_release is released, move it to done. Never move a card to done or cancelled on your own judgment. |
 
 - These pins are **off by default**, because they depend on how someone likes to work. The user guide explains each one and how to turn it on.
 
@@ -81,26 +81,27 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 
 ### FR-02: Where pins are written
 
-- Pins go into one marked block in the global instruction file of each chosen AI tool: Claude Code `~/.claude/CLAUDE.md`, Codex `~/.codex/AGENTS.md`, Antigravity `~/.gemini/GEMINI.md`.
+- Pins go into one marked block in the global instruction file of each chosen AI tool: Claude Code `~/.claude/CLAUDE.md`, Codex `~/.codex/AGENTS.md`, Antigravity `~/.gemini/GEMINI.md`. A custom Codex folder that client registration already uses is respected here too.
 - The block names the Board version that wrote it. It then holds two shared lines and one line per pin that is on, each with its ID.
-  - A repository's own Board pins block in its `AGENTS.md` overrides this one.
-  - When the board does not have a stage that a rule names, leave the card where it is and tell the user.
-- The block is the only record of which pins are on. When the last pin is turned off, the block is removed.
+  - A repository's `AGENTS.md` can have its own Board pins block. For each pin named there, the repository's entry counts. All other pins stay as they are here.
+  - When a Board write fails or warns of an assignment conflict, stop at that step and tell the user the card's real state. When the board does not have the stage, leave the card where it is and say so.
+- The block is the only record of which pins are on. A global block is removed when its last pin is turned off. A repository block keeps its `off` entries and is removed when its last entry is reset.
 - Everything outside the block stays exactly as it was, including line endings. Board refuses a file that it cannot update safely, such as one with a damaged block, names the file and leaves it unchanged. Blocks of other tools are never touched.
 - Repeating a command changes nothing further.
 
 ### FR-03: Choose pins during setup
 
 - Guided setup shows a checklist after the choice of AI tools, with every pin, a few words on what it does, and its state. Arrow keys move, Space toggles, and one key selects or clears all.
-- On first use with write access, the five default pins are selected. With read access none is selected, and the screen says that agents cannot move cards with this access.
-- On later runs the checklist shows the current state of each tool. Leaving it unchanged keeps each tool's own pins, except that lines with old text are refreshed.
+- A tool is new when Board was not registered in it before this run. With write access the five default pins are selected for a new tool. With read access none is selected, and the screen says that agents cannot move cards with this access.
+- A tool that already uses Board shows its current pins. No block means that every pin is off, and it stays that way until the user selects pins. Changing the access changes no pins.
+- When the chosen tools differ, the checklist says so for that pin. A pin that the user does not touch keeps its state in each tool, or its default in a new tool. A pin that the user changes gets the same state in all chosen tools. Lines with old text are refreshed.
 - The step is skipped when no AI tool is chosen.
 - The final review shows which pins will be written to which file. Nothing is written before confirmation, and cancellation writes nothing.
 - Scripted setup writes no pins unless `--pins <ids|default|all|none>` is given. Its output without that flag stays as it is today. `--pins` applies to the tools named with `--mcp-client` and is refused when none is named.
 
 ### FR-04: Manage pins later
 
-- `faber-board pins` lists every pin with its text and its state in each tool, and the size of the block. `--json` gives the same data.
+- `faber-board pins` lists every pin with its text and its state in each tool, and the size of the block. With `--repo` it also shows the repository's entry and the state that counts there. `--json` gives the same data.
 - `faber-board pins on <id…|default|all>` and `faber-board pins off <id…|all>` change the global blocks of the tools where Board is registered. `--client` narrows them. `--preview` shows the changes without writing.
 - `--repo <path>` applies the command to that repository's `AGENTS.md`. `on` adds the pin there. `off` records that the global pin does not apply there. `faber-board pins reset <id…|all> --repo <path>` removes the repository's entries.
 - When Claude Code would not read that `AGENTS.md`, the command prints the line to add to `CLAUDE.md`.
@@ -108,11 +109,13 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 - After an update of Board, `faber-board pins` and `faber-board doctor` say when a block holds old text and name the command that refreshes it. An update alone never changes an instruction file.
 - These commands do not read or change cards and are not offered over MCP.
 
-### FR-05: Keep `done` true
+### FR-05: Do not record `done` with open work
 
 - Board refuses to move a card to `done` while one of its dependencies is not `done`. This holds for the CLI and MCP, on every provider, from any stage, with or without pins.
+- For the same reason Board refuses to add a dependency that is not `done` to a card that is `done`.
 - The refusal names the open dependencies and the two ways forward: finish them, or remove a dependency that no longer applies.
-- Cards that are already `done` are not changed.
+- On SQLite the check and the change are one step. On Vikunja Board checks before and after the write, as it does for a start, and reports a conflict that it finds. It cannot promise more there.
+- The check covers the moment of the write. Cards that are already `done`, and cards whose dependency is reopened later, are not changed.
 
 ### FR-06: No rules outside pins
 
@@ -147,7 +150,9 @@ flowchart TD
     J --> H
     L --> M{"User accepts?"}
     M -->|Changes| H
-    M -->|Yes| N["close: done or waiting_release"]
+    M -->|Yes, to be released| N["close: waiting_release"]
+    M -->|Yes| O["close: done"]
+    N -->|Released| O
 ```
 
 ---
@@ -161,8 +166,11 @@ flowchart TD
 | **One of several files cannot be written** | Keep the finished files, name the failed one and how to retry, exit with an error status. |
 | **The file changes while Board writes** | Refuse and ask for a retry. |
 | **The board has no `waiting_release` or `waiting_human` stage** | The move is refused with the list of stages. The agent leaves the card and says so. |
+| **A checkpoint cannot be saved** | The agent does not move the card and tells the user. |
 | **The user's own rules conflict with a pin** | The user turns that pin off. Board does not look for conflicts. |
 | **The user asks for a direct move, such as straight to `done`** | The agent does it. A pin never outranks the user's words. |
+| **A result without an address** | No link is added. The checkpoint holds the result and says where the code really is: none, local edits, a local commit or a remote branch. |
+| **Every pin was turned off, then setup runs again** | Every pin stays off. |
 | **A cancelled dependency** | It still blocks `done` until it is removed, as it blocks a start today. |
 
 ---
@@ -182,8 +190,8 @@ flowchart TD
 
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-01** | Should adding an open dependency to a card that is already `done` be refused too? Suggestion: yes, for the same reason as FR-05. | Scope | `Open` |
-| **OQ-02** | Should this land before the first public release? Suggestion: yes. Without it a new user gets a board that agents do not keep up to date. | Release | `Open` |
+| **OQ-01** | Should adding an open dependency to a card that is already `done` be refused too? Assumed yes and written into FR-05. The owner can still say no. | Scope | `Open` |
+| **OQ-02** | Should this land before the first public release? Assumed yes. Without it a new user gets a board that agents do not keep up to date. | Release | `Open` |
 | **OQ-03** | Do Claude Code, Codex and Antigravity all follow the five default pins? Walk each flow of the flow map through once with a cheap model before release, and fix the text where it fails. | Pin wording | `Open` |
 
 Approval also changes the [Master PRD](../../master-prd.md) lines marked as proposed there.
@@ -194,3 +202,4 @@ Approval also changes the [Master PRD](../../master-prd.md) lines marked as prop
 
 | Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-22 | discussion | whole spec (FR-01–FR-07, PIN-01–PIN-67) | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |

@@ -102,4 +102,4 @@ Use Node.js 24 or newer and TypeScript on macOS, Linux and Windows. Only the Com
 | OQ-14 | Epics give context. Binding instructions live on the task. |
 | OQ-15 | Approved automatic deployment boundary. Offer local Vikunja through qualified native or Docker Compose installations. Connect to existing servers without administering their hosts. |
 | OQ-16 | Keep backups operator-managed. Provide a tested SQLite shell example and provider-specific recovery guidance. |
-| OQ-17 | *(proposed)* One list of workflow rules, each a pin. The pins that are on by default cover the whole loop. Extends OQ-10: nothing is mandatory. |
+| OQ-17 | *(proposed)* One list of workflow rules, each a pin. The pins that are on by default cover the whole loop. Extends OQ-10: every pin is optional. Checks that keep the record correct, such as open dependencies, always apply. |

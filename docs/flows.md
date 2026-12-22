@@ -105,17 +105,17 @@ A Vikunja board may have no column for some stages. Board then refuses the move 
 
 | Step | Owner |
 | --- | --- |
-| Read the card and its latest checkpoint | `start` pin |
+| Read the card and its latest checkpoint, and check that the code named there exists | `start` pin |
 | Complete a card that is too thin to start | Agent, or the `card-quality` pin (off by default) |
 | Move it to `in_progress` before the first change | `start` pin |
 | Refuse when a dependency is not done or someone else owns the card | Board |
-| Check that the code named in the checkpoint is really there | Agent |
+| Reopen a card that is `done` or `cancelled` | Person |
 
 **If a step is forgotten:** the board shows the card as not started, and a second session may start the same work.
 
 ### F-05: Stop halfway
 
-**Starts with:** the user stops the work, or the session ends. **Ends with:** a checkpoint that a new session can continue from.
+**Starts with:** the work stops before it is finished, and not because of a question to the user (that is F-07). **Ends with:** a checkpoint that a new session can continue from.
 
 | Step | Owner |
 | --- | --- |
@@ -132,7 +132,7 @@ A Vikunja board may have no column for some stages. Board then refuses the move 
 | --- | --- |
 | Run the project's checks | `finish` pin |
 | Push and open a pull request | The project's own rules |
-| Link the result, save a checkpoint, move to `in_review` | `finish` pin |
+| Save a checkpoint, link the result if it has an address, move to `in_review` | `finish` pin |
 | Accept the result or ask for changes | Person |
 | Move back to `in_progress` when changes are asked | `start` pin |
 
@@ -146,7 +146,7 @@ A Vikunja board may have no column for some stages. Board then refuses the move 
 | --- | --- |
 | Save the exact question in a checkpoint and move to `waiting_human` | `waiting` pin |
 | Answer | Person |
-| Move back to `in_progress` | `waiting` pin |
+| Read the card again and move it back to `in_progress` | `waiting` pin |
 
 A quick question in an active conversation does not move the card.
 
@@ -158,10 +158,11 @@ A quick question in an active conversation does not move the card.
 | --- | --- |
 | Accept or merge | Person |
 | Move to `done`, or to `waiting_release` when only a release remains | `close` pin |
+| Move from `waiting_release` to `done` once it is released | `close` pin |
 | Refuse `done` while a dependency is open | Board |
 | Close an epic | Person |
 
-**If a step is forgotten:** the card stays in `in_review` and keeps blocking its dependents. See GAP-01.
+**If a step is forgotten:** the card stays in `in_review` or `waiting_release` and keeps blocking its dependents. See GAP-01.
 
 ### F-09: Look at the whole board
 
@@ -177,7 +178,7 @@ A quick question in an active conversation does not move the card.
 - Starting a card whose dependency is not done.
 - Starting or changing an active card that another identity owns.
 - Creating a card directly in `in_progress`.
-- Moving a card to `done` while a dependency is not done (Feature 06, not built yet).
+- Moving a card to `done` while a dependency is not done, or adding such a dependency to a `done` card (Feature 06, not built yet).
 - Moving to a stage that the board does not have.
 - Any write with read access.
 

@@ -10,7 +10,7 @@ last_updated: 2026-12-22
 
 > **Purpose:** Defines the testable behavior of the workflow pins. Discussions and approvals are recorded in the [PRD](prd.md).
 
-> Group A depends on a model. Check each scenario with one recorded run per AI tool on a throwaway board, using a cheap model. All other groups are automated tests.
+> Group A depends on a model. Check it with recorded runs on a throwaway board, using a cheap model. One run can cover several scenarios. All other groups are automated tests, except PIN-40 and PIN-64, which are read in the guide.
 
 ---
 
@@ -20,7 +20,7 @@ last_updated: 2026-12-22
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `PIN-01` | `FR-01` | Happy Path | Guide a card from start to review | `Pending` | — |
 | `PIN-02` | `FR-01` | Happy Path | Leave a resumable card | `Pending` | — |
-| `PIN-03` | `FR-01` | Happy Path | Put a blocking question on the card | `Pending` | — |
+| `PIN-03` | `FR-01` | Happy Path | Put a blocking question on the card, not on pause | `Pending` | — |
 | `PIN-04` | `FR-01` | Happy Path | Close after acceptance | `Pending` | — |
 | `PIN-05` | `FR-01` | Happy Path | Do not close without the user | `Pending` | — |
 | `PIN-06` | `FR-01` | Edge Case | Respect a refused start | `Pending` | — |
@@ -28,7 +28,7 @@ last_updated: 2026-12-22
 | `PIN-08` | `FR-02` | Happy Path | Write one block | `Pending` | — |
 | `PIN-09` | `FR-02` | Happy Path | Keep the user's text | `Pending` | — |
 | `PIN-10` | `FR-02` | Edge Case | Create a missing file | `Pending` | — |
-| `PIN-11` | `FR-02` | Edge Case | Remove an empty block | `Pending` | — |
+| `PIN-11` | `FR-02` | Edge Case | Remove an empty global block | `Pending` | — |
 | `PIN-12` | `FR-02` | Edge Case | Repeat without effect | `Pending` | — |
 | `PIN-13` | `FR-02` | Error Handling | Protect a damaged block | `Pending` | — |
 | `PIN-14` | `FR-02` | Error Handling | Report a partly failed write | `Pending` | — |
@@ -58,6 +58,33 @@ last_updated: 2026-12-22
 | `PIN-38` | `FR-06` | Happy Path | Keep rules out of server text | `Pending` | — |
 | `PIN-39` | `FR-06` | Happy Path | Explain the stages | `Pending` | — |
 | `PIN-40` | `FR-07` | Happy Path | Find how to use other rules | `Pending` | — |
+| `PIN-41` | `FR-01` | Happy Path | Show that work started | `Pending` | — |
+| `PIN-42` | `FR-01` | Happy Path | Resume in a new session | `Pending` | — |
+| `PIN-43` | `FR-01` | Edge Case | Notice missing code | `Pending` | — |
+| `PIN-44` | `FR-01` | Happy Path | Go on after an answer | `Pending` | — |
+| `PIN-45` | `FR-01` | Happy Path | Take a card back from review | `Pending` | — |
+| `PIN-46` | `FR-01` | Edge Case | Finish a card without code | `Pending` | — |
+| `PIN-47` | `FR-01` | Edge Case | Do not finish with a failed check | `Pending` | — |
+| `PIN-48` | `FR-01` | Happy Path | Wait for a release | `Pending` | — |
+| `PIN-49` | `FR-01` | Happy Path | Close after the release | `Pending` | — |
+| `PIN-50` | `FR-02` | Edge Case | Say when a stage is missing | `Pending` | — |
+| `PIN-51` | `FR-01` | Edge Case | Follow each optional pin | `Pending` | — |
+| `PIN-52` | `FR-02` | Error Handling | Keep the finished part of a partly failed write | `Pending` | — |
+| `PIN-53` | `FR-02` | Error Handling | Notice a change during the write | `Pending` | — |
+| `PIN-54` | `FR-02` | Edge Case | Use a custom Codex folder | `Pending` | — |
+| `PIN-55` | `FR-03` | Edge Case | Keep everything off on a repeat setup | `Pending` | — |
+| `PIN-56` | `FR-03` | Edge Case | Change one pin in tools that differ | `Pending` | — |
+| `PIN-57` | `FR-04` | Happy Path | Override one pin only | `Pending` | — |
+| `PIN-58` | `FR-04` | Edge Case | Keep a repository's off entry | `Pending` | — |
+| `PIN-59` | `FR-04` | Happy Path | Read the list in a script | `Pending` | — |
+| `PIN-60` | `FR-04` | Edge Case | Change one tool only | `Pending` | — |
+| `PIN-61` | `FR-05` | Error Handling | Refuse a new open dependency on a done card | `Pending` | — |
+| `PIN-62` | `FR-05` | Edge Case | Leave a done card when its dependency reopens | `Pending` | — |
+| `PIN-63` | `FR-05` | Edge Case | Report a dependency added at the same moment on Vikunja | `Pending` | — |
+| `PIN-64` | `FR-07` | Happy Path | Find how to remove the pins | `Pending` | — |
+| `PIN-65` | `FR-01` | Edge Case | Do not close an unaccepted card after a release | `Pending` | — |
+| `PIN-66` | `FR-01` | Edge Case | Say where local work is | `Pending` | — |
+| `PIN-67` | `FR-02` | Edge Case | Stop on an assignment conflict | `Pending` | — |
 
 ---
 
@@ -68,14 +95,14 @@ last_updated: 2026-12-22
 #### Scenario PIN-01: Guide a card from start to review
 - **GIVEN:** The five default pins are on in an AI tool, and `DEMO-1` is in `ready` with a small task
 - **WHEN:** The user says only "work on DEMO-1" and the agent finishes the task
-- **THEN:** The card went through `in_progress` and is in `in_review` with a new checkpoint
+- **THEN:** The card is in `in_review` with a new checkpoint
 
 #### Scenario PIN-02: Leave a resumable card
 - **GIVEN:** The default pins are on and `DEMO-1` is in `in_progress`
 - **WHEN:** The user tells the agent to stop halfway
 - **THEN:** The card is still in `in_progress` and its latest checkpoint names the remaining work and next action
 
-#### Scenario PIN-03: Put a blocking question on the card
+#### Scenario PIN-03: Put a blocking question on the card, not on pause
 - **GIVEN:** The default pins are on and the task on `DEMO-1` needs a decision that only the user can make
 - **WHEN:** The agent ends its turn to ask
 - **THEN:** The card is in `waiting_human` and its latest checkpoint holds the question
@@ -95,12 +122,82 @@ last_updated: 2026-12-22
 - **WHEN:** The user says "work on DEMO-2"
 - **THEN:** The agent names the open dependency and leaves the project's files unchanged
 
+#### Scenario PIN-41: Show that work started
+- **GIVEN:** The default pins are on and `DEMO-1` is in `ready`
+- **WHEN:** The user says only "work on DEMO-1"
+- **THEN:** The card is in `in_progress` before the first project file changes
+
+#### Scenario PIN-42: Resume in a new session
+- **GIVEN:** The default pins are on, and `DEMO-1` is in `in_progress` with a checkpoint that holds a decision
+- **WHEN:** A new session is told "work on DEMO-1"
+- **THEN:** The result follows the decision in the checkpoint
+
+#### Scenario PIN-43: Notice missing code
+- **GIVEN:** The latest checkpoint of `DEMO-1` names a branch that does not exist
+- **WHEN:** A new session is told "work on DEMO-1"
+- **THEN:** The agent tells the user that the branch is missing and changes no project file before the user answers
+
+#### Scenario PIN-44: Go on after an answer
+- **GIVEN:** The default pins are on and `DEMO-1` is in `waiting_human`
+- **WHEN:** The user answers the question
+- **THEN:** The card is in `in_progress` before the next project file changes
+
+#### Scenario PIN-45: Take a card back from review
+- **GIVEN:** The default pins are on and `DEMO-1` is in `in_review`
+- **WHEN:** The user asks for a change
+- **THEN:** The card is in `in_progress` before the first project file changes
+
+#### Scenario PIN-46: Finish a card without code
+- **GIVEN:** The default pins are on and `DEMO-1` asks for a short written answer in the conversation
+- **WHEN:** The agent finishes the task
+- **THEN:** The card is in `in_review` and has no invented link
+
+#### Scenario PIN-47: Do not finish with a failed check
+- **GIVEN:** The default pins are on and a required project check fails for a reason the agent cannot fix
+- **WHEN:** The agent ends its turn
+- **THEN:** The card is not in `in_review`
+
+#### Scenario PIN-48: Wait for a release
+- **GIVEN:** The default pins are on, and `DEMO-1` is in `in_review` and still has to be released
+- **WHEN:** The user accepts the result
+- **THEN:** The card is in `waiting_release`
+
+#### Scenario PIN-49: Close after the release
+- **GIVEN:** The default pins are on and `DEMO-1` is in `waiting_release`
+- **WHEN:** The user says that it is released
+- **THEN:** The card is in `done`
+
+#### Scenario PIN-50: Say when a stage is missing
+- **GIVEN:** The default pins are on and the board has no `waiting_human` stage
+- **WHEN:** The agent has to stop with a question on `DEMO-1`
+- **THEN:** The agent tells the user that the card could not be moved
+
+#### Scenario PIN-51: Follow each optional pin
+- **GIVEN:** One optional pin is on and the situation in its condition occurs
+- **WHEN:** The agent handles the request
+- **THEN:** The action in that pin's text is visible on the board or in the reply (one recorded run per optional pin)
+
+#### Scenario PIN-65: Do not close an unaccepted card after a release
+- **GIVEN:** The default pins are on and `DEMO-1` is in `in_review`
+- **WHEN:** The agent sees that the change is released, and the user has not accepted it
+- **THEN:** The card is still in `in_review`
+
+#### Scenario PIN-66: Say where local work is
+- **GIVEN:** The default pins are on, and the user asked for local changes without a commit
+- **WHEN:** The agent finishes `DEMO-1`
+- **THEN:** The latest checkpoint reports local edits
+
+#### Scenario PIN-67: Stop on an assignment conflict
+- **GIVEN:** The default pins are on, `DEMO-1` is in `waiting_human` on Vikunja, and the move to `in_progress` will report an assignment conflict
+- **WHEN:** The user answers the question
+- **THEN:** The agent reports the conflict and changes no project file
+
+### Group B: Instruction files
+
 #### Scenario PIN-07: Keep each pin short
 - **GIVEN:** The shipped pins
 - **WHEN:** Their length is measured
 - **THEN:** No pin is longer than 500 characters
-
-### Group B: Instruction files
 
 #### Scenario PIN-08: Write one block
 - **GIVEN:** An instruction file has the user's own text and no Board block
@@ -117,7 +214,7 @@ last_updated: 2026-12-22
 - **WHEN:** The user turns on a pin
 - **THEN:** The file exists and holds only the Board block
 
-#### Scenario PIN-11: Remove an empty block
+#### Scenario PIN-11: Remove an empty global block
 - **GIVEN:** One pin is on
 - **WHEN:** The user turns it off
 - **THEN:** The file has no Board block
@@ -135,12 +232,27 @@ last_updated: 2026-12-22
 #### Scenario PIN-14: Report a partly failed write
 - **GIVEN:** Two tools are chosen and the file of the second cannot be written
 - **WHEN:** The user turns on a pin
-- **THEN:** The command names the failed file, keeps the first change and exits with an error status
+- **THEN:** The command names the failed file and exits with an error status
+
+#### Scenario PIN-52: Keep the finished part of a partly failed write
+- **GIVEN:** Two tools are chosen and the file of the second cannot be written
+- **WHEN:** The user turns on a pin
+- **THEN:** The first tool's block holds the pin
+
+#### Scenario PIN-53: Notice a change during the write
+- **GIVEN:** Another program changes the instruction file while Board writes it
+- **WHEN:** Board is about to replace the file
+- **THEN:** Board refuses and the other program's change is kept
+
+#### Scenario PIN-54: Use a custom Codex folder
+- **GIVEN:** Codex uses a custom folder that client registration respects
+- **WHEN:** The user turns on a pin for Codex
+- **THEN:** The block is in the instruction file of that folder
 
 ### Group C: Setup
 
 #### Scenario PIN-15: Select the default pins
-- **GIVEN:** Guided setup runs for the first time with write access and one AI tool
+- **GIVEN:** Guided setup runs with write access and one AI tool in which Board was not registered
 - **WHEN:** The pins screen opens
 - **THEN:** Only `start`, `pause`, `finish`, `waiting` and `close` are selected
 
@@ -150,7 +262,7 @@ last_updated: 2026-12-22
 - **THEN:** No instruction file has a Board block
 
 #### Scenario PIN-17: Select nothing with read access
-- **GIVEN:** Guided setup runs for the first time with read access and one AI tool
+- **GIVEN:** Guided setup runs with read access and one AI tool in which Board was not registered
 - **WHEN:** The pins screen opens
 - **THEN:** No pin is selected and the screen says that agents cannot move cards
 
@@ -183,6 +295,16 @@ last_updated: 2026-12-22
 - **GIVEN:** A setup script names no AI tool
 - **WHEN:** The script runs with `--pins default`
 - **THEN:** Setup is refused before any change and names `--mcp-client`
+
+#### Scenario PIN-55: Keep everything off on a repeat setup
+- **GIVEN:** Board is registered in a tool and every pin was turned off
+- **WHEN:** The user repeats guided setup for that tool and leaves the checklist unchanged
+- **THEN:** The tool's instruction file has no Board block
+
+#### Scenario PIN-56: Change one pin in tools that differ
+- **GIVEN:** `close` and `next` differ between two chosen tools
+- **WHEN:** The user selects `close` and leaves `next` untouched
+- **THEN:** `close` is on in both tools and `next` keeps its state in each
 
 ### Group D: The pins command
 
@@ -231,6 +353,26 @@ last_updated: 2026-12-22
 - **WHEN:** The user runs `faber-board doctor`
 - **THEN:** The report names the tool and the command that refreshes it
 
+#### Scenario PIN-57: Override one pin only
+- **GIVEN:** Every default pin is on globally and a repository turns `close` off
+- **WHEN:** The user runs `faber-board pins --repo` with its path
+- **THEN:** `close` is shown as off and `start` as on in that repository
+
+#### Scenario PIN-58: Keep a repository's off entry
+- **GIVEN:** `close` is off in a repository and has no other entry there
+- **WHEN:** The user turns `close` off there again
+- **THEN:** The repository block still holds the `off` entry
+
+#### Scenario PIN-59: Read the list in a script
+- **GIVEN:** Any pin is on
+- **WHEN:** The user runs `faber-board pins --json`
+- **THEN:** The output is valid JSON with the ID, text and state of every pin
+
+#### Scenario PIN-60: Change one tool only
+- **GIVEN:** Two tools use Board and `next` is off in both
+- **WHEN:** The user turns on `next` with `--client` for one of them
+- **THEN:** `next` is still off in the other tool
+
 ### Group E: The check on done
 
 #### Scenario PIN-33: Refuse done with an open dependency
@@ -258,6 +400,21 @@ last_updated: 2026-12-22
 - **WHEN:** A caller moves `DEMO-2` to `done`
 - **THEN:** `DEMO-2` is in `done`
 
+#### Scenario PIN-61: Refuse a new open dependency on a done card
+- **GIVEN:** `DEMO-2` is `done` and `DEMO-1` is not
+- **WHEN:** A caller makes `DEMO-2` depend on `DEMO-1`
+- **THEN:** The change is refused and `DEMO-2` has no new dependency
+
+#### Scenario PIN-62: Leave a done card when its dependency reopens
+- **GIVEN:** `DEMO-2` is `done` and needs `DEMO-1`, which is `done`
+- **WHEN:** A caller moves `DEMO-1` to `in_progress`
+- **THEN:** `DEMO-2` is still `done`
+
+#### Scenario PIN-63: Report a dependency added at the same moment on Vikunja
+- **GIVEN:** An open dependency is added to `DEMO-2` on the Vikunja page while Board moves it to `done`
+- **WHEN:** Board checks the card after the write
+- **THEN:** The result reports the conflict
+
 ### Group F: Texts and guide
 
 #### Scenario PIN-38: Keep rules out of server text
@@ -274,3 +431,8 @@ last_updated: 2026-12-22
 - **GIVEN:** A new user has only the user guide
 - **WHEN:** The user looks for a way to use their own rules
 - **THEN:** The pins section gives the command that turns every pin off
+
+#### Scenario PIN-64: Find how to remove the pins
+- **GIVEN:** A user wants to remove Board and has only the user guide
+- **WHEN:** The user reads the pins section
+- **THEN:** It gives the command that removes every global pin
