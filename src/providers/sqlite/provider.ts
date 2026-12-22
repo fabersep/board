@@ -60,7 +60,12 @@ import {
   validateTitle,
 } from "../../domain/validation.js";
 import type { BoardProvider } from "../contract.js";
-import { addSignatureColumns, initializeSqliteSchema, seedDefaultStageColumns } from "./schema.js";
+import {
+  SQLITE_BUSY_TIMEOUT_MS,
+  addSignatureColumns,
+  initializeSqliteSchema,
+  seedDefaultStageColumns,
+} from "./schema.js";
 
 /**
  * Local SQLite board provider built on Node.js 24+ `node:sqlite` (FR-03, AC-89, AC-110, AC-113).
@@ -1446,7 +1451,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
     let checkDb: DatabaseSync | null = null;
     try {
-      checkDb = new DatabaseSync(this.databasePath, { readOnly: true });
+      checkDb = new DatabaseSync(this.databasePath, { readOnly: true, timeout: SQLITE_BUSY_TIMEOUT_MS });
       const integrity = checkDb.prepare("PRAGMA quick_check;").get() as
         | { quick_check?: string }
         | undefined;
@@ -1547,10 +1552,9 @@ export class LocalSqliteProvider implements BoardProvider {
       return null;
     }
 
-    const db = new DatabaseSync(this.databasePath, { readOnly: this.readOnly });
+    const db = new DatabaseSync(this.databasePath, { readOnly: this.readOnly, timeout: SQLITE_BUSY_TIMEOUT_MS });
     if (!this.readOnly) {
       db.exec("PRAGMA foreign_keys = ON;");
-      db.exec("PRAGMA busy_timeout = 5000;");
       // This handle is reused for writes, so an older database gets the columns here too.
       addSignatureColumns(db);
     }

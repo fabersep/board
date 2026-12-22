@@ -445,6 +445,24 @@ describe("Everyday SQLite tasks, filters, ownership, conflicts, and transfer (FR
     }
   });
 
+  it("reads from several processes at once wait for the database instead of failing", async () => {
+    const home = await createDisposableHome();
+    try {
+      await initTwoProfiles(home.env);
+      const created = await runAddCommand({ profileName: "alpha", title: "Read by many", pathOptions: { env: home.env } });
+      const failures: string[] = [];
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        for (let i = 0; i < 40; i++) {
+          const res = await runCliSubprocess(["show", created.card.key, "--profile", "alpha", "--json"], { cwd: home.rootDir, env: home.env });
+          if (res.exitCode !== 0) failures.push(res.stderr);
+        }
+      }));
+      assert.deepEqual(failures, []);
+    } finally {
+      await home.cleanup();
+    }
+  });
+
   it("AC-69 / AC-120 / AC-123: rejects noninteractive transfer, transfers interactively, rejects former owner, and allows same-profile resume", async () => {
     const home = await createDisposableHome();
     try {
