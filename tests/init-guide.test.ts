@@ -584,6 +584,8 @@ it("AC-198: NO_COLOR keeps the markers and drops color codes", { skip: noPty }, 
   const home = await createDisposableHome();
   try {
     delete home.env["FORCE_COLOR"];
+    // Node turns colors off for an unnamed CI, which would hide what this test compares.
+    delete home.env["CI"];
     for (const noColor of [false, true]) {
       if (noColor) home.env["NO_COLOR"] = "1";
       else { delete home.env["NO_COLOR"]; home.env["TERM"] = "xterm-256color"; }
