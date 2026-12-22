@@ -784,6 +784,8 @@ Automated checks for the list and diagnostics revision are in the [list and diag
 
 Automated checks for updating a saved connection (AC-228–AC-242) are in the [terminal setup suite](../../../tests/init-guide.test.ts) and use an in-process stand-in server.
 
+Automated checks for readable card text (AC-243–AC-250) are in the [readable card text suite](../../../tests/vikunja-readable-text.test.ts) and use an in-process stand-in server.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide

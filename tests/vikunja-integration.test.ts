@@ -433,7 +433,7 @@ describe(
         );
         await runEditCommand({ cardKey: card.card.key, description: "Prose only", pathOptions: env });
         const after = (await v.api("GET", `/tasks/${id}`, undefined, v.adminToken)).json as { description: string };
-        assert.ok(after.description.startsWith("Prose only"));
+        assert.ok(after.description.startsWith("<p>Prose only</p>"));
         assert.ok(after.description.endsWith('```faber-board\n{"effort": \n```'), "the damaged block stays verbatim");
         await runCommentCommand({ cardKey: card.card.key, body: "still writable", pathOptions: env });
       });

@@ -1,5 +1,6 @@
 import { BoardError } from "../../domain/errors.js";
 import { LINK_KINDS, type CardType, type LinkKind } from "../../domain/types.js";
+import { escapeHtml, htmlToText, splitFormatted, startsFormatted, textToHtml, toPlainText } from "./rich-text.js";
 
 /**
  * Visible fenced `faber-board` block preserving descriptive fields Vikunja has no
@@ -28,10 +29,21 @@ export interface FallbackMetadata {
   readonly links: readonly StoredLink[];
 }
 
-export type ParsedDescription =
-  | { readonly status: "none"; readonly prose: string }
-  | { readonly status: "valid"; readonly prose: string; readonly metadata: FallbackMetadata }
-  | { readonly status: "malformed"; readonly prose: string; readonly rawBlock: string };
+interface DescriptionParts {
+  /** The description exactly as stored. */
+  readonly raw: string;
+  /** The prose as stored, without the fallback block; may hold formatting. */
+  readonly stored: string;
+  /** The prose as callers read it. */
+  readonly prose: string;
+}
+
+export type ParsedDescription = DescriptionParts &
+  (
+    | { readonly status: "none" }
+    | { readonly status: "valid"; readonly metadata: FallbackMetadata }
+    | { readonly status: "malformed"; readonly rawBlock: string }
+  );
 
 export const EMPTY_METADATA: FallbackMetadata = { type: "task", model: null, effort: null, links: [] };
 
@@ -91,33 +103,48 @@ function parseMetadataJson(json: string): FallbackMetadata | null {
   return { type, model, effort, links };
 }
 
-/** Split a native description into human prose and the trailing fallback block. */
-export function parseDescription(description: string): ParsedDescription {
-  const start = description.lastIndexOf(FENCE_OPEN);
+/**
+ * Split a native description into human prose and the trailing fallback block. The
+ * block is read both as plain text and after Vikunja's editor saved it as HTML.
+ */
+export function parseDescription(raw: string): ParsedDescription {
+  const start = raw.lastIndexOf(FENCE_OPEN);
   if (start === -1) {
-    return { status: "none", prose: description };
+    return { status: "none", raw, stored: raw, prose: toPlainText(raw) };
   }
-  const prose = description.slice(0, start).replace(/\s+$/, "");
-  const rawBlock = description.slice(start);
-  const body = rawBlock.slice(FENCE_OPEN.length);
+  const { head: stored, tail: rawBlock } = startsFormatted(raw)
+    ? splitFormatted(raw, start)
+    : { head: raw.slice(0, start).replace(/\s+$/, ""), tail: raw.slice(start) };
+  const parts = { raw, stored, prose: toPlainText(stored).replace(/\s+$/, "") };
+  // Without reopened tags the block is plain text and is read verbatim.
+  const block = rawBlock.startsWith("<") ? htmlToText(rawBlock) : rawBlock;
+  const body = block.slice(FENCE_OPEN.length);
   const trimmed = body.replace(/\s+$/, "");
-  if (!trimmed.endsWith(FENCE_CLOSE)) {
-    return { status: "malformed", prose, rawBlock };
+  if (!block.startsWith(FENCE_OPEN) || !trimmed.endsWith(FENCE_CLOSE)) {
+    return { status: "malformed", ...parts, rawBlock };
   }
   const metadata = parseMetadataJson(trimmed.slice(0, -FENCE_CLOSE.length));
   if (metadata === null) {
-    return { status: "malformed", prose, rawBlock };
+    return { status: "malformed", ...parts, rawBlock };
   }
-  return { status: "valid", prose, metadata };
+  return { status: "valid", ...parts, metadata };
 }
 
 function isEmpty(metadata: FallbackMetadata): boolean {
   return metadata.type === "task" && metadata.model === null && metadata.effort === null && metadata.links.length === 0;
 }
 
-/** Render prose plus a block; an empty block is omitted so plain tasks stay plain. */
-export function renderDescription(prose: string, metadata: FallbackMetadata): string {
-  const text = prose.replace(/\s+$/, "");
+function joinBlock(stored: string, block: string): string {
+  if (stored.length === 0) return block;
+  return block.startsWith("<") ? `${stored}${block}` : `${stored}\n\n${block}`;
+}
+
+/**
+ * Render stored prose plus a block in the prose's own format; an empty block is
+ * omitted so plain tasks stay plain.
+ */
+export function renderDescription(stored: string, metadata: FallbackMetadata): string {
+  const text = stored.replace(/\s+$/, "");
   if (isEmpty(metadata)) {
     return text;
   }
@@ -127,18 +154,30 @@ export function renderDescription(prose: string, metadata: FallbackMetadata): st
   if (metadata.effort !== null) payload["effort"] = metadata.effort;
   if (metadata.links.length > 0) payload["links"] = metadata.links;
   const block = `${FENCE_OPEN}\n${JSON.stringify(payload, null, 2)}\n${FENCE_CLOSE}`;
-  return text.length > 0 ? `${text}\n\n${block}` : block;
+  // A code block keeps the lines when Vikunja's editor saves the card again.
+  return joinBlock(text, text === "" || startsFormatted(text) ? `<pre><code>${escapeHtml(block)}</code></pre>` : block);
+}
+
+/** True when the new prose differs from what callers currently read. */
+export function changesProse(current: ParsedDescription, prose: string): boolean {
+  const comparable = (text: string): string => text.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  return comparable(prose) !== comparable(current.prose);
 }
 
 /**
- * Compute the next stored description. Prose-only edits keep a damaged block verbatim;
- * metadata changes on a damaged block are refused (AC-09).
+ * Compute the next stored description. Without a change the stored text is kept as it
+ * is. Prose-only edits keep a damaged block verbatim; metadata changes on a damaged
+ * block are refused (AC-09).
  */
 export function updateDescription(
   current: ParsedDescription,
   change: { readonly prose?: string; readonly metadata?: (prev: FallbackMetadata) => FallbackMetadata },
 ): string {
-  const prose = change.prose ?? current.prose;
+  const prose = change.prose !== undefined && changesProse(current, change.prose) ? change.prose : undefined;
+  if (prose === undefined && change.metadata === undefined) {
+    return current.raw;
+  }
+  const stored = prose === undefined ? current.stored : textToHtml(prose.replace(/\s+$/, ""));
   if (current.status === "malformed") {
     if (change.metadata !== undefined) {
       throw new BoardError({
@@ -147,12 +186,11 @@ export function updateDescription(
           "The card's faber-board metadata block is damaged. Board will not overwrite it; fix or remove the block in Vikunja first.",
       });
     }
-    const text = prose.replace(/\s+$/, "");
-    return text.length > 0 ? `${text}\n\n${current.rawBlock}` : current.rawBlock;
+    return joinBlock(stored, current.rawBlock);
   }
   const previous = current.status === "valid" ? current.metadata : EMPTY_METADATA;
   const next = change.metadata !== undefined ? change.metadata(previous) : previous;
-  return renderDescription(prose, next);
+  return renderDescription(stored, next);
 }
 
 /** Reject prose that would itself open a fallback block (only Board writes it). */

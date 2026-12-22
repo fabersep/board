@@ -56,11 +56,13 @@ import type { BoardProvider } from "../contract.js";
 import { VikunjaHttp } from "./http.js";
 import {
   assertProseHasNoBlock,
+  changesProse,
   parseDescription,
   updateDescription,
   type FallbackMetadata,
   type ParsedDescription,
 } from "./metadata.js";
+import { lostFormatting, textToHtml, toPlainText } from "./rich-text.js";
 
 /**
  * Connection-only Vikunja provider (FR-01, FR-02, FR-03, FR-06, FR-08).
@@ -381,7 +383,7 @@ export class VikunjaProvider implements BoardProvider {
     const http = await this.client();
     const created = await http.write<VTask>("PUT", `/projects/${this.options.projectId}/tasks`, {
       title,
-      description: updateDescription({ status: "none", prose: "" }, { prose, metadata: () => metadata }),
+      description: updateDescription(parseDescription(""), { prose, metadata: () => metadata }),
       priority,
       start_date: toVikunjaDate(startDate),
       due_date: toVikunjaDate(dueDate),
@@ -487,7 +489,16 @@ export class VikunjaProvider implements BoardProvider {
         await http.write("PUT", `/tasks/${id}/relations`, { other_task_id: nextParent, relation_kind: "parenttask" });
       }
     }
-    return this.readRecord(id, stageMapping);
+    const record = await this.readRecord(id, stageMapping);
+    const lost = input.description !== undefined && changesProse(parsed, input.description)
+      ? lostFormatting(parsed.stored)
+      : [];
+    if (lost.length === 0) return record;
+    const warning = {
+      code: "FORMATTING_REPLACED",
+      message: `The new description is plain text; this formatting was removed: ${lost.join(", ")}.`,
+    };
+    return { ...record, providerWarnings: [...(record.providerWarnings ?? []), warning] };
   }
 
   public async moveCard(input: MoveCardInput): Promise<CardRecord> {
@@ -574,7 +585,7 @@ export class VikunjaProvider implements BoardProvider {
     assertNoReservedMarkers(body, "comment");
     const task = await this.getTask(id);
     await this.assertActiveOwner(task, input.actorIdentity);
-    const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, { comment: body });
+    const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, { comment: textToHtml(body) });
     return this.toComment(this.keyFor(id), created);
   }
 
@@ -584,7 +595,7 @@ export class VikunjaProvider implements BoardProvider {
     const task = await this.getTask(id);
     await this.assertActiveOwner(task, input.actorIdentity);
     const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, {
-      comment: `${CHECKPOINT_COMMENT_MARKER}\n${JSON.stringify(input.content)}`,
+      comment: textToHtml(`${CHECKPOINT_COMMENT_MARKER}\n${JSON.stringify(input.content)}`),
     });
     return {
       ...input.content,
@@ -1064,13 +1075,14 @@ export class VikunjaProvider implements BoardProvider {
   }
 
   private toComment(cardKey: string, comment: VComment): CardComment {
-    const isCheckpoint = comment.comment.startsWith(CHECKPOINT_COMMENT_MARKER);
+    const text = toPlainText(comment.comment);
+    const isCheckpoint = text.startsWith(CHECKPOINT_COMMENT_MARKER);
     return {
       id: String(comment.id),
       cardKey,
       author: comment.author?.username ?? "unknown",
       kind: isCheckpoint ? "checkpoint" : "comment",
-      body: isCheckpoint ? "Checkpoint (structured handoff)" : comment.comment,
+      body: isCheckpoint ? "Checkpoint (structured handoff)" : text,
       createdAt: comment.created,
     };
   }
@@ -1079,8 +1091,9 @@ export class VikunjaProvider implements BoardProvider {
     const history: CheckpointRecord[] = [];
     let invalidCount = 0;
     for (const comment of comments) {
-      if (!comment.comment.startsWith(CHECKPOINT_COMMENT_MARKER)) continue;
-      const content = parseStoredCheckpoint(comment.comment.slice(CHECKPOINT_COMMENT_MARKER.length).trim());
+      const text = toPlainText(comment.comment);
+      if (!text.startsWith(CHECKPOINT_COMMENT_MARKER)) continue;
+      const content = parseStoredCheckpoint(text.slice(CHECKPOINT_COMMENT_MARKER.length).trim());
       if (content === null) {
         invalidCount += 1;
         continue;

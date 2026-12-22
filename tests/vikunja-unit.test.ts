@@ -172,7 +172,7 @@ describe("Vikunja transport rules (FR-03, FR-08)", () => {
 describe("Fallback metadata block (FR-02)", () => {
   it("AC-05 / AC-07: round-trips hints and keeps prose, links and block when prose changes", () => {
     const stored = updateDescription(
-      { status: "none", prose: "" },
+      parseDescription(""),
       {
         prose: "Human notes with https://example.com/doc",
         metadata: () => ({
@@ -196,7 +196,7 @@ describe("Fallback metadata block (FR-02)", () => {
     const damaged = "Notes\n\n```faber-board\n{\"effort\": \n```";
     const parsed = parseDescription(damaged);
     assert.equal(parsed.status, "malformed");
-    assert.equal(updateDescription(parsed, { prose: "New notes" }), "New notes\n\n```faber-board\n{\"effort\": \n```");
+    assert.equal(updateDescription(parsed, { prose: "New notes" }), "<p>New notes</p>\n\n```faber-board\n{\"effort\": \n```");
     assert.throws(
       () => updateDescription(parsed, { metadata: (prev) => ({ ...prev, effort: "low" }) }),
       (err: unknown) => isBoardError(err) && err.code === "CONFLICT",
