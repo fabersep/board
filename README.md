@@ -45,15 +45,19 @@ Any session or tool can continue from there. You see everything in one list.
 
 **You may not need it** if you work on one small project in one session at a time, or if your team already runs its work in GitHub Issues, Linear or Jira and your agents can reach it. Board is personal: it has no team administration, and it does not start agents for you.
 
-## What was verified
+## Does it work?
 
-| Checked | Result |
-| :--- | :--- |
-| Handoff by key | A new MCP session given only the card key read the checkpoint, checked the reported commit, added a link and closed the card, on both available providers |
-| Agents | Claude Code, Codex CLI and Antigravity CLI each read a real card on macOS |
-| Same behavior | One shared test suite passes on every available provider |
+We stopped three small tasks halfway and let fresh sessions finish them, 9 sessions per row:
 
-The handoff run used a scripted client, not a model. It does not measure how many tokens or how much time Board saves. Details: [daily-use run](docs/release/v0.1-daily-use.md) and [readiness report](docs/release/v0.1-readiness.md).
+| The new session got | Words from you | Requirements met |
+| :--- | ---: | ---: |
+| **Only the card key** | **2** | **42 of 42** |
+| A complete hand-written note | 130 | 42 of 42 |
+| One vague sentence | 8 | 11 of 42 |
+
+**It saves your words, not tokens.** Reading and updating the card took about three more turns, 1.9 times the total tokens and a third more cost than the note. The tasks were tiny and ran on one small model. [Method, limits and raw numbers](docs/benchmark.md)
+
+Claude Code, Codex CLI and Antigravity CLI each read a real card on macOS, and one shared test suite passes on every available provider. [Readiness report](docs/release/v0.1-readiness.md)
 
 ## Get started
 
@@ -114,6 +118,7 @@ More providers are planned.
 
 - **[How it works](docs/how-it-works.md):** one card from start to finish, and what is sent where.
 - **[User guide](docs/guide.md):** every command, provider setup, files, updating, removing and troubleshooting.
+- **[Benchmark](docs/benchmark.md):** how the handoff was tested, what it costs and the limits.
 - **[Trust, privacy and cost](docs/trust-privacy-cost.md):** who can see your cards and what an agent may do.
 - **[MCP server](docs/mcp.md)**, **[Backups](docs/backups.md)**, **[Product scope](docs/master-prd.md)**, **[Contributing](CONTRIBUTING.md)**, **[Security](SECURITY.md)**.
 

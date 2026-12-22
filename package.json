@@ -45,6 +45,7 @@
   "files": [
     "dist",
     "docs/backups.md",
+    "docs/benchmark.md",
     "docs/guide.md",
     "docs/how-it-works.md",
     "docs/local-vikunja.md",

@@ -38,7 +38,7 @@ Time, profile, identity, operation, project or card key, agent signature and res
 
 ## What does it cost?
 
-Board is free and open source under Apache-2.0. Vikunja is a separate project with its own license. Agents use tokens to read the tool definitions, lists and cards, on your account with their provider.
+Board is free and open source under Apache-2.0. Vikunja is a separate project with its own license. Agents use tokens to read the tool definitions, lists and cards, on your account with their provider. In our [benchmark](benchmark.md), working from a card cost about a third more than working from a pasted note.
 
 ## What remains after removal?
 
