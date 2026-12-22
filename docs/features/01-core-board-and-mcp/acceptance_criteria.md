@@ -835,6 +835,8 @@ Automated checks for resuming a slow native first start (AC-263–AC-265) are in
 
 Automated checks for agent signatures (AC-251–AC-258) are in the [agent signature suite](../../../tests/agent-signature.test.ts). They run on SQLite and on an in-process Vikunja stand-in.
 
+Automated checks for short list rows (AC-266–AC-275) are in the [list rows suite](../../../tests/list-rows.test.ts), on SQLite and an in-process Vikunja stand-in, and in the [shared card suite](../../../tests/shared-card-suite.test.ts), on SQLite and a disposable Vikunja.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide

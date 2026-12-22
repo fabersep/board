@@ -82,7 +82,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   tool(
     "board_list",
     "List cards",
-    "List cards on the active board. Filter by project, stage, active state, parent epic, assignee, priority, label or updates since a timestamp.",
+    "List cards on the active board as short rows; board_show returns the full card. Filter by project, stage, active state, parent epic, assignee, priority, label or updates since a timestamp.",
     true,
     true,
     schema({

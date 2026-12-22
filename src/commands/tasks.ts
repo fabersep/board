@@ -17,6 +17,7 @@ import type {
   BoardConfig,
   BoardIdentity,
   BoardWarning,
+  CardListRow,
   CardRecord,
   ProviderCapabilities,
   CanonicalStage,
@@ -379,6 +380,27 @@ async function promptTerminalConfirmation(context: TransferPromptContext): Promi
   }
 }
 
+/** Built field by field, so a new card field stays out of lists until it is added here. */
+function toListRow(card: CardRecord): CardListRow {
+  const warnings = card.providerWarnings ?? [];
+  return {
+    key: card.key,
+    title: card.title,
+    type: card.type,
+    stage: card.stage,
+    ...(card.stage === null ? { nativeColumn: card.nativeColumn } : {}),
+    priority: card.priority,
+    ...(card.assignee !== null ? { assignee: card.assignee } : {}),
+    ...(card.labels.length > 0 ? { labels: card.labels } : {}),
+    ...(card.parentKey !== null ? { parentKey: card.parentKey } : {}),
+    ...(card.dependencies.length > 0 ? { dependencies: card.dependencies } : {}),
+    ...(card.startDate !== null ? { startDate: card.startDate } : {}),
+    ...(card.dueDate !== null ? { dueDate: card.dueDate } : {}),
+    updatedAt: card.updatedAt,
+    ...(warnings.length > 0 ? { providerWarnings: warnings } : {}),
+  };
+}
+
 export async function runListCommand(options: ListCommandOptions = {}): Promise<ListCardsResult> {
   const ctx = await openCommandContext(options, true);
   try {
@@ -404,7 +426,7 @@ export async function runListCommand(options: ListCommandOptions = {}): Promise<
     return {
       board: { ...ctx.board, projectKey },
       ownershipBoundary: ctx.ownershipBoundary,
-      cards,
+      cards: cards.map(toListRow),
       limit,
       offset,
       total,
@@ -831,11 +853,9 @@ export function formatListHuman(result: ListCardsResult): string {
   }
 
   for (const card of result.cards) {
-    const stageText = card.unmappedStage
-      ? `unmapped(${card.nativeColumn})`
-      : (card.stage ?? card.nativeColumn);
-    const ownerText = card.assignee !== null ? ` owner=${card.assignee}` : "";
-    const labelsText = card.labels.length > 0 ? ` [${card.labels.join(", ")}]` : "";
+    const stageText = card.stage ?? `unmapped(${card.nativeColumn})`;
+    const ownerText = card.assignee !== undefined ? ` owner=${card.assignee}` : "";
+    const labelsText = card.labels !== undefined ? ` [${card.labels.join(", ")}]` : "";
     lines.push(
       `${card.key}  [${stageText}]  p${card.priority ?? "-"}  ${card.title}${ownerText}${labelsText}`,
     );

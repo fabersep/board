@@ -48,7 +48,9 @@ Access defaults to read-only unless the profile or `--access` grants write acces
 
 `board_list` returns 50 cards by default and 200 at most, with `total`, `offset` and `nextOffset`. Pass `nextOffset` as `offset` to read on; it is null when nothing is left. A card's `priority` is null when the board has none for it.
 
-Each tool runs the same operation as its CLI command, with the same access checks, audit entries and error codes. Results are the same JSON as the CLI's `--json` output. Setup, credentials, transfers, service management, provider switching and deletion are not available over MCP.
+A list row is for choosing a card. It has `key`, `title`, `type`, `stage`, `priority` and `updatedAt`. It also has `assignee`, `labels`, `parentKey`, `dependencies`, `startDate`, `dueDate` and `providerWarnings` when the card has them, and `nativeColumn` when `stage` is null. Use `board_show` for the description and the rest, and to get the `version` for a stale-edit check.
+
+Each tool runs the same operation as its CLI command, with the same access checks, audit entries and error codes. Results hold the same JSON values as the CLI's `--json` output, on one line. Setup, credentials, transfers, service management, provider switching and deletion are not available over MCP.
 
 ## Agent signature
 
