@@ -2,7 +2,7 @@
 id: feature.workflow-pins.prd
 type: prd
 feature: workflow-pins
-status: draft # draft | in_review | verified | stale | deprecated
+status: in_review # draft | in_review | verified | stale | deprecated
 last_updated: 2026-12-22
 ---
 
@@ -16,7 +16,7 @@ last_updated: 2026-12-22
 
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Workflow rules as pins, with five on by default** | `v0.1` | `P0 (Must Have)` | Agents in connected AI tools | `Planned` |
+| **Workflow rules as pins, with six on by default** | `v0.1` | `P0 (Must Have)` | Agents in connected AI tools | `Planned` |
 | **Choose pins during setup and later by command** | `v0.1` | `P0 (Must Have)` | Developer using the CLI | `Planned` |
 | **Refuse `done` while a dependency is open** | `v0.1` | `P0 (Must Have)` | All callers | `Planned` |
 | **Different pins in one repository** | `v0.1` | `P1 (Should Have)` | Developer using the CLI | `Planned` |
@@ -59,7 +59,7 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 
 - A pin is one rule: a condition that says when it applies, followed by what the agent does. It has a short ID that never changes after release.
 - Each pin is plain English, at most 500 characters, and useful without the others.
-- These pins are **on by default**. Together they cover the whole loop.
+- These pins are **on by default**. The first five cover the whole loop of one card. `epic` covers work that needs several cards.
 
 | Pin | Text |
 | :--- | :--- |
@@ -68,6 +68,7 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 | `finish` | When the work on a FaberSEP Board card is finished: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests. |
 | `waiting` | When work on a FaberSEP Board card cannot go on without the user and you are about to end your turn: save a checkpoint with the exact question as the next action, move the card to waiting_human, then ask. When the answer arrives, read the card again and move it to in_progress before you go on. Do not move the card for a quick question during active work. |
 | `close` | When the user accepts the result of a FaberSEP Board card, or the pull request that completes it is merged: move the card to waiting_release if it still has to be released, otherwise to done. When a card in waiting_release is released, move it to done. Never move a card to done or cancelled on your own judgment. |
+| `epic` | When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and record which task needs which. Keep the instructions for one task on that task. |
 
 - These pins are **off by default**, because they depend on how someone likes to work. The user guide explains each one and how to turn it on.
 
@@ -76,7 +77,6 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 | `new-work` | When new work comes up that has no FaberSEP Board card: look for a matching card, and if there is none create one in backlog with the goal and its source. Tell the user its key. Skip this for questions and for steps of the card you are working on. |
 | `card-quality` | Before you start a FaberSEP Board card that lacks a goal, limits or a way to check that it is done: add what the project already shows, ask the user only what you cannot decide, and update the card first. |
 | `next` | When the user asks for the next task without naming a FaberSEP Board card: continue a card in in_progress first, then take one from ready, by priority and then due date. Skip cards with open dependencies. Say which card you chose and why before you start. |
-| `epic` | When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and record which task needs which. Keep the instructions for one task on that task. |
 | `stale` | When you list FaberSEP Board cards for the user: name the cards in in_progress, in_review or waiting_human that were not updated for 14 days, and suggest a next step for each. Do not move them without the user's word. |
 
 ### FR-02: Where pins are written
@@ -92,7 +92,7 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 ### FR-03: Choose pins during setup
 
 - Guided setup shows a checklist after the choice of AI tools, with every pin, a few words on what it does, and its state. Arrow keys move, Space toggles, and one key selects or clears all.
-- A tool is new when Board was not registered in it before this run. With write access the five default pins are selected for a new tool. With read access none is selected, and the screen says that agents cannot move cards with this access.
+- A tool is new when Board was not registered in it before this run. With write access the six default pins are selected for a new tool. With read access none is selected, and the screen says that agents cannot move cards with this access.
 - A tool that already uses Board shows its current pins. No block means that every pin is off, and it stays that way until the user selects pins. Changing the access changes no pins.
 - When the chosen tools differ, the checklist says so for that pin. A pin that the user does not touch keeps its state in each tool, or its default in a new tool. A pin that the user changes gets the same state in all chosen tools. Lines with old text are refreshed.
 - The step is skipped when no AI tool is chosen.
@@ -135,7 +135,7 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 
 ```mermaid
 flowchart TD
-    A["faber-board init: choose AI tools"] --> B["Pins checklist, five selected"]
+    A["faber-board init: choose AI tools"] --> B["Pins checklist, six selected"]
     B --> C{"Any pin selected?"}
     C -->|Yes| D["Write one block per tool after confirmation"]
     C -->|No| E["Write no block"]
@@ -190,11 +190,11 @@ flowchart TD
 
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-01** | Should adding an open dependency to a card that is already `done` be refused too? Assumed yes and written into FR-05. The owner can still say no. | Scope | `Open` |
-| **OQ-02** | Should this land before the first public release? Assumed yes. Without it a new user gets a board that agents do not keep up to date. | Release | `Open` |
-| **OQ-03** | Do Claude Code, Codex and Antigravity all follow the five default pins? Walk each flow of the flow map through once with a cheap model before release, and fix the text where it fails. | Pin wording | `Open` |
+| **OQ-01** | Should adding an open dependency to a card that is already `done` be refused too? Yes, as written in FR-05 (owner, 2026-12-22). | Scope | `Resolved` |
+| **OQ-02** | Should this land before the first public release? Yes (owner, 2026-12-22). Without it a new user gets a board that agents do not keep up to date. | Release | `Resolved` |
+| **OQ-03** | Do Claude Code, Codex and Antigravity all follow the six default pins? Walk each flow of the flow map through once with a cheap model before release, and fix the text where it fails. | Pin wording | `Open` |
 
-Approval also changes the [Master PRD](../../master-prd.md) lines marked as proposed there.
+The approval of 2026-12-22 also covers the [Master PRD](../../master-prd.md) lines on pins: section 4, section 5, NG-02 and OQ-17.
 
 ---
 
@@ -203,3 +203,5 @@ Approval also changes the [Master PRD](../../master-prd.md) lines marked as prop
 | Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-22 | discussion | whole spec (FR-01–FR-07, PIN-01–PIN-67) | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
+| 2026-12-22 | waiver | Second discussion of `epic` being on by default: FR-01, FR-03, PIN-01, PIN-15, PIN-16, PIN-22, PIN-51, PIN-68 | Claude Opus 5.6 | — | Project owner asked for this change and approved the spec with it | private |
+| 2026-12-22 | approval | whole spec (FR-01–FR-07, PIN-01–PIN-68), flow map, Master PRD lines on pins | Claude Opus 5.6 | — | Project owner | private |

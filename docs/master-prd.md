@@ -9,7 +9,7 @@ last_updated: 2026-12-22
 
 > Approved for implementation on 2026-12-19 with the [Feature 01 PRD and acceptance criteria](features/01-core-board-and-mcp/prd.md#8-review--approval-record). Verification awaits implementation.
 
-> **Proposed on 2026-12-22, not approved:** the lines marked *(proposed)* in sections 4, 5, 7 and 9. They come with [Feature 06](features/06-workflow-pins/prd.md) and the [flow map](flows.md).
+> The lines on pins (section 4, section 5, NG-02 and OQ-17) were approved on 2026-12-22 with [Feature 06](features/06-workflow-pins/prd.md#9-review--approval-record) and the [flow map](flows.md).
 
 ## 1. Executive Summary & Vision
 
@@ -43,7 +43,7 @@ Accept Local SQLite for immediate use, select a tested native or Docker Compose 
 1. Create a task with a project and title. Add scope and completion criteria when needed.
 2. Ask the chosen agent to work on the task by key. It reads the plan, dependencies and latest checkpoint, then starts the work if available.
 3. Record checks, decisions, links and remaining work. A fresh session resumes from the same key, verifying access to the reported work.
-4. Move the card to review, waiting or done according to the project’s rules. Board completion does not grant external PR approval. *(proposed)* Board brings default rules as pins, so this works without extra instructions. The user can turn off any or all of them. The [flow map](flows.md) shows every flow.
+4. Move the card to review, waiting or done according to the project’s rules. Board completion does not grant external PR approval. Board brings default rules as pins, so this works without extra instructions. The user can turn off any or all of them. The [flow map](flows.md) shows every flow.
 
 ### Keep a recoverable copy
 
@@ -55,7 +55,7 @@ Setup and diagnostics identify where data lives and point to [backup guidance](b
 | --- | --- |
 | First usable slice | Local SQLite, card operations, CLI and local MCP. Complete a real handoff without running a server. |
 | v0.1 release | [Feature 01](features/01-core-board-and-mcp/prd.md) adds the same daily flow on Vikunja, existing connections, local provisioning, diagnostics, epics and simple conflict handling. Prove the existing connection independently. Require at least one working automatic Vikunja method on a tested platform for the release. If none qualifies, bring the release scope back to the owner. |
-| v0.1 release *(proposed)* | [Feature 06](features/06-workflow-pins/prd.md) gives agents the rules for moving cards, as pins that the user can turn off. |
+| v0.1 release | [Feature 06](features/06-workflow-pins/prd.md) gives agents the rules for moving cards, as pins that the user can turn off. |
 | Next candidates | Kanboard first, then WeKan if suitable. Test each connection and installation separately. See the [provider assessment](research/2026-12-19-provider-selection.md). |
 
 ## 6. Constraints & Operating Boundaries
@@ -65,7 +65,7 @@ Use Node.js 24 or newer and TypeScript on macOS, Linux and Windows. Only the Com
 ## 7. Explicit Non-Goals
 
 - **NG-01** No full Kanban editor. Use the provider UI when available.
-- **NG-02** No agent launching, workflow engine, specialist routing, automated approvals or embedded assistant. *(proposed)* Pins are instructions to an agent, not a workflow engine.
+- **NG-02** No agent launching, workflow engine, specialist routing, automated approvals or embedded assistant. Pins are instructions to an agent, not a workflow engine.
 - **NG-03** No destructive card, comment, project or service removal commands.
 - **NG-04** No automatic memory ingestion or required companion tools.
 - **NG-05** No cross-provider migration or background mirroring in this release.
@@ -102,4 +102,4 @@ Use Node.js 24 or newer and TypeScript on macOS, Linux and Windows. Only the Com
 | OQ-14 | Epics give context. Binding instructions live on the task. |
 | OQ-15 | Approved automatic deployment boundary. Offer local Vikunja through qualified native or Docker Compose installations. Connect to existing servers without administering their hosts. |
 | OQ-16 | Keep backups operator-managed. Provide a tested SQLite shell example and provider-specific recovery guidance. |
-| OQ-17 | *(proposed)* One list of workflow rules, each a pin. The pins that are on by default cover the whole loop. Extends OQ-10: every pin is optional. Checks that keep the record correct, such as open dependencies, always apply. |
+| OQ-17 | One list of workflow rules, each a pin. The pins that are on by default cover the whole loop. Extends OQ-10: every pin is optional. Checks that keep the record correct, such as open dependencies, always apply. |

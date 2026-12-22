@@ -9,7 +9,7 @@ Every capability of `@fabersep/board` has a feature folder `docs/features/<NN>-<
 | ID | Feature | Scenario Prefix | Target Release | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | 01 | [Provider setup, everyday tasks and session handoff via CLI and MCP](01-core-board-and-mcp/prd.md) | `AC-` | `v0.1` | `in_review` · approved baseline (2026-12-19), guided setup revision approved for implementation (2026-12-21) |
-| 06 | [Workflow pins: tell agents how cards move](06-workflow-pins/prd.md) | `PIN-` | `v0.1` | `draft` |
+| 06 | [Workflow pins: tell agents how cards move](06-workflow-pins/prd.md) | `PIN-` | `v0.1` | `in_review` · approved for implementation (2026-12-22) |
 
 The [flow map](../flows.md) shows how the features work together, from the user's words to the result.
 

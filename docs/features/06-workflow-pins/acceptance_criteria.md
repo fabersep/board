@@ -2,7 +2,7 @@
 id: feature.workflow-pins.acceptance_criteria
 type: acceptance_criteria
 feature: workflow-pins
-status: draft # draft | in_review | verified | stale | deprecated
+status: in_review # draft | in_review | verified | stale | deprecated
 last_updated: 2026-12-22
 ---
 
@@ -68,7 +68,7 @@ last_updated: 2026-12-22
 | `PIN-48` | `FR-01` | Happy Path | Wait for a release | `Pending` | — |
 | `PIN-49` | `FR-01` | Happy Path | Close after the release | `Pending` | — |
 | `PIN-50` | `FR-02` | Edge Case | Say when a stage is missing | `Pending` | — |
-| `PIN-51` | `FR-01` | Edge Case | Follow each optional pin | `Pending` | — |
+| `PIN-51` | `FR-01` | Edge Case | Follow each pin that is off by default | `Pending` | — |
 | `PIN-52` | `FR-02` | Error Handling | Keep the finished part of a partly failed write | `Pending` | — |
 | `PIN-53` | `FR-02` | Error Handling | Notice a change during the write | `Pending` | — |
 | `PIN-54` | `FR-02` | Edge Case | Use a custom Codex folder | `Pending` | — |
@@ -85,6 +85,7 @@ last_updated: 2026-12-22
 | `PIN-65` | `FR-01` | Edge Case | Do not close an unaccepted card after a release | `Pending` | — |
 | `PIN-66` | `FR-01` | Edge Case | Say where local work is | `Pending` | — |
 | `PIN-67` | `FR-02` | Edge Case | Stop on an assignment conflict | `Pending` | — |
+| `PIN-68` | `FR-01` | Happy Path | Split larger work into an epic | `Pending` | — |
 
 ---
 
@@ -93,7 +94,7 @@ last_updated: 2026-12-22
 ### Group A: Agent behavior
 
 #### Scenario PIN-01: Guide a card from start to review
-- **GIVEN:** The five default pins are on in an AI tool, and `DEMO-1` is in `ready` with a small task
+- **GIVEN:** The six default pins are on in an AI tool, and `DEMO-1` is in `ready` with a small task
 - **WHEN:** The user says only "work on DEMO-1" and the agent finishes the task
 - **THEN:** The card is in `in_review` with a new checkpoint
 
@@ -172,10 +173,10 @@ last_updated: 2026-12-22
 - **WHEN:** The agent has to stop with a question on `DEMO-1`
 - **THEN:** The agent tells the user that the card could not be moved
 
-#### Scenario PIN-51: Follow each optional pin
-- **GIVEN:** One optional pin is on and the situation in its condition occurs
+#### Scenario PIN-51: Follow each pin that is off by default
+- **GIVEN:** One pin that is off by default is turned on, and the situation in its condition occurs
 - **WHEN:** The agent handles the request
-- **THEN:** The action in that pin's text is visible on the board or in the reply (one recorded run per optional pin)
+- **THEN:** The action in that pin's text is visible on the board or in the reply (one recorded run per such pin)
 
 #### Scenario PIN-65: Do not close an unaccepted card after a release
 - **GIVEN:** The default pins are on and `DEMO-1` is in `in_review`
@@ -191,6 +192,11 @@ last_updated: 2026-12-22
 - **GIVEN:** The default pins are on, `DEMO-1` is in `waiting_human` on Vikunja, and the move to `in_progress` will report an assignment conflict
 - **WHEN:** The user answers the question
 - **THEN:** The agent reports the conflict and changes no project file
+
+#### Scenario PIN-68: Split larger work into an epic
+- **GIVEN:** The default pins are on and the user describes work that needs three cards, one of them after another
+- **WHEN:** The user asks the agent to put the work on the board
+- **THEN:** The board has one epic with three tasks under it, and the later task depends on the earlier one
 
 ### Group B: Instruction files
 
@@ -254,10 +260,10 @@ last_updated: 2026-12-22
 #### Scenario PIN-15: Select the default pins
 - **GIVEN:** Guided setup runs with write access and one AI tool in which Board was not registered
 - **WHEN:** The pins screen opens
-- **THEN:** Only `start`, `pause`, `finish`, `waiting` and `close` are selected
+- **THEN:** Only `start`, `pause`, `finish`, `waiting`, `close` and `epic` are selected
 
 #### Scenario PIN-16: Turn everything off during setup
-- **GIVEN:** The pins screen shows the five selected pins
+- **GIVEN:** The pins screen shows the six selected pins
 - **WHEN:** The user clears all and confirms setup
 - **THEN:** No instruction file has a Board block
 
@@ -289,7 +295,7 @@ last_updated: 2026-12-22
 #### Scenario PIN-22: Select pins in a script
 - **GIVEN:** A setup script names one AI tool
 - **WHEN:** The script runs with `--pins default`
-- **THEN:** The block of that tool holds the five default pins
+- **THEN:** The block of that tool holds the six default pins
 
 #### Scenario PIN-23: Refuse pins without a tool
 - **GIVEN:** A setup script names no AI tool

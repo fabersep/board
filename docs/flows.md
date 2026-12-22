@@ -1,7 +1,7 @@
 ---
 id: project.flows
 type: flows
-status: draft # draft | in_review | verified | stale | deprecated
+status: in_review # draft | in_review | verified | stale | deprecated
 last_updated: 2026-12-22
 ---
 
@@ -9,7 +9,7 @@ last_updated: 2026-12-22
 
 > **Purpose:** Shows the main flows from the user's words to a visible result, what each card stage means, and who makes each decision. Requirements live in the feature PRDs. This map shows how they fit together.
 
-> **Draft.** It describes the intended behavior. The pins and the check on `done` come from [Feature 06](features/06-workflow-pins/prd.md) and are not built yet.
+> Approved on 2026-12-22. It describes the intended behavior. The pins and the check on `done` come from [Feature 06](features/06-workflow-pins/prd.md) and are not built yet.
 
 ## 1. Who decides
 
@@ -74,7 +74,7 @@ A Vikunja board may have no column for some stages. Board then refuses the move 
 | Step | Owner |
 | --- | --- |
 | Choose the provider, project, access and AI tools | Person |
-| Choose the pins. The five loop pins are selected when access is write | Person |
+| Choose the pins. The five loop pins and `epic` are selected when access is write | Person |
 | Show every change before writing it | Board |
 
 **If a step is forgotten:** with read access, agents can read cards but not move them. Setup says so and selects no pins.
@@ -87,7 +87,7 @@ A Vikunja board may have no column for some stages. Board then refuses the move 
 | --- | --- |
 | Create it in `backlog` unless another stage is given | Board |
 | Create a card for new work without being asked | Agent, or the `new-work` pin (off by default) |
-| Split larger work into an epic and tasks | Agent, or the `epic` pin (off by default) |
+| Split work that needs several cards into an epic and tasks | `epic` pin |
 | Decide that it is `ready` | Person |
 
 ### F-03: Choose the next card
