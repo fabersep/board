@@ -441,10 +441,33 @@ export interface TransferCardInput {
   readonly expectedVersion?: number;
 }
 
+/**
+ * One card in a list: what is needed to choose it, not its text (FR-04).
+ * Optional fields are left out when the card has no value for them.
+ */
+export interface CardListRow {
+  readonly key: string;
+  readonly title: string;
+  readonly type: CardType;
+  /** Null when the card's column has no stage; nativeColumn then names the column. */
+  readonly stage: CanonicalStage | null;
+  readonly nativeColumn?: string;
+  /** Null when the native board has no priority set for the card. */
+  readonly priority: number | null;
+  readonly assignee?: string;
+  readonly labels?: readonly string[];
+  readonly parentKey?: string;
+  readonly dependencies?: readonly string[];
+  readonly startDate?: string;
+  readonly dueDate?: string;
+  readonly updatedAt: string;
+  readonly providerWarnings?: readonly BoardWarning[];
+}
+
 export interface ListCardsResult {
   readonly board: BoardIdentity;
   readonly ownershipBoundary: string;
-  readonly cards: readonly CardRecord[];
+  readonly cards: readonly CardListRow[];
   readonly limit: number;
   readonly offset: number;
   readonly total: number;

@@ -157,6 +157,56 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
     }
   });
 
+  it(`${label}: AC-01, AC-266–AC-268, AC-270, AC-271, AC-275 lists short rows and shows the full card`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    try {
+      const epic = (await runAddCommand({ title: "Plan", type: "epic", pathOptions: env })).card;
+      const blocker = (await runAddCommand({ title: "First", pathOptions: env })).card;
+      const added = (await runAddCommand({
+        title: "Full", description: "Line one.\nLine two.", labels: ["api", "cli"], priority: 2, parentKey: epic.key,
+        startDate: "2027-01-01", dueDate: "2027-01-15", modelHint: "model-a", pathOptions: env,
+      })).card;
+      await runMoveCommand({ cardKey: added.key, toStage: "in_progress", pathOptions: env });
+      await runNeedsCommand({ cardKey: added.key, dependsOnKey: blocker.key, action: "add", pathOptions: env });
+
+      const viaCli = (await runCli(["list", "--json"], board.home)).stdout;
+      assert.equal(viaCli.trimEnd().split("\n").length, 1, "the JSON list is one line");
+      const { cards } = JSON.parse(viaCli) as { cards: { key: string; updatedAt: string }[] };
+      const row = (key: string) => cards.find((card) => card.key === key);
+
+      const full = (await runShowCommand({ cardKey: added.key, pathOptions: env })).card;
+      assert.deepEqual(row(added.key), {
+        key: added.key, title: "Full", type: "task", stage: "in_progress", priority: 2, assignee: board.identity,
+        labels: ["api", "cli"], parentKey: epic.key, dependencies: [blocker.key],
+        startDate: "2027-01-01", dueDate: "2027-01-15", updatedAt: full.updatedAt,
+      });
+      const plan = (await runShowCommand({ cardKey: epic.key, pathOptions: env })).card;
+      assert.deepEqual(row(epic.key), {
+        key: epic.key, title: "Plan", type: "epic", stage: "backlog", priority: 3, updatedAt: plan.updatedAt,
+      });
+
+      const client = await McpTestClient.start(["--access", "read"], board.home.env);
+      try {
+        const listed = await client.call("board_list");
+        const listText = listed.content[0]!.text;
+        assert.ok(!listText.includes("\n"), "the MCP list text is one line");
+        assert.deepEqual((JSON.parse(listText) as { cards: unknown }).cards, cards);
+        assert.deepEqual(listed.structuredContent["cards"], cards);
+
+        const shown = await client.call("board_show", { key: added.key });
+        const showText = shown.content[0]!.text;
+        assert.ok(!showText.includes("\n"), "the MCP card text is one line");
+        assert.deepEqual(JSON.parse(showText), shown.structuredContent);
+        assert.equal((shown.structuredContent as unknown as ShowCardResult).card.description, "Line one.\nLine two.");
+      } finally {
+        await client.close();
+      }
+    } finally {
+      await board.cleanup();
+    }
+  });
+
   it(`${label}: AC-03 rejects an unmapped destination without changing the card`, async () => {
     const board = await create();
     const env = { env: board.home.env };

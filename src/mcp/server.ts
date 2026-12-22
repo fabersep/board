@@ -116,7 +116,7 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
             ...ctx,
             ...(clientName !== undefined ? { clientName } : {}),
           });
-          const text = JSON.stringify(result, null, 2);
+          const text = JSON.stringify(result);
           reply(id, {
             content: [{ type: "text", text }],
             structuredContent: result as Record<string, unknown>,

@@ -233,6 +233,16 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-256` | `FR-04` | Leave a person's text unsigned | Pending |
 | `AC-257` | `FR-04` | Give a signature no authority | Pending |
 | `AC-258` | `FR-07` | Record the signature in the write history | Pending |
+| `AC-266` | `FR-04` | Leave the description out of a list | Pending |
+| `AC-267` | `FR-04` | Leave empty fields out of a row | Pending |
+| `AC-268` | `FR-04` | Return the same rows from CLI and MCP | Pending |
+| `AC-269` | `FR-04` | Keep a row small | Pending |
+| `AC-270` | `FR-04` | Write lists without indentation | Pending |
+| `AC-271` | `FR-04` | Show the filled fields in a row | Pending |
+| `AC-272` | `FR-04` | Point from the list to the full card | Pending |
+| `AC-273` | `FR-04` | Keep a provider warning in the list | Pending |
+| `AC-274` | `FR-04` | Keep the text list unchanged | Pending |
+| `AC-275` | `FR-04` | Write a full card without indentation in MCP | Pending |
 
 ### Deprecated scenarios
 
@@ -825,6 +835,8 @@ Automated checks for resuming a slow native first start (AC-263–AC-265) are in
 
 Automated checks for agent signatures (AC-251–AC-258) are in the [agent signature suite](../../../tests/agent-signature.test.ts). They run on SQLite and on an in-process Vikunja stand-in.
 
+Automated checks for short list rows (AC-266–AC-275) are in the [list rows suite](../../../tests/list-rows.test.ts), on SQLite and an in-process Vikunja stand-in, and in the [shared card suite](../../../tests/shared-card-suite.test.ts), on SQLite and a disposable Vikunja.
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide
@@ -967,12 +979,12 @@ Automated checks for agent signatures (AC-251–AC-258) are in the [agent signat
 #### Scenario AC-01: List cards normalized into canonical stages and fields
 - **GIVEN:** A configured board backend containing cards across native columns mapped to `ready`, `in_progress`, and `done`
 - **WHEN:** A caller invokes `board_list` (via MCP or CLI `--json`)
-- **THEN:** The response returns structured card records using canonical stage names, normalized priority (1–5 or unset), labels, dependencies, and scheduling fields regardless of the underlying provider
+- **THEN:** The response returns structured rows using canonical stage names, normalized priority (1–5 or unset), labels, dependencies, and scheduling fields regardless of the underlying provider
 
 #### Scenario AC-02: Reading a card in an unmapped native column surfaces it transparently without crashing
 - **GIVEN:** A board backend containing a card in a native column that is not listed in the stage mapping config
 - **WHEN:** A caller invokes `board_list` or `board_show`
-- **THEN:** The read succeeds without error and exposes the card's native column alongside an unmapped stage indicator
+- **THEN:** The read succeeds without error and returns the card's native column with a null stage
 
 #### Scenario AC-03: Reject moving a card to an unmapped canonical stage
 - **GIVEN:** A board configuration where `waiting_release` is not mapped to any backend column
@@ -1187,6 +1199,56 @@ Automated checks for agent signatures (AC-251–AC-258) are in the [agent signat
 - **GIVEN:** A task is in progress under another account
 - **WHEN:** An agent signs with that account's name and tries to comment
 - **THEN:** Board refuses the write as for any other caller
+
+#### Scenario AC-266: Leave the description out of a list
+- **GIVEN:** A card has a description
+- **WHEN:** An agent lists cards
+- **THEN:** The card's row has no description
+
+#### Scenario AC-267: Leave empty fields out of a row
+- **GIVEN:** A card in a mapped column has no assignee, labels, parent, dependencies, dates, priority or provider warnings
+- **WHEN:** The caller lists it
+- **THEN:** The row has only the key, title, type, stage, update time and a null priority
+
+#### Scenario AC-268: Return the same rows from CLI and MCP
+- **GIVEN:** A board with cards
+- **WHEN:** The same list is requested with `faber-board list --json` and `board_list`
+- **THEN:** The CLI output, the MCP text and the MCP structured content hold identical rows
+
+#### Scenario AC-269: Keep a row small
+- **GIVEN:** A card in a mapped column without provider warnings has a 5,000-character description, an 80-character title, a 14-character assignee, three 13-character labels, a parent, one dependency and both dates; all texts are letters and digits, and card keys have at most 9 characters
+- **WHEN:** The caller lists it as JSON
+- **THEN:** Its row alone is at most 450 characters
+
+#### Scenario AC-270: Write lists without indentation
+- **GIVEN:** A board with cards
+- **WHEN:** A caller requests a list with `board_list` or `faber-board list --json`
+- **THEN:** The JSON text of the result is on one line
+
+#### Scenario AC-271: Show the filled fields in a row
+- **GIVEN:** A task in a mapped column has an assignee, labels, a parent, a dependency, both dates and a priority
+- **WHEN:** The caller lists it
+- **THEN:** The row has exactly those fields and the key, title, type, stage and update time, with the same values as `board_show`
+
+#### Scenario AC-272: Point from the list to the full card
+- **GIVEN:** A connected MCP client
+- **WHEN:** It reads the advertised tools
+- **THEN:** The description of `board_list` says that `board_show` returns the full card
+
+#### Scenario AC-273: Keep a provider warning in the list
+- **GIVEN:** A Vikunja card whose done flag and column disagree
+- **WHEN:** The caller lists it
+- **THEN:** Its row carries the completion warning
+
+#### Scenario AC-274: Keep the text list unchanged
+- **GIVEN:** One card has an assignee and labels, another has neither, and a third is in an unmapped column
+- **WHEN:** The user runs `faber-board list` without `--json`
+- **THEN:** Each line shows the same key, stage or unmapped column, priority, title, owner and labels as before this change
+
+#### Scenario AC-275: Write a full card without indentation in MCP
+- **GIVEN:** A card with a description of several lines
+- **WHEN:** An MCP client calls `board_show`
+- **THEN:** The text of the result is one line of JSON that holds the same values as the structured content
 
 ### FR-05 — Basic access
 
