@@ -9,7 +9,7 @@ import {
   summarizeCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
-import { BoardError, getErrorMessage, isBoardError } from "../../domain/errors.js";
+import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
   ACTIVE_STAGES,
   type AccessMode,
@@ -351,7 +351,7 @@ function assertActiveOwner(
     throw new BoardError({
       code: "CONFLICT",
       message: row.assignee === null
-        ? `Card "${row.key}" is in progress without an owner. Start the card to establish ownership before editing it.`
+        ? unownedInProgressMessage(row.key)
         : `Card "${row.key}" is actively owned by "${row.assignee}". Transfer ownership before modifying it as "${actorIdentity}".`,
       details: {
         cardKey: row.key,

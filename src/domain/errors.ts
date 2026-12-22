@@ -40,6 +40,12 @@ export class BoardError extends Error {
   }
 }
 
+/** The refusal for work on an in-progress card nobody owns: it names how to take the card over. */
+export function unownedInProgressMessage(cardKey: string): string {
+  return `Card "${cardKey}" is in progress without an owner. Move it to in_progress again to take ownership, then retry: ` +
+    `"faber-board move ${cardKey} in_progress" (CLI) or board_move with key "${cardKey}" and stage "in_progress" (MCP).`;
+}
+
 export function isBoardError(value: unknown): value is BoardError {
   return value instanceof BoardError;
 }
