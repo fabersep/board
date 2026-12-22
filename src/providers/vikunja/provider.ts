@@ -5,7 +5,7 @@ import {
   parseStoredCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
-import { BoardError, getErrorMessage, isBoardError } from "../../domain/errors.js";
+import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
   ACTIVE_STAGES,
   type AccessMode,
@@ -173,6 +173,8 @@ interface Snapshot {
 }
 
 export interface VikunjaProviderOptions {
+  /** Board profile behind this connection, named in suggested commands. */
+  readonly profileName?: string;
   readonly baseUrl: string;
   readonly insecureHttpConsent?: string;
   readonly loadToken: () => Promise<string>;
@@ -941,7 +943,9 @@ export class VikunjaProvider implements BoardProvider {
     if (stage === "in_progress" && (assigned.length !== 1 || assigned[0] !== actorIdentity)) {
       throw new BoardError({
         code: "CONFLICT",
-        message: `${this.keyFor(task.id)} requires one verified current owner. Assigned: ${assigned.join(", ") || "unassigned"}. Resolve the assignment before continuing.`,
+        message: assigned.length === 0
+          ? unownedInProgressMessage(this.keyFor(task.id), this.options.profileName)
+          : `${this.keyFor(task.id)} requires one verified current owner. Assigned: ${assigned.join(", ")}. Resolve the assignment before continuing.`,
         details: { cardKey: this.keyFor(task.id), currentOwner: assigned.join(", "), actorIdentity },
       });
     }

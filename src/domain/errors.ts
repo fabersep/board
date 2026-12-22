@@ -40,6 +40,18 @@ export class BoardError extends Error {
   }
 }
 
+/** The refusal for work on an in-progress card nobody owns: it names how to take the card over. */
+export function unownedInProgressMessage(cardKey: string, profileName?: string): string {
+  // The command must reach the same profile, or it would assign the card to another identity.
+  const profile = profileName === undefined
+    ? ""
+    : ` --profile ${/^[A-Za-z0-9._-]+$/.test(profileName) ? profileName : `'${profileName}'`}`;
+  return `Card "${cardKey}" is in progress without an owner. Move it to in_progress again to take ownership: ` +
+    `"faber-board move ${cardKey} in_progress${profile}" (CLI) or board_move with key "${cardKey}" and stage "in_progress" (MCP). ` +
+    `The move is refused while a prerequisite is unfinished, so finish those first. ` +
+    `The move changes the card version: read the card again before retrying.`;
+}
+
 export function isBoardError(value: unknown): value is BoardError {
   return value instanceof BoardError;
 }

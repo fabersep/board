@@ -9,7 +9,7 @@ import {
   summarizeCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
-import { BoardError, getErrorMessage, isBoardError } from "../../domain/errors.js";
+import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
   ACTIVE_STAGES,
   type AccessMode,
@@ -69,6 +69,8 @@ import { addSignatureColumns, initializeSqliteSchema, seedDefaultStageColumns } 
 export interface LocalSqliteProviderOptions {
   readonly databasePath: string;
   readonly readOnly?: boolean;
+  /** Board profile behind this database, named in suggested commands. */
+  readonly profileName?: string;
 }
 
 const DEFAULT_LIST_LIMIT = 50;
@@ -337,6 +339,7 @@ function assertValidParent(
 }
 
 function assertActiveOwner(
+  profileName: string | undefined,
   row: Pick<CardRow, "key" | "stage" | "native_column" | "assignee">,
   actorIdentity: string,
   stageMapping?: StageMapping,
@@ -351,7 +354,7 @@ function assertActiveOwner(
     throw new BoardError({
       code: "CONFLICT",
       message: row.assignee === null
-        ? `Card "${row.key}" is in progress without an owner. Start the card to establish ownership before editing it.`
+        ? unownedInProgressMessage(row.key, profileName)
         : `Card "${row.key}" is actively owned by "${row.assignee}". Transfer ownership before modifying it as "${actorIdentity}".`,
       details: {
         cardKey: row.key,
@@ -391,11 +394,13 @@ export class LocalSqliteProvider implements BoardProvider {
 
   private readonly databasePath: string;
   private readonly readOnly: boolean;
+  private readonly profileName: string | undefined;
   private db: DatabaseSync | null = null;
 
   public constructor(options: LocalSqliteProviderOptions) {
     this.databasePath = path.resolve(options.databasePath);
     this.readOnly = options.readOnly ?? false;
+    this.profileName = options.profileName;
   }
 
   public getDatabasePath(): string {
@@ -913,7 +918,7 @@ export class LocalSqliteProvider implements BoardProvider {
         });
       }
 
-      assertActiveOwner(existing, input.actorIdentity, stageMapping);
+      assertActiveOwner(this.profileName, existing, input.actorIdentity, stageMapping);
 
       if (nextParentKey !== undefined && nextParentKey !== null) {
         assertValidParent(db, nextParentKey, {
@@ -1016,7 +1021,7 @@ export class LocalSqliteProvider implements BoardProvider {
         resolveStageForColumn(existing.native_column, input.stageMapping) ??
         (existing.stage as CanonicalStage | null);
 
-      assertActiveOwner(existing, input.actorIdentity, input.stageMapping, toStage === "in_progress");
+      assertActiveOwner(this.profileName, existing, input.actorIdentity, input.stageMapping, toStage === "in_progress");
 
       let nextAssignee: string | null = existing.assignee;
 
@@ -1115,7 +1120,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
     return runImmediateTransaction(db, () => {
       const existing = this.loadCardRow(db, safeKey);
-      assertActiveOwner(existing, input.actorIdentity);
+      assertActiveOwner(this.profileName, existing, input.actorIdentity);
 
       const res = db
         .prepare(
@@ -1159,7 +1164,7 @@ export class LocalSqliteProvider implements BoardProvider {
     // Stage, access and assignment are untouched (AC-64, FR-10).
     return runImmediateTransaction(db, () => {
       const existing = this.loadCardRow(db, safeKey);
-      assertActiveOwner(existing, input.actorIdentity);
+      assertActiveOwner(this.profileName, existing, input.actorIdentity);
 
       const res = db
         .prepare(
@@ -1200,7 +1205,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
     return runImmediateTransaction(db, () => {
       const existing = this.loadCardRow(db, safeKey);
-      assertActiveOwner(existing, input.actorIdentity, stageMapping);
+      assertActiveOwner(this.profileName, existing, input.actorIdentity, stageMapping);
 
       const changed =
         input.action === "add"
@@ -1301,7 +1306,7 @@ export class LocalSqliteProvider implements BoardProvider {
 
     return runImmediateTransaction(db, () => {
       const existing = this.loadCardRow(db, safeKey);
-      assertActiveOwner(existing, input.actorIdentity);
+      assertActiveOwner(this.profileName, existing, input.actorIdentity);
 
       const res = db
         .prepare(
