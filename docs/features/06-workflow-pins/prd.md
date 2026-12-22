@@ -16,10 +16,10 @@ last_updated: 2026-12-22
 
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Workflow rules as pins, with six on by default** | `v0.1` | `P0 (Must Have)` | Agents in connected AI tools | `Planned` |
-| **Choose pins during setup and later by command** | `v0.1` | `P0 (Must Have)` | Developer using the CLI | `Planned` |
-| **Refuse `done` while a dependency is open** | `v0.1` | `P0 (Must Have)` | All callers | `Planned` |
-| **Different pins in one repository** | `v0.1` | `P1 (Should Have)` | Developer using the CLI | `Planned` |
+| **Workflow rules as pins, with six on by default** | `v0.1` | `P0 (Must Have)` | Agents in connected AI tools | `Implemented` |
+| **Choose pins during setup and later by command** | `v0.1` | `P0 (Must Have)` | Developer using the CLI | `Implemented` |
+| **Refuse `done` while a dependency is open** | `v0.1` | `P0 (Must Have)` | All callers | `Implemented` |
+| **Different pins in one repository** | `v0.1` | `P1 (Should Have)` | Developer using the CLI | `Implemented` |
 
 ### Checked Concerns
 
@@ -63,12 +63,12 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 
 | Pin | Text |
 | :--- | :--- |
-| `start` | When the user asks you to start, continue, change or reopen work on a FaberSEP Board card: read the card and its latest checkpoint first, and check that the code it names is really there. If that code is missing, tell the user and settle it before you go on. Then move the card to in_progress before the first change, also when it is already there. If Board refuses, tell the user why. Do not start the work or go around it. |
+| `start` | When the user asks you to start, continue, change or reopen work on a FaberSEP Board card: read the card and its latest checkpoint first, and check that the earlier work named in the checkpoint is really there. If that work is missing, tell the user, ask how to go on, and change no files until the answer arrives. Then move the card to in_progress before the first change, also when it is already there. If Board refuses, tell the user why. Do not start the work or go around it. |
 | `pause` | When you stop work on a FaberSEP Board card before it is finished, and it does not wait for the user's answer: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress. |
 | `finish` | When the work on a FaberSEP Board card is finished: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests. |
 | `waiting` | When work on a FaberSEP Board card cannot go on without the user and you are about to end your turn: save a checkpoint with the exact question as the next action, move the card to waiting_human, then ask. When the answer arrives, read the card again and move it to in_progress before you go on. Do not move the card for a quick question during active work. |
-| `close` | When the user accepts the result of a FaberSEP Board card, or the pull request that completes it is merged: move the card to waiting_release if it still has to be released, otherwise to done. When a card in waiting_release is released, move it to done. Never move a card to done or cancelled on your own judgment. |
-| `epic` | When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and record which task needs which. Keep the instructions for one task on that task. |
+| `close` | When the user accepts the result of a FaberSEP Board card, or the pull request that completes it is merged: move the card to waiting_release if it still has to be released, otherwise to done. When a card in waiting_release is released, move it to done. Never move a card to done or cancelled on your own judgment. A release does not mean that the user accepted the result. |
+| `epic` | When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and set every dependency between them in Board, not only in the text. Keep the instructions for one task on that task. |
 
 - These pins are **off by default**, because they depend on how someone likes to work. The user guide explains each one and how to turn it on.
 
@@ -76,7 +76,7 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 | :--- | :--- |
 | `new-work` | When new work comes up that has no FaberSEP Board card: look for a matching card, and if there is none create one in backlog with the goal and its source. Tell the user its key. Skip this for questions and for steps of the card you are working on. |
 | `card-quality` | Before you start a FaberSEP Board card that lacks a goal, limits or a way to check that it is done: add what the project already shows, ask the user only what you cannot decide, and update the card first. |
-| `next` | When the user asks for the next task without naming a FaberSEP Board card: continue a card in in_progress first, then take one from ready, by priority and then due date. Skip cards with open dependencies. Say which card you chose and why before you start. |
+| `next` | When the user asks for the next task without naming a FaberSEP Board card: continue a card in in_progress first, then take one from ready, by priority and then due date. Skip cards with open dependencies. Before you move the chosen card, write to the user which card you chose and why. |
 | `stale` | When you list FaberSEP Board cards for the user: name the cards in in_progress, in_review or waiting_human that were not updated for 14 days, and suggest a next step for each. Do not move them without the user's word. |
 
 ### FR-02: Where pins are written
@@ -102,7 +102,7 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 ### FR-04: Manage pins later
 
 - `faber-board pins` lists every pin with its text and its state in each tool, and the size of the block. With `--repo` it also shows the repository's entry and the state that counts there. `--json` gives the same data.
-- `faber-board pins on <id…|default|all>` and `faber-board pins off <id…|all>` change the global blocks of the tools where Board is registered. `--client` narrows them. `--preview` shows the changes without writing.
+- `faber-board pins on <id…|default|all>` and `faber-board pins off <id…|all>` change the global blocks of the tools where Board is registered. `--client` narrows them. `off` with `--client` also works in a tool where Board is no longer registered, so that leftover pins can be removed. `--preview` shows the changes without writing.
 - `--repo <path>` applies the command to that repository's `AGENTS.md`. `on` adds the pin there. `off` records that the global pin does not apply there. `faber-board pins reset <id…|all> --repo <path>` removes the repository's entries.
 - When Claude Code would not read that `AGENTS.md`, the command prints the line to add to `CLAUDE.md`.
 - An unknown pin or a folder outside a Git repository is refused with the valid choices, and nothing is written.
@@ -192,7 +192,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **OQ-01** | Should adding an open dependency to a card that is already `done` be refused too? Yes, as written in FR-05 (owner, 2026-12-22). | Scope | `Resolved` |
 | **OQ-02** | Should this land before the first public release? Yes (owner, 2026-12-22). Without it a new user gets a board that agents do not keep up to date. | Release | `Resolved` |
-| **OQ-03** | Do Claude Code, Codex and Antigravity all follow the six default pins? Walk each flow of the flow map through once with a cheap model before release, and fix the text where it fails. | Pin wording | `Open` |
+| **OQ-03** | Do Claude Code, Codex and Antigravity all follow the six default pins? Walk each flow of the flow map through once with a cheap model before release, and fix the text where it fails. Claude Code: yes, after `start`, `close`, `epic` and the optional `next` were made clearer ([trial](../../../bench/pins/README.md), 2026-12-22). Codex and Antigravity: not tried. | Pin wording | `Open` |
 
 The approval of 2026-12-22 also covers the [Master PRD](../../master-prd.md) lines on pins: section 4, section 5, NG-02 and OQ-17.
 
@@ -205,3 +205,6 @@ The approval of 2026-12-22 also covers the [Master PRD](../../master-prd.md) lin
 | 2026-12-22 | discussion | whole spec (FR-01–FR-07, PIN-01–PIN-67) | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
 | 2026-12-22 | waiver | Second discussion of `epic` being on by default: FR-01, FR-03, PIN-01, PIN-15, PIN-16, PIN-22, PIN-51, PIN-68 | Claude Opus 5.6 | — | Project owner asked for this change and approved the spec with it | private |
 | 2026-12-22 | approval | whole spec (FR-01–FR-07, PIN-01–PIN-68), flow map, Master PRD lines on pins | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-22 | change | Texts of `start` and `close`, after the trial that OQ-03 asks for | Claude Opus 5.6 | — | Confirmed by the project owner after the review of the pull request | [trial](../../../bench/pins/README.md) |
+| 2026-12-22 | waiver | Texts of `start` and `close`, and `off --client` without registration (FR-04), without a second discussion | Claude Opus 5.6 | gpt-6.3-astra (medium), pull request review | Project owner approved the changes | private |
+| 2026-12-22 | change | Texts of `epic` and `next`, after the trial ran again with stricter checks | Claude Opus 5.6 | — | Confirmed by the project owner, without a second discussion | [trial](../../../bench/pins/README.md) |

@@ -93,7 +93,12 @@ export interface Prompts {
   askOrBack(label: string, options?: { secret?: boolean }): Promise<string | undefined>;
   select<T>(title: string, choices: readonly Choice<T>[], initial?: T): Promise<T>;
   selectMany<T>(title: string, choices: readonly Choice<T>[]): Promise<readonly T[]>;
+  /** A checklist that starts from given marks; "mixed" stays until the entry is toggled. */
+  checklist<T>(title: string, choices: readonly (Choice<T> & { readonly mark: Mark })[]): Promise<ReadonlyMap<T, Mark>>;
 }
+
+/** "mixed": the targets of the list differ for this entry. */
+export type Mark = boolean | "mixed";
 
 export function createPrompts(): Prompts {
   const abort = new AbortController();
@@ -149,7 +154,7 @@ export function createPrompts(): Prompts {
   }
 
   /** Draw a list and handle its keys until Enter, Escape (with a back entry) or cancellation. */
-  function choose<T>(title: string, choices: readonly Choice<T>[], start: number, checked?: Set<number>): Promise<number> {
+  function choose<T>(title: string, choices: readonly Choice<T>[], start: number, checked?: Map<number, Mark>, toggleAll = false): Promise<number> {
     if (abort.signal.aborted) throw new SetupCancelled();
     const enabled = choices.flatMap((choice, index) => (choice.unavailable === undefined ? [index] : []));
     const texts = choices.map((choice) => ({
@@ -166,7 +171,7 @@ export function createPrompts(): Prompts {
       const choice = choices[index];
       if (text === undefined || choice === undefined) return [];
       const focused = index === cursor;
-      const mark = `${focused ? "❯" : " "} ${checked === undefined ? "" : checked.has(index) ? "[x] " : "[ ] "}`;
+      const mark = `${focused ? "❯" : " "} ${checked === undefined ? "" : checked.get(index) === "mixed" ? "[~] " : checked.get(index) ? "[x] " : "[ ] "}`;
       const indent = " ".repeat(mark.length);
       const paint = (value: string): string =>
         choice.unavailable !== undefined ? styleText("gray", value) : focused ? styleText(["cyan", "bold"], value) : styleText("bold", value);
@@ -198,7 +203,7 @@ export function createPrompts(): Prompts {
       const columns = Math.max(20, (process.stdout.columns || 80) - 1);
       const heading = wrap(clean(title), columns).map((line) => ({ plain: line, styled: styleText("bold", line) }));
       const keys = [
-        "↑↓ move", ...(checked === undefined ? [] : ["Space toggle"]), `Enter ${checked === undefined ? "select" : "continue"}`,
+        "↑↓ move", ...(checked === undefined ? [] : ["Space toggle"]), ...(toggleAll ? ["A all or none"] : []), `Enter ${checked === undefined ? "select" : "continue"}`,
         ...(choices.some((choice) => choice.back) ? ["Esc back"] : []), "Ctrl-C cancel",
       ].join(" · ");
       const footer = wrap(keys, columns).map((line) => ({ plain: line, styled: styleText("gray", line) }));
@@ -246,10 +251,13 @@ export function createPrompts(): Prompts {
         if (key.name === "up" || key.name === "down") {
           cursor = enabled[(position + (key.name === "up" ? enabled.length - 1 : 1)) % enabled.length] ?? cursor;
         } else if (key.name === "space" && checked !== undefined) {
-          if (!checked.delete(cursor)) checked.add(cursor);
+          checked.set(cursor, checked.get(cursor) !== true);
+        } else if (key.name === "a" && toggleAll && checked !== undefined) {
+          const all = !enabled.every((index) => checked.get(index) === true);
+          for (const index of enabled) checked.set(index, all);
         } else if (key.name === "return" || key.name === "enter") {
-          const names = checked === undefined ? [cursor] : [...checked].sort((a, b) => a - b);
-          finish(cursor, names.map((index) => texts[index]?.name).join(", ") || "none");
+          const names = checked === undefined ? [cursor] : choices.flatMap((_choice, index) => (checked.get(index) ? [index] : []));
+          finish(cursor, names.map((index) => `${texts[index]?.name}${checked?.get(index) === "mixed" ? " (differs)" : ""}`).join(", ") || "none");
           return;
         } else if (key.name === "escape") {
           const back = choices.findIndex((choice) => choice.back);
@@ -290,9 +298,14 @@ export function createPrompts(): Prompts {
       return choice.value;
     },
     async selectMany<T>(title: string, choices: readonly Choice<T>[]): Promise<readonly T[]> {
-      const checked = new Set<number>();
+      const checked = new Map<number, Mark>();
       await choose(title, choices, 0, checked);
-      return choices.filter((_choice, index) => checked.has(index)).map((choice) => choice.value);
+      return choices.filter((_choice, index) => checked.get(index)).map((choice) => choice.value);
+    },
+    async checklist<T>(title: string, choices: readonly (Choice<T> & { readonly mark: Mark })[]): Promise<ReadonlyMap<T, Mark>> {
+      const checked = new Map(choices.map((choice, index) => [index, choice.mark]));
+      await choose(title, choices, 0, checked, true);
+      return new Map(choices.map((choice, index) => [choice.value, checked.get(index) ?? false]));
     },
   };
 }

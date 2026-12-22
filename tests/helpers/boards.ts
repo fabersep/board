@@ -137,6 +137,8 @@ export interface ProxyOptions {
   readonly port?: number;
   /** Answer HTTP 500 once for the first request matching this predicate (fault injection). */
   readonly failOnce?: (method: string, path: string) => boolean;
+  /** Runs before each request is passed on, to change Vikunja behind Board's back. */
+  readonly onRequest?: (method: string, path: string) => Promise<void>;
 }
 
 export async function startRecordingProxy(targetBaseUrl: string, options: ProxyOptions = {}): Promise<RecordingProxy> {
@@ -159,11 +161,12 @@ export async function startRecordingProxy(targetBaseUrl: string, options: ProxyO
         if (typeof value === "string") headers[name] = value;
       }
       const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
-      fetch(`${targetBaseUrl}${req.url ?? ""}`, {
-        method: req.method ?? "GET",
-        headers,
-        ...(body !== undefined && req.method !== "GET" ? { body } : {}),
-      })
+      (options.onRequest?.(req.method ?? "", req.url ?? "") ?? Promise.resolve())
+        .then(() => fetch(`${targetBaseUrl}${req.url ?? ""}`, {
+          method: req.method ?? "GET",
+          headers,
+          ...(body !== undefined && req.method !== "GET" ? { body } : {}),
+        }))
         .then(async (upstream) => {
           const outHeaders: Record<string, string> = { "content-type": upstream.headers.get("content-type") ?? "application/json" };
           const pages = upstream.headers.get("x-pagination-total-pages");

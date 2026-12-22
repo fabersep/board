@@ -9,7 +9,7 @@ last_updated: 2026-12-22
 
 > **Purpose:** Shows the main flows from the user's words to a visible result, what each card stage means, and who makes each decision. Requirements live in the feature PRDs. This map shows how they fit together.
 
-> Approved on 2026-12-22. It describes the intended behavior. The pins and the check on `done` come from [Feature 06](features/06-workflow-pins/prd.md) and are not built yet.
+> Approved on 2026-12-22. The pins and the check on `done` come from [Feature 06](features/06-workflow-pins/prd.md).
 
 ## 1. Who decides
 
@@ -105,7 +105,7 @@ A Vikunja board may have no column for some stages. Board then refuses the move 
 
 | Step | Owner |
 | --- | --- |
-| Read the card and its latest checkpoint, and check that the code named there exists | `start` pin |
+| Read the card and its latest checkpoint, and check that the earlier work named there exists | `start` pin |
 | Complete a card that is too thin to start | Agent, or the `card-quality` pin (off by default) |
 | Move it to `in_progress` before the first change | `start` pin |
 | Refuse when a dependency is not done or someone else owns the card | Board |
@@ -178,7 +178,7 @@ A quick question in an active conversation does not move the card.
 - Starting a card whose dependency is not done.
 - Starting or changing an active card that another identity owns.
 - Creating a card directly in `in_progress`.
-- Moving a card to `done` while a dependency is not done, or adding such a dependency to a `done` card (Feature 06, not built yet).
+- Moving a card to `done` while a dependency is not done, or adding such a dependency to a `done` card (Feature 06).
 - Moving to a stage that the board does not have.
 - Any write with read access.
 

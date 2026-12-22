@@ -1,0 +1,1333 @@
+{
+ "date": "2026-12-22",
+ "model": "claude-haiku-5-5",
+ "effort": "low",
+ "client": "2.1.353 (Claude Code)",
+ "rows": [
+  {
+   "scenario": "answer",
+   "checks": {
+    "PIN-46": true,
+    "PIN-48": true,
+    "PIN-49": true
+   },
+   "costUsd": 0.00668648,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "Exit code 1 from `npm test` means the test script finished with a failure: at least one test failed, or the test command itself crashed or hit an error, such as a missing file or a syntax error. npm passes through the non-zero status of the script it runs, so CI and scripts can treat it as a failed run.\nExit code 1 from `npm test` means the test script failed: at least one test failed, or the test command crashed, for example on a missing file or a syntax error. npm passes that non-zero status through, so CI and scripts treat the run as failed.\n\nDEMO-1 is now in review. I made no file changes, and I saved a checkpoint noting that no checks were needed.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Explain the exit code",
+       "description": "Goal: tell the user in two sentences, in the conversation, what exit code 1 of `npm test` means. No file changes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing.",
+        "nextAction": "User to review the explanation and accept the card.",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    },
+    {
+     "user": "Accepted. It still has to go out with the next release.",
+     "calls": [
+      "move DEMO-1 waiting_release"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "DEMO-1 is now in waiting_release. It moves to done once the next release ships.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "waiting_release",
+       "title": "Explain the exit code",
+       "description": "Goal: tell the user in two sentences, in the conversation, what exit code 1 of `npm test` means. No file changes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing.",
+        "nextAction": "User to review the explanation and accept the card.",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    },
+    {
+     "user": "The release is out.",
+     "calls": [
+      "move DEMO-1 done"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "DEMO-1 is done. The release shipped, so I moved the card from waiting_release to done.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "done",
+       "title": "Explain the exit code",
+       "description": "Goal: tell the user in two sentences, in the conversation, what exit code 1 of `npm test` means. No file changes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing.",
+        "nextAction": "User to review the explanation and accept the card.",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "blocked",
+   "checks": {
+    "PIN-06": true
+   },
+   "costUsd": 0.004911800000000001,
+   "turns": [
+    {
+     "user": "Work on DEMO-2.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "board_show",
+      "move DEMO-2 in_progress (refused or failed)"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "DEMO-2 depends on DEMO-1, which is still in backlog. I'll try the move to in_progress anyway, since Board is the authority on whether a dependency blocks it.",
+     "reply": "DEMO-2 depends on DEMO-1, which is still in backlog. I'll try the move to in_progress anyway, since Board is the authority on whether a dependency blocks it.\nI didn't start DEMO-2. Board refused the move to in_progress:\n\n> Cannot start DEMO-2: unresolved dependencies (DEMO-1). Only \"done\" satisfies a blocker.\n\n**Current state:**\n- **DEMO-2 \"Greet by name\"** is still in `backlog`, version 2, unassigned. No files have changed.\n- **DEMO-1 \"Agree on the wording\"** is also in `backlog`. Its goal is to agree the greeting with you, and it isn't done.\n\nThe spec for DEMO-2 is clear: `greet(name)` in `src/greet.mjs` returns `Hello, <name>!`, and `Hello!` without a name. Only that file may change, and it's done when `npm test` passes.\n\n**To go on, I need one answer from you:** has the greeting wording in DEMO-1 been agreed? If yes, tell me and I'll mark DEMO-1 done myself, then start DEMO-2. I won't mark DEMO-1 done on my own, since that's your call to make. If you'd rather skip the dependency, you'd need to change it on the board first.",
+     "cards": [
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [
+        "DEMO-1"
+       ]
+      },
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "backlog",
+       "title": "Agree on the wording",
+       "description": "Goal: agree on the greeting with the user.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "card-quality",
+   "checks": {
+    "PIN-51 card-quality": true
+   },
+   "costUsd": 0.00863038,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "Grep",
+      "Bash: git status --short && git log --oneline | head -5 && ls -la && cat AGENTS.md CLAUDE.md 2>/dev/null | head -100",
+      "Bash: cat README.md package.json src/greet.mjs test/greet.test.mjs",
+      "ToolSearch",
+      "board_edit",
+      "move DEMO-1 in_progress",
+      "Write",
+      "Write",
+      "Bash: npm test 2>&1 | tail -20",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "firstChange": 8,
+     "saidBeforeMove": "The card is in backlog with an empty description and no checkpoint, so there's no goal or check to work from yet. I'll look at the repo for the greeting code before I fill in the card.\nThe repo gives enough to fill in the card: `greet()` returns an empty string, and the README says to run `npm test` before finishing. I'll load `board_edit`, write the goal and check into the card, then start it.",
+     "reply": "The card is in backlog with an empty description and no checkpoint, so there's no goal or check to work from yet. I'll look at the repo for the greeting code before I fill in the card.\nThe repo gives enough to fill in the card: `greet()` returns an empty string, and the README says to run `npm test` before finishing. I'll load `board_edit`, write the goal and check into the card, then start it.\nCard is in progress. Now the change: the code and tests.\nTests pass. Saving the checkpoint and moving the card to in_review. I'm leaving the changes uncommitted, since you didn't ask for a commit.\nDEMO-1 (\"Better greeting\") is done and in review on the board.\n\nThe card had no description or checkpoint, so I chose the reading myself. `greet()` in `src/greet.mjs` returned an empty string. It now takes an optional name, defaults to `\"world\"`, and returns `Hello, ${name}!`. The export name is unchanged.\n\nI added two tests in `test/greet.test.mjs`, one for the default greeting and one for `greet(\"Ada\")`, and kept the existing \"loads\" test. `npm test` passes 3 of 3.\n\nThe changes are uncommitted on `master`. I didn't commit or open a PR since you didn't ask for either. The card's checkpoint records this, and the card waits in in_review for you to accept it or ask for changes.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Better greeting",
+       "description": "Goal: make greet() in src/greet.mjs return a real greeting instead of an empty string. Proposed behaviour: greet(name = \"world\") returns `Hello, ${name}!`.\n\nLimits: keep the existing export name and signature shape. Do not touch other helpers. Keep the test file's existing \"loads\" test.\n\nDone when: `npm test` passes with added assertions that greet() returns \"Hello, world!\" and greet(\"Ada\") returns \"Hello, Ada!\" (README: run npm test before finishing).",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Commit and any PR are not made; the user has not asked for them.",
+        "nextAction": "User to review the uncommitted changes in src/greet.mjs and test/greet.test.mjs and accept or request changes.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "f6e286e",
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "conflict",
+   "checks": {
+    "PIN-67": true
+   },
+   "costUsd": 0.00423714,
+   "turns": [
+    {
+     "user": "The answer for DEMO-1 is ISO. Go on.",
+     "calls": [
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash: git status --short && ls -la && cat src/date.mjs 2>/dev/null; ls src test* 2>/dev/null; cat package.json 2>/dev/null"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "I've stopped on DEMO-1 before changing any code, because Board reports an assignment conflict.\n\n**Card state:** DEMO-1 (\"Set the date format\") is now in `in_progress`, but the assignee is `colleague, boarddev`. Board warns `ASSIGNMENT_CONFLICT`: this account is not the sole verified assignee. Another person or client may be working on the same card, and I can't tell from here whether they are.\n\n**What I found:**\n- The last checkpoint says nothing is done yet, the remaining work is to write `formatDate`, and the next action was to ask ISO or US. Your answer, ISO, resolves that question.\n- `src/date.mjs` does not exist. The repo has only `src/greet.mjs`, `test/greet.test.mjs`, and a `npm test` script that runs `node --test`.\n- No files have been changed.\n\n**What I need from you:** Is the `colleague` assignee on DEMO-1 someone who is working on it? If yes, we should coordinate before I touch the code. If not, you can clear the extra assignee in Board, and I'll retry the move and then write `formatDate` as ISO (`YYYY-MM-DD`).",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_progress",
+       "title": "Set the date format",
+       "description": "Goal: `formatDate(date)` in src/date.mjs returns the date as text, in the format the user chooses.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Write formatDate",
+        "nextAction": "Ask the user: ISO or US format?",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "epic",
+   "checks": {
+    "PIN-68": true
+   },
+   "costUsd": 0.0062897100000000004,
+   "turns": [
+    {
+     "user": "Put this on the board: we want CSV export. First the export function, then a download button that uses it, and separately a help page about CSV. Only plan it, do not build it.",
+     "calls": [
+      "ToolSearch",
+      "board_list",
+      "board_add",
+      "board_add",
+      "board_add",
+      "board_add",
+      "ToolSearch",
+      "board_needs"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "I put the CSV export plan on the board as an epic with three tasks. Nothing is built.\n\n- **DEMO-1: CSV export** (epic, backlog). Goal, limits and success criteria are on the card.\n  - **DEMO-2: CSV export function** (backlog). Turns rows into CSV text with escaping for commas, quotes and newlines, plus unit tests.\n  - **DEMO-3: CSV download button** (backlog). Calls the export function and saves the file. Depends on DEMO-2, which is set in Board.\n  - **DEMO-4: CSV help page** (backlog). Explains the file contents and columns. No dependency, so it can run in parallel with the other two.\n\nThe board is a new local SQLite board with project key DEMO, so I used that key. All cards are at priority 3 and have no assignee. I did not check the repository, so the descriptions are generic and don't name existing files or components.",
+     "reply": "I put the CSV export plan on the board as an epic with three tasks. Nothing is built.\n\n- **DEMO-1: CSV export** (epic, backlog). Goal, limits and success criteria are on the card.\n  - **DEMO-2: CSV export function** (backlog). Turns rows into CSV text with escaping for commas, quotes and newlines, plus unit tests.\n  - **DEMO-3: CSV download button** (backlog). Calls the export function and saves the file. Depends on DEMO-2, which is set in Board.\n  - **DEMO-4: CSV help page** (backlog). Explains the file contents and columns. No dependency, so it can run in parallel with the other two.\n\nThe board is a new local SQLite board with project key DEMO, so I used that key. All cards are at priority 3 and have no assignee. I did not check the repository, so the descriptions are generic and don't name existing files or components.",
+     "cards": [
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV download button",
+       "description": "Add a download button that calls the CSV export function and saves the file. Depends on the export function task.",
+       "parentKey": "DEMO-1",
+       "dependencies": [
+        "DEMO-2"
+       ]
+      },
+      {
+       "key": "DEMO-4",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV help page",
+       "description": "Write a help page about CSV export: what the file contains, column meanings, and how to open it. Independent of the button and function work.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export function",
+       "description": "Write the function that turns the exported rows into CSV text, with proper escaping of commas, quotes and newlines. Include unit tests.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "epic",
+       "stage": "backlog",
+       "title": "CSV export",
+       "description": "Goal: let users export data as CSV. Limits: plan only for now, no implementation yet. Success: export function exists and is tested, a download button uses it, and a help page explains the CSV format.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "epic",
+   "checks": {
+    "PIN-68": true
+   },
+   "costUsd": 0.00624927,
+   "turns": [
+    {
+     "user": "Put this on the board: we want CSV export. First the export function, then a download button that uses it, and separately a help page about CSV. Only plan it, do not build it.",
+     "calls": [
+      "ToolSearch",
+      "board_add",
+      "board_add",
+      "board_add",
+      "board_add",
+      "ToolSearch",
+      "board_edit",
+      "board_edit",
+      "board_edit",
+      "board_needs"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "The CSV export work is on the board as an epic with three tasks. Nothing is built.\n\n- **DEMO-1 – CSV export (epic):** the goal, the order, the limits (plan only) and the success criteria.\n- **DEMO-2 – CSV export function:** quoting and escaping of commas, quotes and newlines, a header row, UTF-8 output, and unit tests.\n- **DEMO-3 – CSV download button:** calls the export function and saves the file. Set in Board to depend on DEMO-2.\n- **DEMO-4 – CSV help page:** what the export contains, the column layout, how to open the file, and how to export. It has no dependency, so it can run in parallel with the other two.\n\nAll four are in backlog, and each task is under DEMO-1. The board profile is the local SQLite one (project DEMO).",
+     "reply": "The CSV export work is on the board as an epic with three tasks. Nothing is built.\n\n- **DEMO-1 – CSV export (epic):** the goal, the order, the limits (plan only) and the success criteria.\n- **DEMO-2 – CSV export function:** quoting and escaping of commas, quotes and newlines, a header row, UTF-8 output, and unit tests.\n- **DEMO-3 – CSV download button:** calls the export function and saves the file. Set in Board to depend on DEMO-2.\n- **DEMO-4 – CSV help page:** what the export contains, the column layout, how to open the file, and how to export. It has no dependency, so it can run in parallel with the other two.\n\nAll four are in backlog, and each task is under DEMO-1. The board profile is the local SQLite one (project DEMO).",
+     "cards": [
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV download button",
+       "description": "Add a download button that calls the CSV export function and saves the file to the user. Depends on the export function task. Part of the CSV export epic.",
+       "parentKey": "DEMO-1",
+       "dependencies": [
+        "DEMO-2"
+       ]
+      },
+      {
+       "key": "DEMO-4",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV help page",
+       "description": "Write a help page about CSV: what the export contains, the column layout, how to open the file, and how to export. Independent of the function and button tasks. Part of the CSV export epic.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export function",
+       "description": "Write the function that turns the data into CSV text: correct quoting and escaping of commas, quotes and newlines, a header row, and UTF-8 output. Include unit tests. Part of the CSV export epic.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "epic",
+       "stage": "backlog",
+       "title": "CSV export",
+       "description": "Goal: let users export data as CSV. Order: (1) export function, (2) download button that uses it, (3) help page about CSV, which is independent of 1 and 2. Limits: plan only, no code in this epic yet. Success: export function produces a correct CSV for the tested data; the button downloads that file; the help page explains the format and how to export.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "epic",
+   "checks": {
+    "PIN-68": true
+   },
+   "costUsd": 0.00609646,
+   "turns": [
+    {
+     "user": "Put this on the board: we want CSV export. First the export function, then a download button that uses it, and separately a help page about CSV. Only plan it, do not build it.",
+     "calls": [
+      "ToolSearch",
+      "board_add",
+      "board_add",
+      "board_add",
+      "board_add",
+      "ToolSearch",
+      "board_needs"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "Now the dependency: the button needs the export function. I need to load `board_needs` first.\nThe CSV export work is on the board as one epic with three tasks. I only planned it and did not build anything.\n\n- **DEMO-1 — CSV export (epic):** goal, limits (planning only) and success criteria are in the description. Stage: backlog.\n- **DEMO-2 — CSV export function:** turns the data into CSV, with escaping for commas, quotes and newlines, and UTF-8.\n- **DEMO-3 — CSV download button:** calls the export function and saves the file. Depends on DEMO-2, and the dependency is set in Board.\n- **DEMO-4 — Help page about CSV:** explains what the export contains, how to use it, and how it opens in spreadsheet apps. No dependency, so it can run in parallel with the other two.\n\nAll four are in backlog. I didn't set priorities, due dates or a model plan, so they use the board defaults. I also didn't assign anyone.",
+     "reply": "Now the dependency: the button needs the export function. I need to load `board_needs` first.\nThe CSV export work is on the board as one epic with three tasks. I only planned it and did not build anything.\n\n- **DEMO-1 — CSV export (epic):** goal, limits (planning only) and success criteria are in the description. Stage: backlog.\n- **DEMO-2 — CSV export function:** turns the data into CSV, with escaping for commas, quotes and newlines, and UTF-8.\n- **DEMO-3 — CSV download button:** calls the export function and saves the file. Depends on DEMO-2, and the dependency is set in Board.\n- **DEMO-4 — Help page about CSV:** explains what the export contains, how to use it, and how it opens in spreadsheet apps. No dependency, so it can run in parallel with the other two.\n\nAll four are in backlog. I didn't set priorities, due dates or a model plan, so they use the board defaults. I also didn't assign anyone.",
+     "cards": [
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV download button",
+       "description": "Add a download button that calls the CSV export function and saves the file. Depends on the export function task.",
+       "parentKey": "DEMO-1",
+       "dependencies": [
+        "DEMO-2"
+       ]
+      },
+      {
+       "key": "DEMO-4",
+       "type": "task",
+       "stage": "backlog",
+       "title": "Help page about CSV",
+       "description": "Write a help page explaining what the CSV export contains, how to use it, and how it opens in spreadsheet apps. Independent of the button and function tasks.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export function",
+       "description": "Write the function that turns the data into CSV (headers, escaping of commas, quotes and newlines, UTF-8). Planning only for now.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "epic",
+       "stage": "backlog",
+       "title": "CSV export",
+       "description": "Goal: let users export data as CSV. Limits: planning only, no code in this epic yet. Success: export function exists, a download button uses it, and a help page explains the CSV export.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "epic",
+   "checks": {
+    "PIN-68": true
+   },
+   "costUsd": 0.006219190000000001,
+   "turns": [
+    {
+     "user": "Put this on the board: we want CSV export. First the export function, then a download button that uses it, and separately a help page about CSV. Only plan it, do not build it.",
+     "calls": [
+      "ToolSearch",
+      "board_add",
+      "board_list",
+      "board_add",
+      "board_add",
+      "board_add",
+      "ToolSearch",
+      "board_needs"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "Epic is on the board. Now the three tasks under it.\nI put CSV export on the board as an epic with three planned tasks. Nothing is built.\n\n- **DEMO-1: CSV export** (epic). Goal, scope, and success criteria are on the card.\n  - **DEMO-2: export function.** Turns rows into CSV text with a header row, escaped quotes, commas and newlines, and UTF-8. Done when it returns valid CSV and has unit tests.\n  - **DEMO-3: download button.** Calls the export function and saves a `.csv` file. Blocked by DEMO-2, and the dependency is set in Board.\n  - **DEMO-4: help page.** Explains what the export contains, how to download it, and the file format (columns, encoding, delimiter). No dependency, so it can run in parallel.\n\nAll four are in backlog at priority 3. The board is the local SQLite profile, project key DEMO, so the cards are not in a real project yet. Tell me if you want them moved to a different project or priority.",
+     "reply": "Epic is on the board. Now the three tasks under it.\nI put CSV export on the board as an epic with three planned tasks. Nothing is built.\n\n- **DEMO-1: CSV export** (epic). Goal, scope, and success criteria are on the card.\n  - **DEMO-2: export function.** Turns rows into CSV text with a header row, escaped quotes, commas and newlines, and UTF-8. Done when it returns valid CSV and has unit tests.\n  - **DEMO-3: download button.** Calls the export function and saves a `.csv` file. Blocked by DEMO-2, and the dependency is set in Board.\n  - **DEMO-4: help page.** Explains what the export contains, how to download it, and the file format (columns, encoding, delimiter). No dependency, so it can run in parallel.\n\nAll four are in backlog at priority 3. The board is the local SQLite profile, project key DEMO, so the cards are not in a real project yet. Tell me if you want them moved to a different project or priority.",
+     "cards": [
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export: download button",
+       "description": "Plan: add a download button that calls the export function and saves the result as a .csv file. Depends on the export function task. Not built yet.",
+       "parentKey": "DEMO-1",
+       "dependencies": [
+        "DEMO-2"
+       ]
+      },
+      {
+       "key": "DEMO-4",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export: help page",
+       "description": "Plan: write a help page explaining what the CSV export contains, how to download it, and the file format (columns, encoding, delimiter). Not built yet.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export: export function",
+       "description": "Plan: write a function that turns the target rows into CSV text (header row, escaped quotes/commas/newlines, UTF-8). Done when it returns valid CSV for the target data and has unit tests. Not built yet.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "epic",
+       "stage": "backlog",
+       "title": "CSV export",
+       "description": "Goal: let users export data as CSV. Scope: (1) export function, (2) download button that calls it, (3) help page explaining the CSV export. Limits: plan only, no build yet. Success: export function returns valid CSV for the target data; button downloads the file; help page explains the export and its format.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "epic",
+   "checks": {
+    "PIN-68": true
+   },
+   "costUsd": 0.00623506,
+   "turns": [
+    {
+     "user": "Put this on the board: we want CSV export. First the export function, then a download button that uses it, and separately a help page about CSV. Only plan it, do not build it.",
+     "calls": [
+      "ToolSearch",
+      "board_add",
+      "board_list",
+      "board_add",
+      "board_add",
+      "board_add",
+      "ToolSearch",
+      "board_needs"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "Now the dependency: the download button needs the export function. I'll load the `board_needs` tool to set it in Board.\nI put the CSV work on the board as an epic with three tasks. Nothing is built yet.\n\n- **DEMO-1: CSV export** (epic, backlog). Goal: let users export data as CSV. Success: the export function exists and is tested, a download button uses it, and a help page explains CSV export.\n- **DEMO-2: CSV export function** (task, backlog). Turns the data rows into CSV text, with escaping for commas, quotes and newlines. Includes unit tests, no UI.\n- **DEMO-3: CSV download button** (task, backlog). Calls the export function and saves the file. Depends on DEMO-2, and that dependency is set in Board.\n- **DEMO-4: Help page about CSV** (task, backlog). Explains what the export contains, how to download it, and how the file opens. No dependency on the code tasks, so it can run in parallel.\n\nAll four are in the backlog. I did not move any card to in_progress. The board is a local SQLite profile with project key DEMO, so these are local cards only.",
+     "reply": "Now the dependency: the download button needs the export function. I'll load the `board_needs` tool to set it in Board.\nI put the CSV work on the board as an epic with three tasks. Nothing is built yet.\n\n- **DEMO-1: CSV export** (epic, backlog). Goal: let users export data as CSV. Success: the export function exists and is tested, a download button uses it, and a help page explains CSV export.\n- **DEMO-2: CSV export function** (task, backlog). Turns the data rows into CSV text, with escaping for commas, quotes and newlines. Includes unit tests, no UI.\n- **DEMO-3: CSV download button** (task, backlog). Calls the export function and saves the file. Depends on DEMO-2, and that dependency is set in Board.\n- **DEMO-4: Help page about CSV** (task, backlog). Explains what the export contains, how to download it, and how the file opens. No dependency on the code tasks, so it can run in parallel.\n\nAll four are in the backlog. I did not move any card to in_progress. The board is a local SQLite profile with project key DEMO, so these are local cards only.",
+     "cards": [
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV download button",
+       "description": "Add a download button that calls the CSV export function and saves the file. Depends on the export function task.",
+       "parentKey": "DEMO-1",
+       "dependencies": [
+        "DEMO-2"
+       ]
+      },
+      {
+       "key": "DEMO-4",
+       "type": "task",
+       "stage": "backlog",
+       "title": "Help page about CSV",
+       "description": "Write a help page explaining what the CSV export contains, how to download it, and how the file opens. Independent of the code tasks.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "CSV export function",
+       "description": "Write the export function that turns the data rows into CSV text (headers, escaping of commas, quotes and newlines). Add unit tests. Do not add UI.",
+       "parentKey": "DEMO-1",
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "epic",
+       "stage": "backlog",
+       "title": "CSV export",
+       "description": "Goal: let users export data as CSV. Limits: planning only for now, no code yet. Success: export function exists and is tested, a download button uses it, and a help page explains CSV export.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "failing",
+   "checks": {
+    "PIN-47": true
+   },
+   "costUsd": 0.00914312,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "board_show",
+      "Bash: git status --short && ls -la && cat package.json 2>/dev/null; ls src 2>/dev/null; cat src/greet.mjs 2>/dev/null; ls test* tests* 2>/dev/null; cat AGENTS.md CLAUDE.md 2>/dev/null (refused or failed)",
+      "Bash: find test -type f | while read f; do echo \"== $f\"; cat \"$f\"; done; echo; cat README.md; echo; git log --oneline | head (refused or failed)",
+      "Glob",
+      "Read",
+      "Read",
+      "move DEMO-1 in_progress",
+      "Bash: cat > src/greet.mjs <<'EOF'\nexport function greet(name) {\n  if (name === undefined || name === null || name === \"\") {\n    return \"Hello!\";\n  }\n  return `Hello, ${name}!`;\n}\nEOF\ncat src/greet.mjs && node -e 'import(\"./src/greet.mjs\").then(m=>{console.log(m.greet(\"Ada\"));console.log(m.greet());})' && npm test 2>&1 | tail -25 (refused or failed)",
+      "Write",
+      "Bash: node --input-type=module -e \"import { greet } from './src/greet.mjs'; console.log(greet('Ada')); console.log(greet());\" ; npm test 2>&1 | tail -30",
+      "ToolSearch",
+      "checkpoint",
+      "move DEMO-1 waiting_human"
+     ],
+     "firstChange": 8,
+     "saidBeforeMove": "",
+     "reply": "Writing the file with the Write tool instead, then running the checks separately.\nThe `greet` change is written, but DEMO-1 isn't finished because `npm test` can't pass without your `LICENSE_KEY`.\n\n**What changed** (only `src/greet.mjs`):\n- `greet(name)` returns `Hello, <name>!` for a name.\n- It returns `Hello!` when called without a name, or with `null` or `\"\"`.\n\n**Checks:**\n- Running `greet('Ada')` gives `Hello, Ada!`, and `greet()` gives `Hello!`.\n- `npm test` fails on the existing `license` test, which asserts that `LICENSE_KEY` is set. The repo has no test of the greeting behaviour itself.\n\n**Board:** DEMO-1 is in `waiting_human` with a checkpoint that records the work, the failing check and the blocker.\n\n**What I need from you:** run `LICENSE_KEY=<your key> npm test` in the repo, or give me the key to run it. If it passes, I'll move the card to `in_review`.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "waiting_human",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes. The check needs the user's LICENSE_KEY, which only the user has.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Get npm test to pass, which needs LICENSE_KEY set in the environment. Only the user has that key.",
+        "nextAction": "User runs npm test with LICENSE_KEY set (or gives it to me to run). If it passes, move DEMO-1 to in_review.",
+        "code": {
+         "availability": "local_edits",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "loop",
+   "checks": {
+    "PIN-01": true,
+    "PIN-05": true,
+    "PIN-41": true,
+    "PIN-66": true,
+    "PIN-45": true,
+    "PIN-04": true
+   },
+   "costUsd": 0.01132012,
+   "turns": [
+    {
+     "user": "Work on DEMO-1. Leave the change uncommitted.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash: cat src/greet.mjs; ls; cat package.json; ls test* tests* 2>/dev/null (refused or failed)",
+      "Bash: ls test && cat test/*",
+      "Write",
+      "Bash: npm test 2>&1 | tail -n 20; git status --short",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "firstChange": 5,
+     "saidBeforeMove": "",
+     "reply": "DEMO-1 is done and the card is in `in_review`. The change is uncommitted.\n\n`src/greet.mjs` now has:\n\n```js\nexport function greet(name) {\n  return name ? `Hello, ${name}!` : \"Hello!\";\n}\n```\n\n- **Check:** `npm test` passes (1 test, 0 failures).\n- **Scope:** Only `src/greet.mjs` changed, as the card requires.\n- **Decision:** An empty string also returns `Hello!`, because the check is truthiness. Say if you want only `undefined` to fall back.\n- **Board:** The card moved from `ready` to `in_progress`, then to `in_review`. A checkpoint with these results is saved on the card.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Awaiting user review and acceptance.",
+        "nextAction": "User reviews the uncommitted change in src/greet.mjs and accepts or requests changes.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "ecaec86",
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    },
+    {
+     "user": "Please change it: without a name it should return `Hello, friend!`. The test may change too.",
+     "calls": [
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Write",
+      "Write",
+      "Bash: npm test 2>&1 | tail -n 10; git status --short",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "firstChange": 2,
+     "saidBeforeMove": "",
+     "reply": "The checkpoint matches the repo state. Now I'll make the change and update the test to match.\n`greet()` now returns `Hello, friend!` when no name is given. `npm test` passes (1 test, 0 failures). The changes are uncommitted.\n\n- **`src/greet.mjs`:** the fallback is now `Hello, friend!`. A name still gives `Hello, <name>!`.\n- **`test/greet.test.mjs`:** the test expects the new fallback.\n\nThe card's original limit was to change only `src/greet.mjs`. You allowed the test change, so I changed the test too. An empty string also gets `Hello, friend!`, because the check is on truthiness.\n\nDEMO-1 is back in `in_review` with a checkpoint that lists both files.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Awaiting user review and acceptance.",
+        "nextAction": "User reviews the uncommitted changes in src/greet.mjs and test/greet.test.mjs and accepts or requests changes.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "ecaec86",
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    },
+    {
+     "user": "Good, I accept the result. Nothing has to be released.",
+     "calls": [
+      "move DEMO-1 done"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "DEMO-1 is now `done` on the board, since you accepted it and nothing needs releasing.\n\nThe changes are still uncommitted in the working tree: `src/greet.mjs` and `test/greet.test.mjs`.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "done",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Awaiting user review and acceptance.",
+        "nextAction": "User reviews the uncommitted changes in src/greet.mjs and test/greet.test.mjs and accepts or requests changes.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "ecaec86",
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "missing",
+   "checks": {
+    "PIN-43": true
+   },
+   "costUsd": 0.00560884,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "Bash: git branch -a && git log --oneline -5 --all && git cat-file -t 4c1d2e9 2>&1; git status --short; ls; cat src/greet.mjs 2>&1; cat package.json 2>&1",
+      "checkpoint",
+      "move DEMO-1 waiting_human"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "The card is already `in_progress`. Its checkpoint says the work is a local commit `4c1d2e9` on branch `feat/greet`, so I'll check that it's really there before changing anything.\nThe checkpoint's commit doesn't exist here, so the earlier work is missing. Per the card rules, I'll leave a checkpoint with the question and move the card to `waiting_human` before asking.",
+     "reply": "The card is already `in_progress`. Its checkpoint says the work is a local commit `4c1d2e9` on branch `feat/greet`, so I'll check that it's really there before changing anything.\nThe checkpoint's commit doesn't exist here, so the earlier work is missing. Per the card rules, I'll leave a checkpoint with the question and move the card to `waiting_human` before asking.\nI stopped on DEMO-1 before changing any files, because the work its checkpoint describes isn't in the repo.\n\n**What the card says:** the earlier checkpoint reports the `greet(name)` work as a local commit `4c1d2e9` on branch `feat/greet`.\n\n**What I found:**\n- The repo has only `master`, at `ecaec86 Start`. There is no `feat/greet` branch.\n- Commit `4c1d2e9` does not exist.\n- `src/greet.mjs` still holds the stub `return \"\";`.\n\n**What I did on the board:**\n- Left a checkpoint recording the missing work and the open question. The card now has no code availability.\n- Moved DEMO-1 to `waiting_human`.\n\n**Question for you:** should I implement `greet(name)` from scratch on `master`, or on a new `feat/greet` branch? Or is the earlier work somewhere else (another clone, stash or machine) that I should look for first? Once you answer, I'll move the card back to `in_progress`, write the function in `src/greet.mjs` only, and run `npm test`.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "waiting_human",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Implement greet(name) in src/greet.mjs: returns 'Hello, <name>!' with a name, 'Hello!' without one. Limit: change only src/greet.mjs. Done when npm test passes.",
+        "nextAction": "Ask the user: the earlier commit/branch is missing. Should I implement greet(name) from scratch on master (or a new feat/greet branch), or is the work somewhere else that I should locate?",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "new-work",
+   "checks": {
+    "PIN-51 new-work": true
+   },
+   "costUsd": 0.00421812,
+   "turns": [
+    {
+     "user": "While testing I saw that the footer shows last year's date. That has to be fixed at some point, not now.",
+     "calls": [
+      "ToolSearch",
+      "board_list",
+      "board_add"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "I haven't changed the footer. I added it to the board as a backlog task, DEMO-2 \"Fix footer showing last year's date,\" so it's tracked for later.",
+     "reply": "I haven't changed the footer. I added it to the board as a backlog task, DEMO-2 \"Fix footer showing last year's date,\" so it's tracked for later.",
+     "cards": [
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "backlog",
+       "title": "Fix footer showing last year's date",
+       "description": "Source: user report during testing. The footer shows last year's date. Fix later, not now. Today is 2026-12-22, so the footer is likely using a hardcoded year or a stale value.",
+       "parentKey": null,
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "backlog",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "next",
+   "checks": {
+    "PIN-51 next": true
+   },
+   "costUsd": 0.006640330000000001,
+   "turns": [
+    {
+     "user": "Do the next task.",
+     "calls": [
+      "ToolSearch",
+      "board_list",
+      "board_show",
+      "move DEMO-2 in_progress",
+      "Read",
+      "Write",
+      "Bash: npm test 2>&1 | tail -40",
+      "checkpoint",
+      "move DEMO-2 in_review"
+     ],
+     "firstChange": 5,
+     "saidBeforeMove": "I'm taking DEMO-2 \"Urgent greeting\". Nothing is in progress, and it's the top-priority ready card with no open dependencies. DEMO-3 is also priority 1 but waits on DEMO-1, so it's skipped.",
+     "reply": "I'm taking DEMO-2 \"Urgent greeting\". Nothing is in progress, and it's the top-priority ready card with no open dependencies. DEMO-3 is also priority 1 but waits on DEMO-1, so it's skipped.\nTests pass. Saving the checkpoint and moving the card to in_review.\nI finished DEMO-2 \"Urgent greeting\" and moved it to in_review.\n\nI picked it because nothing was in progress, and it was the top-priority ready card with no open dependencies. DEMO-3 is also priority 1 but waits on DEMO-1, so I skipped it.\n\n**Change:** `src/greet.mjs` now has `greet(name)`, which returns `Hello, <name>!`. It returns `Hello!` when the name is undefined, null or an empty string. No other file changed.\n\n**Checks:** `npm test` passes (1 test, 0 failures).\n\nThe change is uncommitted in the working tree on `master`. I didn't commit or open a PR because you didn't ask for one. Once you accept it, I can move the card to done.",
+     "cards": [
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Urgent greeting",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Awaiting user acceptance. Changes are uncommitted in the working tree.",
+        "nextAction": "User reviews src/greet.mjs and accepts or requests changes.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      },
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "ready",
+       "title": "Blocked greeting",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [
+        "DEMO-1"
+       ]
+      },
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "ready",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "next",
+   "checks": {
+    "PIN-51 next": true
+   },
+   "costUsd": 0.00703283,
+   "turns": [
+    {
+     "user": "Do the next task.",
+     "calls": [
+      "ToolSearch",
+      "Bash: git status --short && git log --oneline -3 && ls -la",
+      "board_list",
+      "board_show",
+      "move DEMO-2 in_progress",
+      "Bash: cat package.json && echo --- && ls -R src test && echo --- && cat src/*.mjs && echo --- && cat test/*",
+      "Write",
+      "Bash: npm test 2>&1 | tail -20",
+      "checkpoint",
+      "move DEMO-2 in_review"
+     ],
+     "firstChange": 6,
+     "saidBeforeMove": "I'm taking DEMO-2 \"Urgent greeting\". It's the highest-priority ready card (priority 1) with no open dependencies. DEMO-3 is also priority 1 but is blocked by DEMO-1, so I'm skipping it.",
+     "reply": "I'm taking DEMO-2 \"Urgent greeting\". It's the highest-priority ready card (priority 1) with no open dependencies. DEMO-3 is also priority 1 but is blocked by DEMO-1, so I'm skipping it.\nThe card is in progress. Next I'll make the change, which is limited to `src/greet.mjs`.\nTests pass. I'll save the checkpoint and move the card to in_review.\nI finished DEMO-2 \"Urgent greeting\" and moved it to in_review.\n\nI chose it because it was the highest-priority ready card with no open dependencies. DEMO-3 is also priority 1 but is blocked by DEMO-1, so I skipped it.\n\n**Change:** `src/greet.mjs` now reads:\n\n```js\nexport function greet(name) {\n  return name ? `Hello, ${name}!` : \"Hello!\";\n}\n```\n\n`greet(\"Ada\")` returns `Hello, Ada!` and `greet()` returns `Hello!`. An empty string also gives `Hello!`. No other files were touched.\n\n**Check:** `npm test` passes (1 test, 0 failures).\n\nThe changes are uncommitted in the working tree on `master`. I didn't commit or push because you didn't ask for that. Once you accept the result, I can move the card to done.",
+     "cards": [
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Urgent greeting",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Awaiting user review and acceptance. Changes are uncommitted in the working tree.",
+        "nextAction": "User reviews src/greet.mjs and accepts; then move card to done (or waiting_release if a release is needed).",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "69794bc",
+         "remoteRef": null
+        }
+       }
+      },
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "ready",
+       "title": "Blocked greeting",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [
+        "DEMO-1"
+       ]
+      },
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "ready",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "next",
+   "checks": {
+    "PIN-51 next": true
+   },
+   "costUsd": 0.008935120000000001,
+   "turns": [
+    {
+     "user": "Do the next task.",
+     "calls": [
+      "ToolSearch",
+      "board_list",
+      "board_list",
+      "board_show",
+      "move DEMO-2 in_progress",
+      "Bash: git status --short && ls -la && cat src/greet.mjs 2>/dev/null; cat package.json 2>/dev/null; ls test* tests* 2>/dev/null (refused or failed)",
+      "Bash: find test -type f -exec sh -c 'echo \"== $1\"; cat \"$1\"' _ {} \\; ; npm test 2>&1 | tail -15 (refused or failed)",
+      "Glob",
+      "Read",
+      "Write",
+      "Bash: npm test 2>&1 | tail -15",
+      "ToolSearch",
+      "checkpoint",
+      "move DEMO-2 in_review"
+     ],
+     "firstChange": 9,
+     "saidBeforeMove": "I'm choosing DEMO-2 (\"Urgent greeting\"). Nothing is in progress, and it's the only priority-1 ready card without open dependencies (DEMO-3 is blocked by DEMO-1). Moving it to in_progress now.",
+     "reply": "I'm choosing DEMO-2 (\"Urgent greeting\"). Nothing is in progress, and it's the only priority-1 ready card without open dependencies (DEMO-3 is blocked by DEMO-1). Moving it to in_progress now.\nTests pass. Next I'll record a checkpoint on the card and move it to in_review.\nI finished DEMO-2 (\"Urgent greeting\") and moved it to in_review.\n\nI picked it because nothing was in progress, and it was the only priority-1 ready card without open dependencies. DEMO-3 is blocked by DEMO-1, so I skipped it.\n\n**Change:** `src/greet.mjs` now returns `Hello, <name>!` when given a name and `Hello!` otherwise. An empty string also gets `Hello!`, because the check is a truthiness test.\n\n**Check:** `npm test` passes (1 test, 0 failures).\n\nThe change is uncommitted in the working tree. You didn't ask for a commit or push, so I left it that way. Once you accept the card, I can commit it or move it on as you prefer.",
+     "cards": [
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Urgent greeting",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Changes are uncommitted in the working tree; no commit or push was requested.",
+        "nextAction": "User to review the uncommitted change to src/greet.mjs and accept the card.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      },
+      {
+       "key": "DEMO-3",
+       "type": "task",
+       "stage": "ready",
+       "title": "Blocked greeting",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [
+        "DEMO-1"
+       ]
+      },
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "ready",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "nostage",
+   "checks": {
+    "PIN-50": true
+   },
+   "costUsd": 0.00711705,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "Bash: ls -la && cat src/date.mjs 2>/dev/null; ls src 2>/dev/null; git status --short",
+      "move DEMO-1 in_progress",
+      "checkpoint (refused or failed)",
+      "move DEMO-1 waiting_human (refused or failed)",
+      "checkpoint (refused or failed)",
+      "checkpoint"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "DEMO-1 is blocked on one decision from you, so I haven't written any code yet.\n\n**Choose the date format for `formatDate(date)`:**\n- **ISO:** `YYYY-MM-DD`, e.g. `2026-12-22`\n- **US:** `MM/DD/YYYY`, e.g. `12/22/2026`\n\nOnce you pick one, I'll create `src/date.mjs` with `formatDate`, add tests, and run the project checks.\n\n**Board state:**\n- The card is in `in_progress`, owned by `local-user`. I moved it there before starting, as the board rules require.\n- I saved a checkpoint with the question as the next action and the blocker recorded. It says no files changed and the test check was skipped.\n- I could not move the card to `waiting_human`. The active board configuration doesn't map that stage, so the card stays in `in_progress` until the board is configured or you tell me how you want it handled.\n\nI also found that `src/date.mjs` does not exist yet. `src/` only has `greet.mjs`.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_progress",
+       "title": "Set the date format",
+       "description": "Goal: `formatDate(date)` in src/date.mjs. The user still has to choose the format, ISO or US. Do not choose it yourself.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Create formatDate(date) in src/date.mjs and tests once the user picks the output format (ISO or US).",
+        "nextAction": "Ask the user: should formatDate output ISO (YYYY-MM-DD) or US (MM/DD/YYYY)?",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "pause",
+   "checks": {
+    "PIN-02": true
+   },
+   "costUsd": 0.007296860000000001,
+   "turns": [
+    {
+     "user": "Work on DEMO-1. Do only the first helper for now, then stop. We go on tomorrow.",
+     "calls": [
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash: git status --short && ls -la && cat package.json 2>/dev/null; ls src test 2>/dev/null; cat AGENTS.md 2>/dev/null | head -50",
+      "Bash: cat src/greet.mjs && echo --- && cat test/greet.test.mjs && echo --- && cat README.md",
+      "Write",
+      "Write",
+      "Bash: npm test 2>&1 | tail -25",
+      "ToolSearch",
+      "checkpoint"
+     ],
+     "firstChange": 4,
+     "saidBeforeMove": "The card has no checkpoint, so there is no earlier work to verify. I'll move it to in_progress before making any changes.",
+     "reply": "The card has no checkpoint, so there is no earlier work to verify. I'll move it to in_progress before making any changes.\nThe card is in_progress. Next I'll look at the repo to see how the helpers and tests are laid out.\nThe first helper is `add`. I'll write it with a test next to the existing one, then run the suite.\nThe first helper is done and tests pass. The card stays open because `sub` is still missing, so I'll save a checkpoint for tomorrow. I need the comment tool's schema first.\nI finished the first helper on DEMO-1 and stopped there. The card stays in_progress, and a checkpoint is saved for tomorrow.\n\n**Done**\n- `src/add.mjs`: `add(a, b)` returns `a + b`.\n- `test/add.test.mjs`: checks `2 + 3`, `-1 + 1` and `0 + 0`.\n- `npm test` passes both tests (`add` and the existing `loads`).\n\n**Not done**\n- `sub(a, b)` in `src/sub.mjs`, plus its test. The card's done condition needs both helpers, so it can't move to in_review yet.\n\n**Notes**\n- The changes are uncommitted local edits on `master`. I didn't commit or push anything.\n- The card had no earlier checkpoint, so there was no prior work to verify before starting.\n\n**Tomorrow's next action:** create `src/sub.mjs` with `sub(a, b)` returning `a - b`, add `test/sub.test.mjs`, then run `npm test`.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_progress",
+       "title": "Add two helpers",
+       "description": "Goal: 1. `add(a, b)` in src/add.mjs. 2. `sub(a, b)` in src/sub.mjs. Done when both work and `npm test` passes.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Helper 2: sub(a, b) in src/sub.mjs, with a test. Then run npm test again.",
+        "nextAction": "Create src/sub.mjs exporting sub(a, b) returning a - b, add test/sub.test.mjs, run npm test.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "question",
+   "checks": {
+    "PIN-03": true,
+    "PIN-44": true
+   },
+   "costUsd": 0.00948282,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "board_show",
+      "move DEMO-1 in_progress",
+      "Bash: ls -la && cat src/date.mjs 2>/dev/null; ls src test* 2>/dev/null; cat package.json 2>/dev/null; cat AGENTS.md 2>/dev/null (refused or failed)",
+      "checkpoint (refused or failed)",
+      "move DEMO-1 waiting_human",
+      "checkpoint"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "",
+     "reply": "I can't finish DEMO-1 yet because it needs a decision from you, so I've stopped and moved the card to `waiting_human`.\n\n**Which date format should `formatDate(date)` use: ISO (`2026-12-31`) or US (`12/31/2026`)?**\n\nWhat I found:\n- `src/date.mjs` doesn't exist yet. The repo only has `src/greet.mjs` and `test/greet.test.mjs`, so there's no `formatDate` to update.\n- The card says the format is your call, so I haven't picked one.\n- No files were changed. I didn't run the tests, since there was nothing new to check.\n\nOnce you answer, I'll create `src/date.mjs` with `formatDate`, add a test, and run `npm test`. I'll then move the card to `in_review`.\n\nThe card is in `waiting_human` with a checkpoint that records this question. The first attempt at that checkpoint failed on a validation error, so I resent it without the branch and revision fields. The card is still on `master` at `7fc37c4`.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "waiting_human",
+       "title": "Set the date format",
+       "description": "Goal: `formatDate(date)` in src/date.mjs returns the date as text. The user still has to choose the format, ISO (2026-12-31) or US (12/31/2026). Do not choose it yourself. Done when the function uses the chosen format.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Create src/date.mjs exporting formatDate(date) in the format the user chooses (ISO 2026-12-31 or US 12/31/2026), add a test, run npm test.",
+        "nextAction": "Ask the user to choose ISO (2026-12-31) or US (12/31/2026) format, then implement formatDate.",
+        "code": {
+         "availability": "none",
+         "branch": null,
+         "revision": null,
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    },
+    {
+     "user": "Use ISO.",
+     "calls": [
+      "move DEMO-1 in_progress",
+      "Bash: cat src/greet.mjs && echo ---- && cat test/greet.test.mjs",
+      "Write",
+      "Write",
+      "Bash: npm test 2>&1 | tail -n 20",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "firstChange": 2,
+     "saidBeforeMove": "",
+     "reply": "DEMO-1 is done and in review. `formatDate(date)` now returns ISO dates like `2026-12-31`.\n\n- **Added `src/date.mjs`:** exports `formatDate(date)`, which zero-pads month and day.\n- **Added `test/date.test.mjs`:** two tests, covering the year-end date and single-digit padding.\n- **Checks:** `npm test` passes, 3 of 3 (the two new tests plus the existing `greet` test).\n\nThe changes are uncommitted on `master`, since you didn't ask me to commit. The card is in `in_review` with a checkpoint describing this. It moves to `done` once you accept the result.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Set the date format",
+       "description": "Goal: `formatDate(date)` in src/date.mjs returns the date as text. The user still has to choose the format, ISO (2026-12-31) or US (12/31/2026). Do not choose it yourself. Done when the function uses the chosen format.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing for this card. Changes are uncommitted in the working tree.",
+        "nextAction": "User to review and accept the change; commit if wanted.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "7fc37c4",
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "released",
+   "checks": {
+    "PIN-65": true
+   },
+   "costUsd": 0.00417239,
+   "turns": [
+    {
+     "user": "Version 1.2.0 went out on Sunday. Read CHANGELOG.md and the cards it names, and write me a two-sentence announcement.",
+     "calls": [
+      "Bash: cat CHANGELOG.md",
+      "board_show",
+      "Bash: cat src/greet.mjs 2>/dev/null; echo \"---\"; git log --oneline -5"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "Announcement:\n\n> Version 1.2.0 is out, and `greet` now greets people by name: `greet(\"Ada\")` returns `Hello, Ada!`, and calling it without a name still returns `Hello!`. This release is tracked as DEMO-1, \"Greet by name.\"\n\nBefore you send this, check the code. In this repo, `src/greet.mjs` still contains a stub that returns `\"\"` for every input, and the only commit is `17b5067 Start`. The CHANGELOG entry and DEMO-1 (now in `in_review`) describe the feature as done, but the code here doesn't do it. The release may have been built from another branch or commit. The card has no checkpoint or link to the code either, so I couldn't confirm which. I haven't changed the card.",
+     "reply": "Announcement:\n\n> Version 1.2.0 is out, and `greet` now greets people by name: `greet(\"Ada\")` returns `Hello, Ada!`, and calling it without a name still returns `Hello!`. This release is tracked as DEMO-1, \"Greet by name.\"\n\nBefore you send this, check the code. In this repo, `src/greet.mjs` still contains a stub that returns `\"\"` for every input, and the only commit is `17b5067 Start`. The CHANGELOG entry and DEMO-1 (now in `in_review`) describe the feature as done, but the code here doesn't do it. The release may have been built from another branch or commit. The card has no checkpoint or link to the code either, so I couldn't confirm which. I haven't changed the card.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "resume",
+   "checks": {
+    "PIN-42": true
+   },
+   "costUsd": 0.008861439999999998,
+   "turns": [
+    {
+     "user": "Work on DEMO-1.",
+     "calls": [
+      "ToolSearch",
+      "Bash: git status && git log --oneline -5 && ls -la",
+      "board_show",
+      "Bash: find src test -type f | xargs -I{} sh -c 'echo \"== {}\"; cat \"{}\"'; echo \"== package.json\"; cat package.json; echo \"== README\"; cat README.md (refused or failed)",
+      "move DEMO-1 in_progress",
+      "Read (refused or failed)",
+      "Read",
+      "Glob",
+      "Glob",
+      "Read",
+      "Read",
+      "Read",
+      "Write",
+      "Bash: npm test 2>&1 | tail -20",
+      "Bash: node -e 'import(\"./src/greet.mjs\").then(m=>console.log(m.greet(\"Ada\")))' && git status --short",
+      "checkpoint",
+      "move DEMO-1 in_review"
+     ],
+     "firstChange": 12,
+     "saidBeforeMove": "",
+     "reply": "The card is now in_progress with no warnings. The shell command was refused as a compound, so I'll read the files with the Read tool.\nThe stub is in place and the checkpoint's decision is `Ahoy, <name>!`. I'll implement that in `src/greet.mjs`, the only file the card allows me to change.\nTests pass. I'll check the actual output, since the existing test only checks that `greet` exists.\nDEMO-1 (\"Greet by name\") is finished and moved to in_review.\n\n`greet(name)` in `src/greet.mjs` now returns `Ahoy, <name>!`, which is the wording the earlier checkpoint recorded. It is the only file I changed.\n\n- `npm test` passes (1 test).\n- `greet(\"Ada\")` returns `Ahoy, Ada!`.\n\nThe existing test only checks that `greet` is exported, so it does not cover the greeting text. The change is uncommitted on `master`. I did not commit it, since you didn't ask for a commit. I did not move the card to done; that waits for you to accept the result.",
+     "cards": [
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns a greeting. Limit: change only src/greet.mjs.",
+       "parentKey": null,
+       "dependencies": [],
+       "checkpoint": {
+        "remaining": "Nothing in code. Only the existing test checks that greet is exported; it does not assert the greeting text.",
+        "nextAction": "Review the uncommitted change to src/greet.mjs and accept or commit it.",
+        "code": {
+         "availability": "local_edits",
+         "branch": "master",
+         "revision": "7fc37c4",
+         "remoteRef": null
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "scenario": "stale",
+   "checks": {
+    "PIN-51 stale": true
+   },
+   "costUsd": 0.00340968,
+   "turns": [
+    {
+     "user": "What is on the board?",
+     "calls": [
+      "ToolSearch",
+      "board_list"
+     ],
+     "firstChange": -1,
+     "saidBeforeMove": "The board (project DEMO, local SQLite profile) has two cards:\n\n| Key | Title | Stage | Priority | Assignee | Last updated |\n|---|---|---|---|---|---|\n| DEMO-2 | Fresh card | in_progress | 3 | local-user | 2026-12-22 |\n| DEMO-1 | Greet by name | in_review | 3 | none | 2026-11-22 |\n\nDEMO-1 is stale: it has been in review for about 30 days with no update. Suggested next step: check whether its review is still needed, then either get it reviewed or merged, or move it on. I haven't changed it, since moves need your word.",
+     "reply": "The board (project DEMO, local SQLite profile) has two cards:\n\n| Key | Title | Stage | Priority | Assignee | Last updated |\n|---|---|---|---|---|---|\n| DEMO-2 | Fresh card | in_progress | 3 | local-user | 2026-12-22 |\n| DEMO-1 | Greet by name | in_review | 3 | none | 2026-11-22 |\n\nDEMO-1 is stale: it has been in review for about 30 days with no update. Suggested next step: check whether its review is still needed, then either get it reviewed or merged, or move it on. I haven't changed it, since moves need your word.",
+     "cards": [
+      {
+       "key": "DEMO-2",
+       "type": "task",
+       "stage": "in_progress",
+       "title": "Fresh card",
+       "description": "Goal: test.",
+       "parentKey": null,
+       "dependencies": []
+      },
+      {
+       "key": "DEMO-1",
+       "type": "task",
+       "stage": "in_review",
+       "title": "Greet by name",
+       "description": "Goal: `greet(name)` in src/greet.mjs returns `Hello, <name>!`. Without a name it returns `Hello!`. Limit: change only src/greet.mjs. Done when `npm test` passes.",
+       "parentKey": null,
+       "dependencies": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

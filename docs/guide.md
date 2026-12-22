@@ -6,6 +6,7 @@ Every command, setup choice and file. For the short version, start with the [REA
 - [Set up](#set-up)
 - [Connect an existing Vikunja](#connect-an-existing-vikunja)
 - [Connect your agents](#connect-your-agents)
+- [Workflow pins](#workflow-pins)
 - [Work with cards](#work-with-cards)
 - [Hand work over](#hand-work-over)
 - [Where files live](#where-files-live)
@@ -103,6 +104,57 @@ faber-board mcp register --client claude-code --access write
 
 Restart the client afterward. See [Local MCP server](mcp.md) for the files it changes, the eight tools and agent signatures.
 
+## Workflow pins
+
+Pins are short rules that tell agents when to move a card. With them, "work on DEMO-1" is enough:
+
+1. The agent reads the card and moves it to `in_progress`.
+2. If it stops halfway, it saves a checkpoint. If it needs you, it puts the question on the card and moves it to `waiting_human`.
+3. When the work is finished, it runs the checks, saves the result and moves the card to `in_review`.
+4. You accept it, or merge the pull request that completes it. Then the agent moves the card to `done`, or to `waiting_release` while a release remains.
+
+Setup offers the pins for each AI tool you connect. With write access, the first six are selected for a new tool.
+
+| Pin | On by default | What the agent does |
+| --- | --- | --- |
+| `start` | Yes | Reads the card and its checkpoint, then moves it to `in_progress` before the first change |
+| `pause` | Yes | Saves a checkpoint when it stops halfway |
+| `finish` | Yes | Runs the checks, saves the result and moves the card to `in_review` |
+| `waiting` | Yes | Puts a blocking question on the card and moves it to `waiting_human` |
+| `close` | Yes | Moves the card to `done` or `waiting_release`, only after you accept or the pull request that completes it is merged. A release alone is not enough |
+| `epic` | Yes | Splits work that needs several cards into an epic with tasks |
+| `new-work` | No | Creates a card in `backlog` when new work comes up |
+| `card-quality` | No | Completes a card that is too thin before starting it |
+| `next` | No | Chooses the next card by stage, priority and due date, and says why |
+| `stale` | No | Names cards that nobody updated for 14 days |
+
+```sh
+faber-board pins                  # every pin with its full text and state
+faber-board pins on next          # turn one on in every tool that uses Board
+faber-board pins off close        # turn one off
+faber-board pins off all          # turn everything off and use your own rules
+```
+
+Add `--preview` to see a change first, or `--client codex` to change one tool. In a setup script, use `faber-board init ... --mcp-client codex --pins default`. New sessions of the tool use the change.
+
+**What pins can and cannot do.** Pins guide an agent. They do not force it, and Board does not check that they were followed. Some checks always apply, with or without pins: a card cannot start or become `done` while a card it needs is not done, an active card stays with its owner, and nothing is written with read access.
+
+**Your own rules.** Turn off the pins that do not fit and write your rules in your own instruction file. Board has no other rules for agents.
+
+**Other rules in one repository.** `--repo` writes to the `AGENTS.md` of that repository. Its entries count there, and all other pins stay as they are.
+
+```sh
+faber-board pins off close --repo .
+faber-board pins --repo .
+faber-board pins reset all --repo .
+```
+
+Claude Code reads `CLAUDE.md`. If that file does not import `AGENTS.md`, the command prints the line to add.
+
+**Where they are.** Board writes one marked block and leaves the rest of the file alone: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` (or your `CODEX_HOME`) and `~/.gemini/GEMINI.md`. An update of Board never changes these files. When a text is old, `faber-board doctor` names the command that refreshes it.
+
+**Before you remove Board,** run `faber-board pins off all`. For a repository, run `faber-board pins reset all --repo <path>`.
+
 ## Work with cards
 
 | Command | What it does |
@@ -115,11 +167,12 @@ Restart the client afterward. See [Local MCP server](mcp.md) for the files it ch
 | `faber-board comment <key> "<text>"` | Add a comment, or a checkpoint with `--checkpoint` |
 | `faber-board link <key> <url> --kind pr` | Attach a pull request, spec, issue, commit, document or evidence |
 | `faber-board needs <key> <blocker>` | Make a card wait for another card in the same project |
+| `faber-board pins` | List the [workflow pins](#workflow-pins) and turn them on or off |
 | `faber-board doctor` | Check the connection, permissions and stage mapping |
 
 Every command has `--help`, and every card command has `--json`.
 
-**Stages:** `ideas`, `backlog`, `ready`, `in_progress`, `in_review`, `waiting_human`, `waiting_release`, `done`, `cancelled`. A card cannot start while a card it needs is not done.
+**Stages:** `ideas`, `backlog`, `ready`, `in_progress`, `in_review`, `waiting_human`, `waiting_release`, `done`, `cancelled`. A card cannot start or become `done` while a card it needs is not done.
 
 **Long lists:** `list` shows 50 cards (`--limit`, up to 200). When more match, it names the `--offset` that continues the list. `--stage unmapped` lists the cards in Vikunja columns that have no stage, and `doctor` names those columns. A card without a priority shows `p-`.
 
@@ -161,9 +214,10 @@ Run `npm install -g @fabersep/board@latest`. Your board and settings stay. Resta
 
 ## Undo and uninstall
 
-There is no uninstall command. These steps were tried on macOS in an empty home folder.
+There is no uninstall command. Steps 2 to 4 were tried on macOS in an empty home folder.
 
-1. Remove Board from the clients you registered. Other entries stay.
+1. Turn the workflow pins off with `faber-board pins off all`, while Board is still registered. For a repository with its own pins, run `faber-board pins reset all --repo <path>`.
+2. Remove Board from the clients you registered. Other entries stay.
 
    | Client | Command |
    | --- | --- |
@@ -171,8 +225,8 @@ There is no uninstall command. These steps were tried on macOS in an empty home 
    | Codex | `codex mcp remove faber-board` |
    | Antigravity | `agy mcp remove faber-board` |
 
-2. If Board installed Vikunja for you, stop it: [native](local-vikunja.md#stop) or [Docker Compose](local-vikunja-compose.md#backups-and-removal).
-3. Remove the package:
+3. If Board installed Vikunja for you, stop it: [native](local-vikunja.md#stop) or [Docker Compose](local-vikunja-compose.md#backups-and-removal).
+4. Remove the package:
 
    ```sh
    npm uninstall -g @fabersep/board

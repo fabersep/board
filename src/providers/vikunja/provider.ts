@@ -5,6 +5,7 @@ import {
   parseStoredCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
+import { blockedMoveText, openBlockerOnDoneText, type DependencyGate } from "../../domain/dependencies.js";
 import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
   ACTIVE_STAGES,
@@ -64,6 +65,10 @@ import {
 } from "./metadata.js";
 import { lostFormatting } from "./rich-text.js";
 import { readSigned, signedHtml } from "./signed-text.js";
+
+function withWarnings(record: CardRecord, warnings: readonly BoardWarning[]): CardRecord {
+  return warnings.length === 0 ? record : { ...record, providerWarnings: [...(record.providerWarnings ?? []), ...warnings] };
+}
 
 /**
  * Connection-only Vikunja provider (FR-01, FR-02, FR-03, FR-06, FR-08).
@@ -533,7 +538,10 @@ export class VikunjaProvider implements BoardProvider {
           details: { cardKey: this.keyFor(id), currentOwner: others.join(", ") },
         });
       }
-      await this.assertDependenciesComplete(task, snapshot, input.stageMapping);
+    }
+    if (toStage === "in_progress" || toStage === "done") {
+      const blocked = this.dependencyProblem(task, snapshot, input.stageMapping, toStage);
+      if (blocked !== null) throw blocked;
     }
 
     const http = await this.client();
@@ -553,7 +561,8 @@ export class VikunjaProvider implements BoardProvider {
 
     // Verify bucket, completion flag and assignment after writing (FR-01, FR-06).
     const after = await this.getTask(id);
-    const afterPlacement = (await this.loadSnapshot()).byTask.get(id) ?? null;
+    const afterSnapshot = await this.loadSnapshot();
+    const afterPlacement = afterSnapshot.byTask.get(id) ?? null;
     const wantDone = toStage === "done";
     if (afterPlacement?.bucketId !== targetBucket || after.done !== wantDone) {
       throw new BoardError({
@@ -570,10 +579,8 @@ export class VikunjaProvider implements BoardProvider {
         message: `The current account is not the sole verified assignee (${afterAssigned.join(", ") || "unassigned"}). Resolve the assignment before continuing.`,
       });
     }
-    const record = this.toRecord(after, afterPlacement, input.stageMapping);
-    return warnings.length > 0
-      ? { ...record, providerWarnings: [...(record.providerWarnings ?? []), ...warnings] }
-      : record;
+    if (wantDone) warnings.push(...this.openDependencyWarnings(after, afterSnapshot, input.stageMapping));
+    return withWarnings(this.toRecord(after, afterPlacement, input.stageMapping), warnings);
   }
 
   public async addComment(input: AddCommentInput): Promise<CardComment> {
@@ -619,7 +626,7 @@ export class VikunjaProvider implements BoardProvider {
       throw new BoardError({ code: "INVALID_ARGUMENT", message: `Card "${input.cardKey}" cannot depend on itself.` });
     }
     const task = await this.getTask(id);
-    await this.assertActiveOwner(task, input.actorIdentity, stageMapping);
+    const snapshot = await this.assertActiveOwner(task, input.actorIdentity, stageMapping);
     const existing = relatedIds(task, "blocked");
     const http = await this.client();
 
@@ -637,8 +644,19 @@ export class VikunjaProvider implements BoardProvider {
       return { card: await this.readRecord(id, stageMapping), changed: false };
     }
     await this.assertNoCycle(id, blockerId);
+    if (this.isInDone(id, snapshot, stageMapping) && !this.isComplete(blockerId, snapshot, stageMapping)) {
+      throw new BoardError({
+        code: "CONFLICT",
+        message: openBlockerOnDoneText(this.keyFor(id), this.keyFor(blockerId)),
+        details: { cardKey: this.keyFor(id), unresolvedDependencies: [this.keyFor(blockerId)] },
+      });
+    }
     await http.write("PUT", `/tasks/${id}/relations`, { other_task_id: blockerId, relation_kind: "blocked" });
-    return { card: await this.readRecord(id, stageMapping), changed: true };
+    const after = await this.getTask(id);
+    const afterSnapshot = await this.loadSnapshot();
+    const record = this.toRecord(after, afterSnapshot.byTask.get(id) ?? null, stageMapping);
+    const warnings = record.stage === "done" ? this.openDependencyWarnings(after, afterSnapshot, stageMapping) : [];
+    return { card: withWarnings(record, warnings), changed: true };
   }
 
   public async addLink(input: AddLinkInput): Promise<CardLink> {
@@ -951,7 +969,7 @@ export class VikunjaProvider implements BoardProvider {
     }
   }
 
-  private async assertActiveOwner(task: VTask, actorIdentity: string, stageMapping = this.options.stageMapping): Promise<void> {
+  private async assertActiveOwner(task: VTask, actorIdentity: string, stageMapping = this.options.stageMapping): Promise<Snapshot> {
     const snapshot = await this.loadSnapshot();
     const placement = snapshot.byTask.get(task.id);
     if (!snapshot.complete || placement === undefined) this.incompleteView();
@@ -960,33 +978,53 @@ export class VikunjaProvider implements BoardProvider {
       throw new BoardError({ code: "CONFLICT", message: "Cannot verify the task owner without the configured stage mapping." });
     }
     if (stageMapping !== undefined) this.assertOwnerAt(task, this.stageFor(placement, stageMapping), actorIdentity);
+    return snapshot;
   }
 
-  private async assertDependenciesComplete(task: VTask, snapshot: Snapshot, stageMapping: StageMapping): Promise<void> {
+  private isInDone(taskId: number, snapshot: Snapshot, stageMapping: StageMapping): boolean {
+    const placement = snapshot.byTask.get(taskId);
+    return placement !== undefined && this.stageFor(placement, stageMapping) === "done";
+  }
+
+  /** A blocker counts only in the done bucket with its completion flag set (AC-125). */
+  private isComplete(taskId: number, snapshot: Snapshot, stageMapping: StageMapping): boolean {
+    return this.isInDone(taskId, snapshot, stageMapping) && snapshot.byTask.get(taskId)?.task.done === true;
+  }
+
+  /** Vikunja has no transaction, so a dependency can appear between the check and the write (PIN-63). */
+  private openDependencyWarnings(task: VTask, snapshot: Snapshot, stageMapping: StageMapping): BoardWarning[] {
+    const open = relatedIds(task, "blocked").filter((id) => !this.isComplete(id, snapshot, stageMapping));
+    if (open.length === 0) return [];
+    const key = this.keyFor(task.id);
+    if (!snapshot.complete) {
+      return [{ code: "DEPENDENCY_UNVERIFIED", message: `${key} is done, but Vikunja did not return the complete view after the write, so its dependencies could not be checked again. Read the card again.` }];
+    }
+    return [{
+      code: "DEPENDENCY_CONFLICT",
+      message: `${key} is done, but a check after the write found dependencies that are not (${open.map((id) => this.keyFor(id)).join(", ")}). Finish them, remove a dependency that no longer applies, or move ${key} back.`,
+    }];
+  }
+
+  private dependencyProblem(task: VTask, snapshot: Snapshot, stageMapping: StageMapping, gate: DependencyGate): BoardError | null {
     const unresolved: string[] = [];
     const conflicts: string[] = [];
     for (const blockerId of relatedIds(task, "blocked")) {
-      const placement = snapshot.byTask.get(blockerId);
-      if (placement === undefined) {
-        unresolved.push(this.keyFor(blockerId));
-        continue;
-      }
-      const inDone = this.stageFor(placement, stageMapping) === "done";
-      if (inDone && placement.task.done) continue;
-      (inDone || placement.task.done ? conflicts : unresolved).push(this.keyFor(blockerId));
+      if (this.isComplete(blockerId, snapshot, stageMapping)) continue;
+      const halfDone = this.isInDone(blockerId, snapshot, stageMapping) || snapshot.byTask.get(blockerId)?.task.done === true;
+      (halfDone ? conflicts : unresolved).push(this.keyFor(blockerId));
     }
-    if (unresolved.length > 0 || conflicts.length > 0) {
-      const parts: string[] = [];
-      if (unresolved.length > 0) parts.push(`unresolved dependencies (${unresolved.join(", ")})`);
-      if (conflicts.length > 0) {
-        parts.push(`completion conflicts (${conflicts.join(", ")}): done bucket and Vikunja completion flag disagree`);
-      }
-      throw new BoardError({
-        code: "CONFLICT",
-        message: `Cannot start ${this.keyFor(task.id)}: ${parts.join("; ")}. Only "done" with a set completion flag satisfies a blocker.`,
-        details: { cardKey: this.keyFor(task.id), unresolvedDependencies: unresolved, completionConflicts: conflicts },
-      });
+    if (unresolved.length === 0 && conflicts.length === 0) return null;
+    const parts: string[] = [];
+    if (unresolved.length > 0) parts.push(`unresolved dependencies (${unresolved.join(", ")})`);
+    if (conflicts.length > 0) {
+      parts.push(`completion conflicts (${conflicts.join(", ")}): done bucket and Vikunja completion flag disagree`);
     }
+    const { start, hint } = blockedMoveText(this.keyFor(task.id), gate, [...unresolved, ...conflicts]);
+    return new BoardError({
+      code: "CONFLICT",
+      message: `${start}: ${parts.join("; ")}. Only "done" with a set completion flag satisfies a blocker.${hint}`,
+      details: { cardKey: this.keyFor(task.id), unresolvedDependencies: unresolved, completionConflicts: conflicts },
+    });
   }
 
   private async assertValidParent(parentId: number, child: { id: number | null; type: CardType }): Promise<void> {

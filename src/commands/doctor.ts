@@ -18,6 +18,7 @@ import { unencryptedNetwork } from "../providers/vikunja/http.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
 import { identifyManagedService, matchesManagedProfile } from "../provisioning/connection.js";
 import { loadManagedRecord, type ManagedRecord } from "../provisioning/state.js";
+import { checkPins } from "./pins.js";
 import { createDefaultProvider as createTaskProvider } from "./tasks.js";
 
 /**
@@ -382,6 +383,10 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       message: `conflictCheck=${capabilities.conflictCheck}, assignmentGuarantee=${capabilities.assignmentGuarantee}, checkpoints=${capabilities.checkpoints}.`,
     });
   }
+
+  // 8. Workflow pins in the AI tools that use Board
+  const pins = await checkPins(options.pathOptions);
+  if (pins !== null) checks.push(pins);
 
   const ok = checks.every((c) => c.status !== "fail");
 
