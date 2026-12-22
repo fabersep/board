@@ -24,6 +24,8 @@ last_updated: 2026-12-22
 
 > The slow native first start revision (FR-12 and AC-263–AC-265) was approved on 2026-12-22.
 
+> The short list rows revision (FR-04, OQ-30, OQ-31, AC-266–AC-270 and the changed AC-01 and AC-02) is proposed and awaits the project owner's approval.
+
 ## 1. Capability Scope Matrix
 
 | Capability | Target | Priority | Caller | Status |
@@ -114,6 +116,12 @@ A developer who just wants a personal board should not need a server. A develope
 
 - Offer `board_list`, `board_show`, `board_add`, `board_edit`, `board_move`, `board_comment`, `board_link` and `board_needs` and equivalent CLI commands with human and `--json` output. List by project, stage (or `unmapped`), active state, parent, assignee, priority, label or updates since a timestamp.
 - A list returns 50 cards by default and 200 at most. Every result states how many cards match and whether some were left out. When some were, it gives the offset that continues the list, and text output names the `--offset` value. `--offset` in the CLI and `offset` in MCP skip that many matching cards in the same order. Pages are not a snapshot: a card updated between two requests can appear twice or be missed.
+- **Short list rows.** A list is for choosing a card, and `board_show` is for reading it. The `board_list` tool description says so.
+  - Every row has the key, title, type, stage, priority and time of the last update. An unset priority and the stage of an unmapped card are null. An unmapped card also has its native column name.
+  - Assignee, labels, parent, start date and due date appear only when the card has them.
+  - A row never has the description. Dependencies, model and effort hints, creator signature, version and creation time are also only in `board_show`.
+  - `board_list` and `faber-board list --json` return the same rows.
+- MCP results and CLI `--json` output are written without indentation. The values stay the same.
 - `faber-board <command> --help` and `-h` show that command's usage and options without reading or changing configuration. `faber-board --help` includes the list filters.
 - Support typed links to PRs, specs and other evidence. Allow writers to add or remove same-project task dependencies. Reject missing tasks, self-links and cycles. Repeated additions do not duplicate a dependency.
 - MCP uses standard output for JSON-RPC only. Setup, credentials, host actions, developer transfers and provider switching stay outside MCP. No deletion tools.
@@ -222,6 +230,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-27 | Board writes the signature instead of relying on an instruction to agents | The same form everywhere, and no agent can forget it. |
 | OQ-28 | Require the model in MCP and take the app from the connection | An agent knows its model and Board cannot; the app name needs no trust in the agent's memory. |
 | OQ-29 | Keep one Vikunja account | An account per agent would show native authors, but needs a token, a profile and ownership transfers for each. |
+| OQ-30 | Leave descriptions out of lists, with no option to include them | Descriptions were most of a list's size and filled an agent's context. One card is read with `board_show`. |
+| OQ-31 | Write JSON without indentation | Indentation added about 40% to a list of short rows and carries no information. |
 
 ## 8. Review & Approval Record
 

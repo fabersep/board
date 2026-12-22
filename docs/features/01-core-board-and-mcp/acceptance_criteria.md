@@ -233,6 +233,11 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-256` | `FR-04` | Leave a person's text unsigned | Pending |
 | `AC-257` | `FR-04` | Give a signature no authority | Pending |
 | `AC-258` | `FR-07` | Record the signature in the write history | Pending |
+| `AC-266` | `FR-04` | Leave the description out of a list | Pending |
+| `AC-267` | `FR-04` | Leave empty fields out of a row | Pending |
+| `AC-268` | `FR-04` | Return the same rows from CLI and MCP | Pending |
+| `AC-269` | `FR-04` | Keep a row small | Pending |
+| `AC-270` | `FR-04` | Write JSON without indentation | Pending |
 
 ### Deprecated scenarios
 
@@ -967,12 +972,12 @@ Automated checks for agent signatures (AC-251–AC-258) are in the [agent signat
 #### Scenario AC-01: List cards normalized into canonical stages and fields
 - **GIVEN:** A configured board backend containing cards across native columns mapped to `ready`, `in_progress`, and `done`
 - **WHEN:** A caller invokes `board_list` (via MCP or CLI `--json`)
-- **THEN:** The response returns structured card records using canonical stage names, normalized priority (1–5 or unset), labels, dependencies, and scheduling fields regardless of the underlying provider
+- **THEN:** The response returns structured rows using canonical stage names, normalized priority (1–5 or unset), labels, and scheduling fields regardless of the underlying provider
 
 #### Scenario AC-02: Reading a card in an unmapped native column surfaces it transparently without crashing
 - **GIVEN:** A board backend containing a card in a native column that is not listed in the stage mapping config
 - **WHEN:** A caller invokes `board_list` or `board_show`
-- **THEN:** The read succeeds without error and exposes the card's native column alongside an unmapped stage indicator
+- **THEN:** The read succeeds without error and returns the card's native column with a null stage
 
 #### Scenario AC-03: Reject moving a card to an unmapped canonical stage
 - **GIVEN:** A board configuration where `waiting_release` is not mapped to any backend column
@@ -1187,6 +1192,31 @@ Automated checks for agent signatures (AC-251–AC-258) are in the [agent signat
 - **GIVEN:** A task is in progress under another account
 - **WHEN:** An agent signs with that account's name and tries to comment
 - **THEN:** Board refuses the write as for any other caller
+
+#### Scenario AC-266: Leave the description out of a list
+- **GIVEN:** A card has a description, a dependency and a creator signature
+- **WHEN:** An agent lists cards and then opens that card with `board_show`
+- **THEN:** The row has none of the three and `board_show` returns all of them
+
+#### Scenario AC-267: Leave empty fields out of a row
+- **GIVEN:** One card has an assignee, labels, a parent and dates, and another has none of them and no priority
+- **WHEN:** The caller lists both
+- **THEN:** The first row has those fields, and the second leaves them out and has a null priority
+
+#### Scenario AC-268: Return the same rows from CLI and MCP
+- **GIVEN:** A board with cards
+- **WHEN:** The same list is requested with `faber-board list --json` and `board_list`
+- **THEN:** Both return identical rows
+
+#### Scenario AC-269: Keep a row small
+- **GIVEN:** Cards with 5,000-character descriptions, 80-character titles, an assignee, three labels, a parent and both dates
+- **WHEN:** The caller lists them as JSON
+- **THEN:** Each row is at most 450 characters
+
+#### Scenario AC-270: Write JSON without indentation
+- **GIVEN:** A board with cards
+- **WHEN:** A caller reads a list through MCP or CLI `--json`
+- **THEN:** The JSON text is on one line
 
 ### FR-05 — Basic access
 
