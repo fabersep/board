@@ -131,6 +131,28 @@ describe("Readable card text on Vikunja (FR-02)", () => {
     });
   });
 
+  it("AC-244 / AC-247 / AC-250: older plain text that starts with a tag survives reads and metadata edits", async () => {
+    const block = '```faber-board\n{\n  "effort": "low"\n}\n```';
+    const older = [
+      "<div> is the wrapper.\nSecond line.\nThird.",
+      "<p> and <br> are tags; write them as <p></p>",
+      "<div> is what we use, see List<T>",
+      "<p>One</p> then plain words <br>",
+    ];
+    for (const prose of older) {
+      await withBoard(`${prose}\n\n${block}`, async (board) => {
+        const { pathOptions } = board;
+        assert.equal((await runShowCommand({ pathOptions, cardKey: KEY })).card.description, prose);
+        await runEditCommand({ pathOptions, cardKey: KEY, effortHint: "high" });
+        assert.equal(stored(board), `${prose}\n\n${block.replace('"low"', '"high"')}`);
+      });
+      await withBoard(prose, async (board) => {
+        const { card } = await runShowCommand({ pathOptions: board.pathOptions, cardKey: KEY });
+        assert.equal(card.description, prose);
+      });
+    }
+  });
+
   it("AC-244: unformatted text is returned as written", async () => {
     const text = "Wrap it in <p> and keep &amp; as typed.\n\n  indented";
     await withBoard(text, async (board) => {

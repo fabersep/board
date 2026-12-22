@@ -1,6 +1,6 @@
 import { BoardError } from "../../domain/errors.js";
 import { LINK_KINDS, type CardType, type LinkKind } from "../../domain/types.js";
-import { escapeHtml, htmlToText, splitFormatted, startsFormatted, textToHtml, toPlainText } from "./rich-text.js";
+import { escapeHtml, htmlToText, isFormatted, splitFormatted, textToHtml, toPlainText } from "./rich-text.js";
 
 /**
  * Visible fenced `faber-board` block preserving descriptive fields Vikunja has no
@@ -112,7 +112,9 @@ export function parseDescription(raw: string): ParsedDescription {
   if (start === -1) {
     return { status: "none", raw, stored: raw, prose: toPlainText(raw) };
   }
-  const { head: stored, tail: rawBlock } = startsFormatted(raw)
+  // The editor saves the whole card as HTML; a damaged plain block may also follow HTML prose.
+  const formatted = isFormatted(raw) || isFormatted(raw.slice(0, start));
+  const { head: stored, tail: rawBlock } = formatted
     ? splitFormatted(raw, start)
     : { head: raw.slice(0, start).replace(/\s+$/, ""), tail: raw.slice(start) };
   const parts = { raw, stored, prose: toPlainText(stored).replace(/\s+$/, "") };
@@ -155,7 +157,7 @@ export function renderDescription(stored: string, metadata: FallbackMetadata): s
   if (metadata.links.length > 0) payload["links"] = metadata.links;
   const block = `${FENCE_OPEN}\n${JSON.stringify(payload, null, 2)}\n${FENCE_CLOSE}`;
   // A code block keeps the lines when Vikunja's editor saves the card again.
-  return joinBlock(text, text === "" || startsFormatted(text) ? `<pre><code>${escapeHtml(block)}</code></pre>` : block);
+  return joinBlock(text, text === "" || isFormatted(text) ? `<pre><code>${escapeHtml(block)}</code></pre>` : block);
 }
 
 /** True when the new prose differs from what callers currently read. */

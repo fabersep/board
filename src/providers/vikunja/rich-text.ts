@@ -24,13 +24,23 @@ interface Tag {
   readonly attributes: ReadonlyMap<string, string>;
 }
 
-/** True for text that Vikunja's editor or Board stored as HTML; anything else is plain text. */
-export function startsFormatted(stored: string): boolean {
-  return BLOCK_START.test(stored);
-}
-
-function isFormatted(stored: string): boolean {
-  return startsFormatted(stored) && stored.trimEnd().endsWith(">");
+/**
+ * True for text that Vikunja's editor or Board stored as HTML: whole blocks with every tag
+ * closed in order. Anything else is plain text, even when it starts with a tag.
+ */
+export function isFormatted(stored: string): boolean {
+  if (!BLOCK_START.test(stored)) return false;
+  const open: string[] = [];
+  let last = 0;
+  for (const match of stored.matchAll(TOKEN)) {
+    if (open.length === 0 && stored.slice(last, match.index).trim() !== "") return false;
+    last = match.index + match[0].length;
+    const tag = readTag(match[0]);
+    if (tag === null || VOID_TAGS.has(tag.name) || match[0].endsWith("/>")) continue;
+    if (!tag.closing) open.push(tag.name);
+    else if (open.pop() !== tag.name) return false;
+  }
+  return open.length === 0 && stored.slice(last).trim() === "";
 }
 
 function decodeEntities(text: string): string {
