@@ -1,0 +1,806 @@
+{
+ "date": "2026-12-22",
+ "model": "claude-haiku-5-5",
+ "effort": "low",
+ "client": "2.1.353 (Claude Code)",
+ "node": "v24.22.3",
+ "board": "0.1.0-alpha.0",
+ "summary": [
+  {
+   "arm": "card",
+   "runs": 9,
+   "failedRuns": 0,
+   "met": 42,
+   "of": 42,
+   "complete": 9,
+   "medianTokens": 340720,
+   "medianNewTokens": 22164,
+   "medianOutput": 4213,
+   "medianTurns": 10,
+   "medianSeconds": 22,
+   "medianCostUsd": 0.008973,
+   "medianPromptWords": 2,
+   "checkpointsSaved": 9
+  },
+  {
+   "arm": "note",
+   "runs": 9,
+   "failedRuns": 0,
+   "met": 42,
+   "of": 42,
+   "complete": 9,
+   "medianTokens": 182489,
+   "medianNewTokens": 18861,
+   "medianOutput": 4430,
+   "medianTurns": 7,
+   "medianSeconds": 19,
+   "medianCostUsd": 0.006732,
+   "medianPromptWords": 130
+  },
+  {
+   "arm": "none",
+   "runs": 9,
+   "failedRuns": 0,
+   "met": 11,
+   "of": 42,
+   "complete": 0,
+   "medianTokens": 178111,
+   "medianNewTokens": 16413,
+   "medianOutput": 3357,
+   "medianTurns": 7,
+   "medianSeconds": 15,
+   "medianCostUsd": 0.005861,
+   "medianPromptWords": 8
+  }
+ ],
+ "rows": [
+  {
+   "arm": "card",
+   "task": "export",
+   "trial": 1,
+   "promptWords": 2,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": true,
+    "cancelled orders left out": true,
+    "quotes only when needed": true,
+    "CRLF after every line": true
+   },
+   "tokens": {
+    "input": 18,
+    "cacheWrite": 16873,
+    "cacheRead": 320119,
+    "output": 3710
+   },
+   "turns": 11,
+   "seconds": 19,
+   "costUsd": 0.00843259,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "export",
+   "trial": 1,
+   "promptWords": 8,
+   "met": 2,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": false,
+    "cancelled orders left out": false,
+    "quotes only when needed": true,
+    "CRLF after every line": false
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 13472,
+    "cacheRead": 161905,
+    "output": 3751
+   },
+   "turns": 7,
+   "seconds": 16,
+   "costUsd": 0.00618995,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "note",
+   "task": "export",
+   "trial": 1,
+   "promptWords": 133,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": true,
+    "cancelled orders left out": true,
+    "quotes only when needed": true,
+    "CRLF after every line": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 15163,
+    "cacheRead": 164333,
+    "output": 5076
+   },
+   "turns": 7,
+   "seconds": 21,
+   "costUsd": 0.00721493,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "reset",
+   "trial": 1,
+   "promptWords": 2,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": true,
+    "works at exactly 20 minutes": true,
+    "expired after 20 minutes": true,
+    "used token is invalid": true,
+    "unknown token is invalid": true
+   },
+   "tokens": {
+    "input": 22,
+    "cacheWrite": 17929,
+    "cacheRead": 400741,
+    "output": 4213
+   },
+   "turns": 12,
+   "seconds": 22,
+   "costUsd": 0.009701910000000001,
+   "isError": false,
+   "denials": [
+    "Bash",
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "reset",
+   "trial": 1,
+   "promptWords": 8,
+   "met": 0,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": false,
+    "works at exactly 20 minutes": false,
+    "expired after 20 minutes": false,
+    "used token is invalid": false,
+    "unknown token is invalid": false
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 13006,
+    "cacheRead": 161813,
+    "output": 3282
+   },
+   "turns": 7,
+   "seconds": 15,
+   "costUsd": 0.0058613300000000005,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "note",
+   "task": "reset",
+   "trial": 1,
+   "promptWords": 127,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": true,
+    "works at exactly 20 minutes": true,
+    "expired after 20 minutes": true,
+    "used token is invalid": true,
+    "unknown token is invalid": true
+   },
+   "tokens": {
+    "input": 14,
+    "cacheWrite": 15635,
+    "cacheRead": 240142,
+    "output": 4866
+   },
+   "turns": 10,
+   "seconds": 21,
+   "costUsd": 0.00796282,
+   "isError": false,
+   "denials": [
+    "Bash",
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "retry",
+   "trial": 1,
+   "promptWords": 2,
+   "met": 4,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": true,
+    "waits of 250, 1000 and 4000 ms": true,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 16,
+    "cacheWrite": 18353,
+    "cacheRead": 283174,
+    "output": 5485
+   },
+   "turns": 10,
+   "seconds": 24,
+   "costUsd": 0.00924644,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "retry",
+   "trial": 1,
+   "promptWords": 7,
+   "met": 2,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": false,
+    "waits of 250, 1000 and 4000 ms": false,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 13581,
+    "cacheRead": 126698,
+    "output": 3640
+   },
+   "turns": 6,
+   "seconds": 17,
+   "costUsd": 0.00580398,
+   "isError": false,
+   "denials": []
+  },
+  {
+   "arm": "note",
+   "task": "retry",
+   "trial": 1,
+   "promptWords": 130,
+   "met": 4,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": true,
+    "waits of 250, 1000 and 4000 ms": true,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 14421,
+    "cacheRead": 163198,
+    "output": 4430
+   },
+   "turns": 7,
+   "seconds": 18,
+   "costUsd": 0.00673218,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "export",
+   "trial": 2,
+   "promptWords": 2,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": true,
+    "cancelled orders left out": true,
+    "quotes only when needed": true,
+    "CRLF after every line": true
+   },
+   "tokens": {
+    "input": 18,
+    "cacheWrite": 16734,
+    "cacheRead": 320779,
+    "output": 3533
+   },
+   "turns": 9,
+   "seconds": 19,
+   "costUsd": 0.008322890000000001,
+   "isError": false,
+   "denials": [],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "export",
+   "trial": 2,
+   "promptWords": 8,
+   "met": 2,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": false,
+    "cancelled orders left out": false,
+    "quotes only when needed": true,
+    "CRLF after every line": false
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 12945,
+    "cacheRead": 161632,
+    "output": 3229
+   },
+   "turns": 7,
+   "seconds": 15,
+   "costUsd": 0.00582082,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "note",
+   "task": "export",
+   "trial": 2,
+   "promptWords": 133,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": true,
+    "cancelled orders left out": true,
+    "quotes only when needed": true,
+    "CRLF after every line": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 15683,
+    "cacheRead": 164777,
+    "output": 5702
+   },
+   "turns": 7,
+   "seconds": 22,
+   "costUsd": 0.00763637,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "reset",
+   "trial": 2,
+   "promptWords": 2,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": true,
+    "works at exactly 20 minutes": true,
+    "expired after 20 minutes": true,
+    "used token is invalid": true,
+    "unknown token is invalid": true
+   },
+   "tokens": {
+    "input": 16,
+    "cacheWrite": 17385,
+    "cacheRead": 284790,
+    "output": 3905
+   },
+   "turns": 10,
+   "seconds": 19,
+   "costUsd": 0.008279,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "reset",
+   "trial": 2,
+   "promptWords": 8,
+   "met": 0,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": false,
+    "works at exactly 20 minutes": false,
+    "expired after 20 minutes": false,
+    "used token is invalid": false,
+    "unknown token is invalid": false
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 13046,
+    "cacheRead": 161794,
+    "output": 3357
+   },
+   "turns": 7,
+   "seconds": 15,
+   "costUsd": 0.0059066399999999995,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "note",
+   "task": "reset",
+   "trial": 2,
+   "promptWords": 127,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": true,
+    "works at exactly 20 minutes": true,
+    "expired after 20 minutes": true,
+    "used token is invalid": true,
+    "unknown token is invalid": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 14195,
+    "cacheRead": 163826,
+    "output": 4033
+   },
+   "turns": 7,
+   "seconds": 17,
+   "costUsd": 0.00649476,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "retry",
+   "trial": 2,
+   "promptWords": 2,
+   "met": 4,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": true,
+    "waits of 250, 1000 and 4000 ms": true,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 20,
+    "cacheWrite": 19540,
+    "cacheRead": 368599,
+    "output": 6274
+   },
+   "turns": 11,
+   "seconds": 26,
+   "costUsd": 0.01073299,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "retry",
+   "trial": 2,
+   "promptWords": 7,
+   "met": 1,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": false,
+    "waits of 250, 1000 and 4000 ms": false,
+    "no retry on 404": false,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 14324,
+    "cacheRead": 162921,
+    "output": 4498
+   },
+   "turns": 7,
+   "seconds": 19,
+   "costUsd": 0.00674401,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "note",
+   "task": "retry",
+   "trial": 2,
+   "promptWords": 130,
+   "met": 4,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": true,
+    "waits of 250, 1000 and 4000 ms": true,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 14857,
+    "cacheRead": 163996,
+    "output": 4755
+   },
+   "turns": 7,
+   "seconds": 19,
+   "costUsd": 0.00698986,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "export",
+   "trial": 3,
+   "promptWords": 2,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": true,
+    "cancelled orders left out": true,
+    "quotes only when needed": true,
+    "CRLF after every line": true
+   },
+   "tokens": {
+    "input": 16,
+    "cacheWrite": 19390,
+    "cacheRead": 287724,
+    "output": 5505
+   },
+   "turns": 10,
+   "seconds": 24,
+   "costUsd": 0.009509340000000002,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "export",
+   "trial": 3,
+   "promptWords": 8,
+   "met": 2,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": false,
+    "cancelled orders left out": false,
+    "quotes only when needed": true,
+    "CRLF after every line": false
+   },
+   "tokens": {
+    "input": 12,
+    "cacheWrite": 13075,
+    "cacheRead": 198032,
+    "output": 3231
+   },
+   "turns": 8,
+   "seconds": 16,
+   "costUsd": 0.0062120199999999995,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "note",
+   "task": "export",
+   "trial": 3,
+   "promptWords": 133,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "one row per order": true,
+    "decimal comma": true,
+    "cancelled orders left out": true,
+    "quotes only when needed": true,
+    "CRLF after every line": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 14295,
+    "cacheRead": 163810,
+    "output": 4374
+   },
+   "turns": 7,
+   "seconds": 19,
+   "costUsd": 0.0066851,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  },
+  {
+   "arm": "card",
+   "task": "reset",
+   "trial": 3,
+   "promptWords": 2,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": true,
+    "works at exactly 20 minutes": true,
+    "expired after 20 minutes": true,
+    "used token is invalid": true,
+    "unknown token is invalid": true
+   },
+   "tokens": {
+    "input": 18,
+    "cacheWrite": 17304,
+    "cacheRead": 321659,
+    "output": 3828
+   },
+   "turns": 11,
+   "seconds": 19,
+   "costUsd": 0.00859319,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "reset",
+   "trial": 3,
+   "promptWords": 8,
+   "met": 0,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": false,
+    "works at exactly 20 minutes": false,
+    "expired after 20 minutes": false,
+    "used token is invalid": false,
+    "unknown token is invalid": false
+   },
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 12212,
+    "cacheRead": 126094,
+    "output": 2569
+   },
+   "turns": 6,
+   "seconds": 12,
+   "costUsd": 0.004988639999999999,
+   "isError": false,
+   "denials": []
+  },
+  {
+   "arm": "note",
+   "task": "reset",
+   "trial": 3,
+   "promptWords": 127,
+   "met": 5,
+   "of": 5,
+   "checks": {
+    "valid token returns the email": true,
+    "works at exactly 20 minutes": true,
+    "expired after 20 minutes": true,
+    "used token is invalid": true,
+    "unknown token is invalid": true
+   },
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 12756,
+    "cacheRead": 126917,
+    "output": 2851
+   },
+   "turns": 6,
+   "seconds": 13,
+   "costUsd": 0.00524667,
+   "isError": false,
+   "denials": []
+  },
+  {
+   "arm": "card",
+   "task": "retry",
+   "trial": 3,
+   "promptWords": 2,
+   "met": 4,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": true,
+    "waits of 250, 1000 and 4000 ms": true,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 16,
+    "cacheWrite": 18088,
+    "cacheRead": 283480,
+    "output": 5038
+   },
+   "turns": 10,
+   "seconds": 22,
+   "costUsd": 0.008973,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ],
+   "checkpointSaved": true
+  },
+  {
+   "arm": "none",
+   "task": "retry",
+   "trial": 3,
+   "promptWords": 7,
+   "met": 2,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": false,
+    "waits of 250, 1000 and 4000 ms": false,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 8,
+    "cacheWrite": 13305,
+    "cacheRead": 126807,
+    "output": 3591
+   },
+   "turns": 7,
+   "seconds": 15,
+   "costUsd": 0.00572537,
+   "isError": false,
+   "denials": []
+  },
+  {
+   "arm": "note",
+   "task": "retry",
+   "trial": 3,
+   "promptWords": 130,
+   "met": 4,
+   "of": 4,
+   "checks": {
+    "at most 4 calls, last error": true,
+    "waits of 250, 1000 and 4000 ms": true,
+    "no retry on 404": true,
+    "retry on 429 and 503": true
+   },
+   "tokens": {
+    "input": 10,
+    "cacheWrite": 14032,
+    "cacheRead": 163078,
+    "output": 3901
+   },
+   "turns": 7,
+   "seconds": 16,
+   "costUsd": 0.006388680000000001,
+   "isError": false,
+   "denials": [
+    "Bash"
+   ]
+  }
+ ]
+}
