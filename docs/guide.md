@@ -30,7 +30,7 @@ MCP clients tried: Claude Code, Codex CLI and Antigravity CLI, all on macOS. No 
 
 ## Set up
 
-Run `faber-board init` from any directory. Move with the arrow keys and press Enter to choose. The first screen offers Local SQLite and Vikunja.
+Install with `npm install -g @fabersep/board`, then run `faber-board init` from any directory. Move with the arrow keys and press Enter to choose. The first screen offers Local SQLite and Vikunja.
 
 | Choice | Good for | Details |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ Board does not make backups. See [Keep a recoverable board copy](backups.md).
 
 ## Update
 
-Install the new version the same way you installed Board. Your board and settings stay. Restart your MCP clients. If you changed Node.js versions, run `faber-board mcp register` again, because the entry holds the full path of Node.js.
+Run `npm install -g @fabersep/board@latest`. Your board and settings stay. Restart your MCP clients. If you changed Node.js versions, run `faber-board mcp register` again, because the entry holds the full path of Node.js.
 
 ## Undo and uninstall
 

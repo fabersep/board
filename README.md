@@ -3,12 +3,12 @@
 [![CI](https://github.com/fabersep/board/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fabersep/board/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-**A personal task board for you and your AI agents.** Follow all your projects in one place, hand a task to an agent by its key, and pick it up later in any session. Your cards stay in a local SQLite file or in your own Vikunja.
+**A personal task board for you and your AI agents.** Follow all your projects in one place, hand a task to an agent by its key, and pick it up later in any session. Your cards stay with the board provider you choose, starting with a local file.
 
 Pre-1.0 and used daily. Feedback is welcome.
 
 <p align="center">
-  <img src="docs/assets/board-hero.svg" alt="A Claude Code session saves a checkpoint on card DEMO-1 and ends. The card holds what is done, checked and remaining. A new Codex session continues from the card key alone." width="920">
+  <img src="docs/assets/board-hero.svg" alt="You talk a plan through and say: write this plan to cards. A main card holds three tasks. In a new session you say: do DEMO-3, then: open the PR and update the card. The next card follows the same way." width="920">
 </p>
 
 ---
@@ -19,7 +19,13 @@ You have several projects, dozens of tasks and many agent sessions. Which ones a
 
 The answers sit in old chats, so you search for them and explain the work again to each new session.
 
-With Board, the task keeps its own state. An agent reads the card, does the work and leaves a checkpoint: what is done, what was checked, what remains and where the code is. The next session needs only the key. You see everything in one list.
+With Board, the task keeps its own state, and a few sentences run the whole loop:
+
+1. You talk a feature through, then say: *"Write this plan to cards."* A bigger plan becomes a main card with tasks under it.
+2. In a new session: *"Do DEMO-3."* The agent reads the card and starts.
+3. *"Open the PR and update the card."* The card keeps what was done, what was checked and what remains.
+
+Then the next card, in any session or tool. You see everything in one list.
 
 ## How it differs
 
@@ -29,7 +35,7 @@ With Board, the task keeps its own state. An agent reads the card, does the work
 | **Who can use it** | Whoever finds the right chat or file | The tool that made it | You, Claude Code, Codex and Antigravity |
 | **Continue in a new session** | Search, then explain again | Depends on the tool | Give the card key |
 | **What the next session gets** | Whatever was written down | Open items | Goal, checks, remaining work, next step, code location |
-| **Where it lives** | In each tool or repository | In that tool | A local SQLite file or your own Vikunja |
+| **Where it lives** | In each tool or repository | In that tool | With the [provider](#board-providers) you choose |
 
 **You may not need it** if you work on one small project in one session at a time, or if your team already runs its work in GitHub Issues, Linear or Jira and your agents can reach it. Board is personal: it has no team administration, and it does not start agents for you.
 
@@ -37,27 +43,23 @@ With Board, the task keeps its own state. An agent reads the card, does the work
 
 | Checked | Result |
 | :--- | :--- |
-| Handoff by key | A new MCP session given only the card key read the checkpoint, checked the reported commit, added a link and closed the card, on both SQLite and Vikunja |
+| Handoff by key | A new MCP session given only the card key read the checkpoint, checked the reported commit, added a link and closed the card, on both available providers |
 | Agents | Claude Code, Codex CLI and Antigravity CLI each read a real card on macOS |
-| Same behavior | One shared test suite passes on SQLite and Vikunja |
+| Same behavior | One shared test suite passes on every available provider |
 
 The handoff run used a scripted client, not a model. It does not measure how many tokens or how much time Board saves. Details: [daily-use run](docs/release/v0.1-daily-use.md) and [readiness report](docs/release/v0.1-readiness.md).
 
 ## Get started
 
-You need Node.js 24 or newer. macOS on Apple silicon and Linux are tested. Windows is experimental and works with SQLite only. See [supported platforms](docs/guide.md#supported-platforms).
+You need Node.js 24 or newer. macOS on Apple silicon and Linux are tested. Windows is experimental and works with the local provider only. See [supported platforms](docs/guide.md#supported-platforms).
 
-**1. Install.** Board is not on npm yet, so install it from a clone:
+**1. Install.**
 
 ```sh
-git clone https://github.com/fabersep/board.git
-cd board
-npm ci
-npm pack
-npm install -g ./fabersep-board-*.tgz
+npm install -g @fabersep/board
 ```
 
-**2. Set up.** Choose Local SQLite to start without a server, choose **write** access, and tick the AI tools you use:
+**2. Set up.** Pick a board provider (the local one needs no server), choose **write** access, and tick the AI tools you use:
 
 ```sh
 faber-board init
@@ -71,13 +73,11 @@ faber-board add "Fix the login redirect" --description "Return to the page the u
 
 **4. Give it to an agent.** Restart your AI tool and write, with your own key:
 
-> Work on DEMO-1. Leave a checkpoint on the card when you stop.
+> Do DEMO-1. Then open the PR and update the card.
 
-Later, in any new session: *"Continue DEMO-1."*
+Stopped halfway? In any new session: *"Continue DEMO-1."*
 
 **What setup changes:** Board's own private folders, and one `faber-board` entry in each AI tool you ticked. You see the plan before anything is written. To take it back, follow [Undo and uninstall](docs/guide.md#undo-and-uninstall).
-
-Want a visual board? Connect [your Vikunja](docs/guide.md#connect-an-existing-vikunja). On a Mac with Apple silicon, Board can also install one for you.
 
 ## Everyday commands
 
@@ -93,10 +93,21 @@ Your agents have the same operations as MCP tools. Nothing in Board deletes a ca
 
 ---
 
+## Board providers
+
+A provider is where your cards live. Commands and agent tools stay the same.
+
+| Provider | Good for | Server |
+| :--- | :--- | :--- |
+| **Local SQLite** | Starting now, on one computer | None |
+| **[Vikunja](docs/guide.md#connect-an-existing-vikunja)** | A visual board, on more than one computer | Yours, or [installed by Board](docs/local-vikunja.md) on a Mac with Apple silicon |
+
+More providers are planned.
+
 ## Learn more
 
 - **[How it works](docs/how-it-works.md):** one card from start to finish, and what is sent where.
-- **[User guide](docs/guide.md):** every command, Vikunja, files, updating, removing and troubleshooting.
+- **[User guide](docs/guide.md):** every command, provider setup, files, updating, removing and troubleshooting.
 - **[Trust, privacy and cost](docs/trust-privacy-cost.md):** who can see your cards and what an agent may do.
 - **[MCP server](docs/mcp.md)**, **[Backups](docs/backups.md)**, **[Product scope](docs/master-prd.md)**, **[Contributing](CONTRIBUTING.md)**, **[Security](SECURITY.md)**.
 
