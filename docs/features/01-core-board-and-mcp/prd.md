@@ -24,7 +24,7 @@ last_updated: 2026-12-22
 
 > The slow native first start revision (FR-12 and AC-263–AC-265) was approved on 2026-12-22.
 
-> The short list rows revision (FR-04, OQ-30, OQ-31, AC-266–AC-270 and the changed AC-01 and AC-02) is proposed and awaits the project owner's approval.
+> The short list rows revision (FR-04, OQ-30–OQ-32, AC-266–AC-275 and the changed AC-01 and AC-02) was approved for implementation on 2026-12-22.
 
 ## 1. Capability Scope Matrix
 
@@ -118,10 +118,10 @@ A developer who just wants a personal board should not need a server. A develope
 - A list returns 50 cards by default and 200 at most. Every result states how many cards match and whether some were left out. When some were, it gives the offset that continues the list, and text output names the `--offset` value. `--offset` in the CLI and `offset` in MCP skip that many matching cards in the same order. Pages are not a snapshot: a card updated between two requests can appear twice or be missed.
 - **Short list rows.** A list is for choosing a card, and `board_show` is for reading it. The `board_list` tool description says so.
   - Every row has the key, title, type, stage, priority and time of the last update. An unset priority and the stage of an unmapped card are null. An unmapped card also has its native column name.
-  - Assignee, labels, parent, start date and due date appear only when the card has them.
-  - A row never has the description. Dependencies, model and effort hints, creator signature, version and creation time are also only in `board_show`.
-  - `board_list` and `faber-board list --json` return the same rows.
-- MCP results and CLI `--json` output are written without indentation. The values stay the same.
+  - Assignee, labels, parent, dependencies, start date, due date and provider warnings appear only when the card has them.
+  - A row has nothing else. The description, project, native column of a mapped card, model and effort hints, creator signature, version and creation time are only in `board_show`. Read the card there before an edit or move that checks the version.
+  - `board_list` and `faber-board list --json` return the same rows. The fields around the rows, such as the board, ownership boundary, total and next offset, stay. The text output of `faber-board list` does not change.
+- MCP tool results and `faber-board list --json` are written without indentation. Other CLI `--json` output keeps its format.
 - `faber-board <command> --help` and `-h` show that command's usage and options without reading or changing configuration. `faber-board --help` includes the list filters.
 - Support typed links to PRs, specs and other evidence. Allow writers to add or remove same-project task dependencies. Reject missing tasks, self-links and cycles. Repeated additions do not duplicate a dependency.
 - MCP uses standard output for JSON-RPC only. Setup, credentials, host actions, developer transfers and provider switching stay outside MCP. No deletion tools.
@@ -231,7 +231,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-28 | Require the model in MCP and take the app from the connection | An agent knows its model and Board cannot; the app name needs no trust in the agent's memory. |
 | OQ-29 | Keep one Vikunja account | An account per agent would show native authors, but needs a token, a profile and ownership transfers for each. |
 | OQ-30 | Leave descriptions out of lists, with no option to include them | Descriptions were most of a list's size and filled an agent's context. One card is read with `board_show`. |
-| OQ-31 | Write JSON without indentation | Indentation added about 40% to a list of short rows and carries no information. |
+| OQ-31 | Write MCP results and the JSON list without indentation, but leave other CLI JSON output as it is | Indentation added about 40% to a list of short rows. Scripted setup output must stay the same (OQ-17). |
+| OQ-32 | Keep dependencies in a row but leave the version out | Dependencies help to choose a card and are rarely present. A checked edit should follow a full read, which gives the version. |
 
 ## 8. Review & Approval Record
 
@@ -258,3 +259,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-22 | approval | Agent signature revision: FR-04, FR-07, OQ-27–OQ-29 and AC-251–AC-258 | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-22 | waiver | Spec approval before code for the slow native first start revision | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-22 | approval | Slow native first start revision: FR-12 and AC-263–AC-265 | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-22 | discussion | Short list rows revision: FR-04, OQ-30–OQ-32, AC-266–AC-275 and changed AC-01 and AC-02 | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
+| 2026-12-22 | approval | Short list rows revision: FR-04, OQ-30–OQ-32, AC-266–AC-275 and changed AC-01 and AC-02 | Claude Opus 5.6 | — | Project owner | private |
