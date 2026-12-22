@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import * as crypto from "node:crypto";
 import { createReadStream, createWriteStream, constants as fsConstants } from "node:fs";
 import * as fs from "node:fs/promises";
@@ -51,7 +51,17 @@ const DARWIN_TOOLS = ["/bin/sh", "/bin/cat", "/usr/bin/script", "/usr/bin/unzip"
 
 export type ArchiveDownloader = (url: string, destination: string) => Promise<void>;
 
+/** Operating-system probes the method relies on; tests replace them to simulate a slow start. */
+export interface NativeSystem {
+  readonly readProcessInfo: (pid: number) => Promise<ProcessInfo | null>;
+  readonly loopbackListenerPid: (port: number) => Promise<number | null>;
+  readonly spawnService: (command: string, args: readonly string[], options: SpawnOptions) => Pick<ChildProcess, "pid" | "unref" | "exitCode" | "signalCode">;
+  readonly settleMs: number;
+}
+
 export interface NativeMethodOptions {
+  /** Replaces the process probes and the launcher (tests only). */
+  readonly system?: Partial<NativeSystem>;
   /** Replaces the HTTPS download (tests copy a cached archive). The digest is always checked. */
   readonly download?: ArchiveDownloader;
   /** Pinned artifacts by `<platform>-<arch>`; defaults to the shipped plan. */
@@ -142,8 +152,10 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
   public readonly displayName = "Native Vikunja executable (no Docker)";
   private readonly download: ArchiveDownloader;
   private readonly artifacts: Readonly<Record<string, NativeArtifact>>;
+  private readonly system: NativeSystem;
 
   public constructor(options: NativeMethodOptions = {}) {
+    this.system = { readProcessInfo, loopbackListenerPid, spawnService: spawn, settleMs: START_SETTLE_MS, ...options.system };
     this.download = options.download ?? defaultDownload;
     this.artifacts = options.artifacts ?? VIKUNJA_RELEASE.native;
   }
@@ -343,22 +355,34 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
     await answerPasswordPrompts(binary, args, login.password, { cwd: ctx.instanceDir, env: isolatedEnv(), timeoutMs: ACCOUNT_TIMEOUT_MS });
   }
 
-  public async start(ctx: ProvisioningContext): Promise<ManagedIdentity> {
+  public async start(ctx: ProvisioningContext, onStarted?: (identity: ManagedIdentity) => Promise<void>): Promise<ManagedIdentity> {
     const binary = await this.verifyBinary(ctx);
     const f = this.files(ctx);
+    const { system } = this;
     const log = await fs.open(f.serviceLog, "a", 0o600);
-    let pid: number | undefined;
+    let identity: ManagedIdentity | null = null;
     try {
-      const child = spawn(binary, ["--config", f.config, "web"], {
+      const child = system.spawnService(binary, ["--config", f.config, "web"], {
         cwd: ctx.instanceDir,
         env: isolatedEnv(),
         // Own session and process group: closing the terminal does not stop it (AC-128).
         detached: true,
         stdio: ["ignore", log.fd, log.fd],
       });
-      pid = child.pid;
+      const pid = child.pid;
       child.unref();
-      await new Promise((resolve) => setTimeout(resolve, START_SETTLE_MS));
+      const deadline = Date.now() + system.settleMs;
+      // Record the identity as soon as the process can be read, before waiting for readiness (AC-263).
+      while (pid !== undefined && identity === null) {
+        // Checked before the read, so the last read never starts before the settle time ends.
+        const lastRead = Date.now() >= deadline;
+        const info = await system.readProcessInfo(pid);
+        if (info !== null) identity = { kind: "process", ref: binary, startedAt: info.startedAt, configPath: f.config, pid };
+        else if (lastRead) break;
+        else await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (identity !== null) await onStarted?.(identity);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, deadline - Date.now())));
       if (child.exitCode !== null || child.signalCode !== null) {
         throw new BoardError({
           code: "PROVIDER_ERROR",
@@ -368,28 +392,34 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
     } finally {
       await log.close();
     }
-    const info = pid === undefined ? null : await readProcessInfo(pid);
-    if (pid === undefined || info === null) {
+    if (identity === null) {
       throw new BoardError({ code: "PROVIDER_ERROR", message: `The native Vikunja service did not start. See ${f.serviceLog}.` });
     }
-    return { kind: "process", ref: binary, startedAt: info.startedAt, configPath: f.config, pid };
+    return identity;
   }
 
   public async identify(ctx: ProvisioningContext, recorded: ManagedIdentity | null): Promise<IdentityStatus> {
     const f = this.files(ctx);
     if (!(await pathExists(f.config))) return { state: "absent" };
-    if (recorded === null || recorded.pid === undefined) {
+    if (recorded === null) {
       if (await isLoopbackPortFree(ctx.port)) return { state: "owned-stopped" };
-      const pid = await loopbackListenerPid(ctx.port);
-      if (pid !== null && runsInstance(await readProcessInfo(pid), f)) {
-        return { state: "ambiguous", reason: `process ${pid} is listening with the managed executable and config, but its identity was not recorded. Verify that process locally, stop it by PID, then repeat setup` };
+      const pid = await this.system.loopbackListenerPid(ctx.port);
+      const info = pid === null ? null : await this.system.readProcessInfo(pid);
+      if (pid !== null && info !== null && runsInstance(info, f)) {
+        // Lost identity after a slow first start: adopt only a listener that runs this profile's
+        // executable and configuration and answers as the pinned Vikunja on this profile's port (AC-264).
+        // The listener is read again after the answer, so both come from the same process.
+        if (await answersAsVikunja(ctx.baseUrl) && await this.system.loopbackListenerPid(ctx.port) === pid) {
+          return { state: "owned-running", identity: { kind: "process", ref: f.binary, startedAt: info.startedAt, configPath: f.config, pid } };
+        }
+        return { state: "ambiguous", reason: `process ${pid} runs the managed executable and config but does not answer as Vikunja ${VIKUNJA_RELEASE.version} at ${ctx.baseUrl}. Wait for it to finish starting and repeat setup, or verify it locally and stop it by PID` };
       }
       return { state: "ambiguous", reason: "the loopback port is occupied and there is no recorded process identity" };
     }
-    if (recorded.kind !== "process" || recorded.ref !== f.binary || recorded.configPath !== f.config) {
+    if (recorded.kind !== "process" || recorded.pid === undefined || recorded.ref !== f.binary || recorded.configPath !== f.config) {
       return { state: "ambiguous", reason: "the recorded identity does not describe this profile's native install" };
     }
-    const info = await readProcessInfo(recorded.pid);
+    const info = await this.system.readProcessInfo(recorded.pid);
     // The recorded process is gone, or its PID now belongs to an unrelated program.
     if (info === null || !runsInstance(info, f)) {
       return { state: "owned-stopped" };
@@ -397,7 +427,7 @@ export class NativeVikunjaMethod implements ProvisioningMethod {
     if (info.startedAt !== recorded.startedAt) {
       return { state: "ambiguous", reason: `process ${recorded.pid} runs the managed files but its start time differs from the record` };
     }
-    if (await loopbackListenerPid(ctx.port) !== recorded.pid || !(await answersAsVikunja(ctx.baseUrl))) {
+    if (await this.system.loopbackListenerPid(ctx.port) !== recorded.pid || !(await answersAsVikunja(ctx.baseUrl))) {
       return { state: "ambiguous", reason: `the managed process does not answer as Vikunja ${VIKUNJA_RELEASE.version} at ${ctx.baseUrl}` };
     }
     return { state: "owned-running", identity: recorded };

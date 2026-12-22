@@ -28,7 +28,13 @@ export async function identifyManagedService(record: ManagedRecord) {
     baseUrl: record.baseUrl,
     platform: currentPlatform(),
   };
-  return { status: await method.identify(context, record.identity), method, context };
+  const status = await method.identify(context, record.identity);
+  // Only a repeated setup may adopt a process whose identity was never saved (AC-264).
+  if (record.identity === null && status.state === "owned-running") {
+    const reason = "its process identity was not recorded; repeat setup for this profile to verify and record it";
+    return { status: { state: "ambiguous" as const, reason }, method, context };
+  }
+  return { status, method, context };
 }
 
 export async function assertManagedConnection(profile: ConnectionProfile, stateDir: string): Promise<void> {

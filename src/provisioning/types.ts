@@ -79,7 +79,8 @@ export interface ProvisioningMethod {
   prepare(ctx: ProvisioningContext): Promise<void>;
   /** Create the first private account from the 0600 login file; never pass the password in argv. */
   createFirstAccount(ctx: ProvisioningContext, loginFile: string): Promise<void>;
-  start(ctx: ProvisioningContext): Promise<ManagedIdentity>;
+  /** `onStarted` receives the identity as soon as it is known, before readiness is awaited. */
+  start(ctx: ProvisioningContext, onStarted?: (identity: ManagedIdentity) => Promise<void>): Promise<ManagedIdentity>;
   identify(ctx: ProvisioningContext, recorded: ManagedIdentity | null): Promise<IdentityStatus>;
   storage(ctx: ProvisioningContext): StorageLocations;
 }

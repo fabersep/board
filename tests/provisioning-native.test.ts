@@ -263,11 +263,32 @@ describe(
           assert.equal(doctor.checks.find((c) => c.id === "managed_service")?.status, "fail");
           await assert.rejects(() => runListCommand({ pathOptions: { env: home.env } }), /could not be verified/);
           await saveManagedRecord(paths.stateDir, { ...good, identity: null });
-          await assert.rejects(
-            () => runProvisionCommand(opts(home, [nativeMethod(archive)], port)),
-            new RegExp(`process ${good.identity.pid} is listening.*identity was not recorded`),
-          );
-          assert.ok((await readProcessInfo(good.identity.pid)) !== null, "the process was neither stopped nor replaced");
+          const unrecorded = await runDoctorCommand({ pathOptions: { env: home.env } });
+          const service = unrecorded.checks.find((c) => c.id === "managed_service");
+          assert.equal(service?.status, "fail");
+          assert.match(service.message, /identity was not recorded/);
+          await assert.rejects(() => runListCommand({ pathOptions: { env: home.env } }), /could not be verified/);
+          assert.equal((await record(home)).identity, null, "only setup adopts the process");
+        } finally {
+          await saveManagedRecord(paths.stateDir, good);
+        }
+      });
+    });
+
+    it("AC-264: repeating setup adopts the running service whose identity was not recorded", async () => {
+      assert.ok(archive !== null);
+      await withHome(async (home) => {
+        const port = await freePort();
+        assert.equal((await runProvisionCommand(opts(home, [nativeMethod(archive)], port))).status, "ready");
+        const paths = resolveBoardPaths({ env: home.env });
+        const good = await record(home);
+        await saveManagedRecord(paths.stateDir, { ...good, identity: null });
+        try {
+          const again = await runProvisionCommand(opts(home, [nativeMethod(archive)], port));
+          assert.equal(again.status, "ready");
+          assert.equal(again.reused, true, "no second service was started");
+          assert.deepEqual((await record(home)).identity, good.identity);
+          await runListCommand({ pathOptions: { env: home.env } });
         } finally {
           await saveManagedRecord(paths.stateDir, good);
         }

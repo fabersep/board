@@ -133,6 +133,9 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-163` | `FR-03` | Refuse a stale connection plan | Pending |
 | `AC-164` | `FR-03` | Keep the activated board after registration failure | Pending |
 | `AC-165` | `FR-12` | Resume after managed account creation | Pending |
+| `AC-263` | `FR-12` | Save the native identity before readiness | Pending |
+| `AC-264` | `FR-12` | Resume after a slow first start | Pending |
+| `AC-265` | `FR-12` | Refuse a listener that does not match | Pending |
 | `AC-166` | `FR-03` | Explain an empty project list | Pending |
 | `AC-167` | `FR-03` | Keep an incompatible explicit profile | Pending |
 | `AC-168` | `FR-03` | Report a failed registration | Pending |
@@ -794,6 +797,8 @@ Automated checks for updating a saved connection (AC-228–AC-242) are in the [t
 
 Automated checks for readable card text (AC-243–AC-250) are in the [readable card text suite](../../../tests/vikunja-readable-text.test.ts) and use an in-process stand-in server.
 
+Automated checks for resuming a slow native first start (AC-263–AC-265) are in the [native resume suite](../../../tests/provisioning-native-resume.test.ts). They replace the process probes and launcher. The [native suite](../../../tests/provisioning-native.test.ts) checks AC-264 with the real executable on macOS arm64, and the [provisioning suite](../../../tests/provisioning.test.ts) checks that the identity of AC-263 reaches the disk.
+
 Automated checks for agent signatures (AC-251–AC-258) are in the [agent signature suite](../../../tests/agent-signature.test.ts). They run on SQLite and on an in-process Vikunja stand-in.
 
 ### FR-12 — Managed local installation
@@ -917,6 +922,21 @@ Automated checks for agent signatures (AC-251–AC-258) are in the [agent signat
 - **GIVEN:** A managed installation completes successfully
 - **WHEN:** The developer follows the local setup instructions
 - **THEN:** Only the current user can read the initial credentials file
+
+#### Scenario AC-263: Save the native identity before readiness
+- **GIVEN:** Setup has launched the native service and it has not yet answered
+- **WHEN:** The launched process can be read
+- **THEN:** Its identity is saved before Board waits for the service to become ready
+
+#### Scenario AC-264: Resume after a slow first start
+- **GIVEN:** A first native start was reported as failed, no identity was saved and the service now listens on the profile's loopback port
+- **WHEN:** The executable, configuration path, port and Vikunja answer all match this profile's instance and the user repeats setup
+- **THEN:** Board saves the identity of that process and continues setup without starting a second service
+
+#### Scenario AC-265: Refuse a listener that does not match
+- **GIVEN:** No identity was saved and a process listens on the profile's loopback port
+- **WHEN:** Its executable, configuration path or Vikunja answer differs from this profile's instance and the user repeats setup
+- **THEN:** Board refuses to reuse it and changes nothing
 
 ### FR-01 — Card lifecycle
 

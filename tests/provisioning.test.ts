@@ -11,6 +11,7 @@ import { getProviderCatalogEntry } from "../src/providers/registry.js";
 import { runProvisionCommand, type ProvisionOptions } from "../src/provisioning/orchestrator.js";
 import { currentPlatform, QUALIFIED_PLATFORMS } from "../src/provisioning/plans.js";
 import { loadManagedRecord } from "../src/provisioning/state.js";
+import type { ManagedIdentity, ProvisioningContext } from "../src/provisioning/types.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
 import { runCli } from "./helpers/boards.js";
 import { StubMethod } from "./helpers/install-methods.js";
@@ -248,6 +249,23 @@ describe("Failed verification keeps the working connection (FR-12 Verify)", () =
       const record = await loadManagedRecord(paths.stateDir, "local-vikunja");
       assert.equal(record?.steps.accountCreated, true);
       assert.equal(record?.steps.activated, false);
+    });
+  });
+
+  it("AC-263: setup writes the identity to disk while the method is still starting", { skip: process.platform === "win32" ? "local installation is refused on Windows before this step" : false }, async () => {
+    await withWorkingSqlite(async (home) => {
+      const { stateDir } = resolveBoardPaths({ env: home.env });
+      const early: ManagedIdentity = { kind: "process", ref: "stub", startedAt: "early", configPath: "stub", pid: 4242 };
+      let onDisk: ManagedIdentity | null | undefined;
+      const method = new StubMethod();
+      method.start = async (_ctx: ProvisioningContext, onStarted?: (identity: ManagedIdentity) => Promise<void>) => {
+        await onStarted?.(early);
+        onDisk = (await loadManagedRecord(stateDir, "local-vikunja"))?.identity;
+        throw new Error("stopped while starting");
+      };
+      await assert.rejects(async () => runProvisionCommand(options(home, { methods: [method] }, await freePort())), /stopped while starting/);
+      assert.deepEqual(onDisk, early);
+      assert.deepEqual((await loadManagedRecord(stateDir, "local-vikunja"))?.identity, early, "a failed start keeps it for the next setup");
     });
   });
 
