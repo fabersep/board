@@ -67,7 +67,7 @@ In the CLI, `add` and `comment` take `--agent <text>`, or the `FABER_BOARD_AGENT
 
 Reads return `signature` on comments and checkpoints, apart from the text, and `creatorSignature` on cards. On Vikunja, a comment starts with the signature on the page and a signed card keeps its creator in the `faber-board` block. A signature is one line of at most 80 characters. It is not verified and gives no access or ownership.
 
-Every client of one Vikunja board needs this Board version: an earlier one does not recognize a signed checkpoint and shows it as an ordinary comment.
+Every client of one Vikunja board needs this Board version: an earlier one does not recognize a signed checkpoint and shows it as an ordinary comment, and it drops the creator of a signed card when it changes the card's description or other details kept in the `faber-board` block.
 
 ## Client compatibility
 

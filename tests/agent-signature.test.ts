@@ -2,7 +2,7 @@ import * as assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { readAuditRecords } from "../src/audit/logger.js";
-import { runShowCommand } from "../src/commands/tasks.js";
+import { runListCommand, runShowCommand } from "../src/commands/tasks.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
 import { loadBoardConfig } from "../src/config/store.js";
 import type { CardDetail, CommentMutationResult } from "../src/domain/types.js";
@@ -113,6 +113,8 @@ for (const [label, onProvider] of [["sqlite", onSqlite], ["vikunja", onVikunja]]
     it("AC-253: a comment or card without a model is refused before writing", async () => {
       await onProvider(async (target) => {
         const before = await show(target);
+        const cardKeys = async () => (await runListCommand({ pathOptions: { env: target.env } })).cards.map((c) => c.key);
+        const keysBefore = await cardKeys();
         const refused = (name: string, args: Record<string, unknown>) =>
           assert.rejects(callTool(name, args, context(target, "claude-code")), { code: "INVALID_ARGUMENT", message: /agentModel/ });
         for (const missing of [{}, { agentModel: "  " }]) {
@@ -122,6 +124,7 @@ for (const [label, onProvider] of [["sqlite", onSqlite], ["vikunja", onVikunja]]
         }
         await refused("board_comment", { key: target.key, body: "Long.", agentModel: "m".repeat(80) });
         assert.deepEqual(await show(target), before);
+        assert.deepEqual(await cardKeys(), keysBefore);
       });
     });
 
