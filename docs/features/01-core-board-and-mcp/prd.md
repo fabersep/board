@@ -18,7 +18,7 @@ last_updated: 2026-12-22
 
 > The saved connection update revision (FR-03, OQ-23, OQ-24, AC-228–AC-242 and the changed AC-194) was approved for implementation on 2026-12-21.
 
-> The readable card text revision (FR-02, OQ-25, OQ-26 and AC-243–AC-250) is proposed and awaits the project owner's approval.
+> The readable card text revision (FR-02, OQ-25, OQ-26 and AC-243–AC-250) was approved for implementation on 2026-12-22.
 
 ## 1. Capability Scope Matrix
 
@@ -207,8 +207,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-22 | Continue a list by offset and keep the 200 maximum | Every card is reachable without unbounded responses. A cursor was not chosen for a personal board. |
 | OQ-23 | Offer saved connections before the provider screen | Changing one value no longer needs the address and token again. |
 | OQ-24 | Remove a replaced token file that no profile uses | Unused secrets do not stay on disk. |
-| OQ-25 | Return plain text, not Markdown or HTML (proposed) | Agents read fewer characters, and no formatting has to survive a round trip. |
-| OQ-26 | Convert a card only when its text is edited (proposed) | Existing cards need no migration and keep their formatting until someone replaces it. |
+| OQ-25 | Return plain text, not Markdown or HTML | Agents read fewer characters, and no formatting has to survive a round trip. |
+| OQ-26 | Convert a card only when its text is edited | Existing cards need no migration and keep their formatting until someone replaces it. |
 
 ## 8. Review & Approval Record
 
@@ -230,3 +230,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-21 | approval | List and diagnostics revision: FR-01, FR-03, FR-04, OQ-21, OQ-22, AC-216–AC-227 and changed AC-01 | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | waiver | Cross-model discussion of the saved connection update revision | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-21 | approval | Saved connection update revision: FR-03, OQ-23, OQ-24, AC-228–AC-242, changed AC-194 and the update screen | Claude Sonnet 5.6 | — | Project owner | private |
+| 2026-12-22 | waiver | Cross-model discussion of the readable card text revision | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-22 | approval | Readable card text revision: FR-02, OQ-25, OQ-26 and AC-243–AC-250 | Claude Opus 5.6 | — | Project owner | private |
