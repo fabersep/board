@@ -798,7 +798,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **THEN:** The changes are listed as in the review and the choices Review and apply (highlighted), Keep editing and Discard changes are offered; Discard changes leaves with nothing written
 
 #### Scenario AC-260: Leave at once with Back when nothing changed
-- **GIVEN:** The user changed nothing on the update screen
+- **GIVEN:** Nothing on the update screen differs from the saved connection and no MCP client is selected
 - **WHEN:** The user chooses Back
 - **THEN:** The screen is left at once without a question
 
@@ -808,7 +808,7 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **THEN:** Review and apply is highlighted, not the item just changed
 
 #### Scenario AC-262: Say changes were not saved on Ctrl-C
-- **GIVEN:** The user has unapplied changes on the update screen
+- **GIVEN:** The user has unapplied changes on the update screen or on a screen opened from it
 - **WHEN:** The user presses Ctrl-C
 - **THEN:** Setup stops at once, nothing is written, the message says the changes were not saved, and no token is shown
 

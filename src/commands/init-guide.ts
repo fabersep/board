@@ -579,16 +579,19 @@ async function rebind(prompts: Prompts, saved: SavedConnection, draft: Draft, pi
   return true;
 }
 
+const UNSAVED = "Setup cancelled. Your changes were not saved. Nothing was written.";
+
 /** Apply a new binding only as a whole; a failure or Back leaves the draft as it was. */
 async function switchBinding(
   prompts: Prompts, saved: SavedConnection, draft: Draft, next: Draft, pick: () => Promise<VikunjaBinding | undefined>,
 ): Promise<void> {
+  let picked: VikunjaBinding | undefined;
   try {
-    const picked = await pick();
+    picked = await pick();
     if (picked !== undefined && await rebind(prompts, saved, next, picked)) Object.assign(draft, next);
   } catch (error) {
-    if (error instanceof SetupCancelled) throw error;
-    if (prompts.signal.aborted) throw new SetupCancelled();
+    // The draft does not hold the picked binding yet, so the caller cannot see that it is lost.
+    if (error instanceof SetupCancelled || prompts.signal.aborted) throw new SetupCancelled(picked === undefined ? "" : UNSAVED);
     throw connectionFailure(error, next.token);
   }
 }
@@ -598,7 +601,14 @@ type Change = "review" | "mapping" | "address" | "token" | "project" | "view" | 
 async function changeDraft(prompts: Prompts, saved: SavedConnection, draft: Draft, choice: Change): Promise<void> {
   const { binding } = draft;
   if (choice === "mapping") {
-    draft.binding = await reviewMapping(prompts, binding, { ...binding.stageMapping } as Record<string, string>, true, true);
+    const mapping = { ...binding.stageMapping } as Record<string, string>;
+    try {
+      draft.binding = await reviewMapping(prompts, binding, mapping, true, true);
+    } catch (error) {
+      // reviewMapping records each picked bucket in mapping before the draft holds it.
+      if (error instanceof SetupCancelled && !isDeepStrictEqual(mapping, { ...binding.stageMapping })) throw new SetupCancelled(UNSAVED);
+      throw error;
+    }
   } else if (choice === "access") {
     draft.access = await prompts.select<AccessMode>("Access", [
       { value: "read", name: "Read", detail: "agents can only read cards" },
@@ -692,9 +702,7 @@ function unappliedChanges(saved: SavedConnection, draft: Draft): readonly string
   ];
 }
 
-const UNSAVED = "Setup cancelled. Your changes were not saved. Nothing was written.";
-
-/** Back with unapplied changes asks first; returns the menu choice to continue with, or undefined to leave. */
+/** Back with unapplied changes asks first; returns the user's answer. */
 async function confirmLeave(prompts: Prompts, pending: readonly string[]): Promise<"review" | "edit" | "discard"> {
   printHeading("Changes not applied yet");
   for (const change of pending) print(change);
