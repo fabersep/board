@@ -1,0 +1,78 @@
+name: release
+
+# On every push to main:
+# 1. release-please opens or updates a "chore(main): release x.y.z" PR from the
+#    conventional commits (feat:, fix:, ...) merged since the last release. That PR
+#    bumps the version and writes the CHANGELOG entry. Merging it is the release.
+# 2. publish runs .github/scripts/release-state.mjs to read npm, the v<version> tag and
+#    the GitHub release. Only at the release commit (the latest change to the manifest)
+#    and only when npm confirms the version is absent does it run the tests and publish
+#    with npm Trusted Publishing (no token, no OTP). It then creates the tag or release
+#    only if one is missing. Any failed lookup or mismatch stops the job; see
+#    CONTRIBUTING.md, Releases, for recovery.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    needs: release-please
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Reads npm, the tag and the GitHub release; a failed lookup stops the job, it is
+      # never read as "not published". Publishes only from the release commit.
+      - name: Plan the release step
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release-state.mjs plan
+      - if: steps.plan.outputs.action == 'publish'
+        run: npm ci
+      - if: steps.plan.outputs.action == 'publish'
+        run: npm test
+      - name: Publish to npm
+        id: publish
+        if: steps.plan.outputs.action == 'publish'
+        continue-on-error: true
+        run: npm publish --provenance --access public
+      # A failed publish may mean another run published first: read npm again.
+      - name: Confirm the npm state
+        if: steps.plan.outputs.action == 'publish'
+        run: node .github/scripts/release-state.mjs confirm --publish-outcome "${{ steps.publish.outcome }}"
+      # release-please normally creates the tag and release; this creates only what is
+      # missing, at the release commit, and never moves a tag or rewrites a release.
+      - name: Tag and GitHub release
+        if: steps.plan.outputs.action != 'noop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release-state.mjs reconcile ${{ steps.plan.outputs.action == 'publish' && '--published' || '' }}
