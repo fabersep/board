@@ -3,7 +3,7 @@ id: feature.workflow-pins.prd
 type: prd
 feature: workflow-pins
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # Workflow pins — Product Requirements Document (PRD)
@@ -64,8 +64,8 @@ After setup, "work on DEMO-4" is enough. The card moves through the whole loop w
 | Pin | Text |
 | :--- | :--- |
 | `start` | When the user asks you to start, continue, change or reopen work on a FaberSEP Board card: read the card and its latest checkpoint first, and check that the earlier work named in the checkpoint is really there. If that work is missing, tell the user, ask how to go on, and change no files until the answer arrives. Then move the card to in_progress before the first change, also when it is already there. If Board refuses, tell the user why. Do not start the work or go around it. |
-| `pause` | When you stop work on a FaberSEP Board card before it is finished, and it does not wait for the user's answer: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress. |
-| `finish` | When the work on a FaberSEP Board card is finished: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests. |
+| `pause` | When you stop work on a FaberSEP Board card before everything on it is finished, also when the user asked for only a part, and it does not wait for the user's answer: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress. |
+| `finish` | When everything a FaberSEP Board card asks for is finished, not only a part of it: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests. |
 | `waiting` | When work on a FaberSEP Board card cannot go on without the user and you are about to end your turn: save a checkpoint with the exact question as the next action, move the card to waiting_human, then ask. When the answer arrives, read the card again and move it to in_progress before you go on. Do not move the card for a quick question during active work. |
 | `close` | When the user accepts the result of a FaberSEP Board card, or the pull request that completes it is merged: move the card to waiting_release if it still has to be released, otherwise to done. When a card in waiting_release is released, move it to done. Never move a card to done or cancelled on your own judgment. A release does not mean that the user accepted the result. |
 | `epic` | When work needs more than one FaberSEP Board card: create an epic with the goal, limits and success criteria, create its tasks under it, and set every dependency between them in Board, not only in the text. Keep the instructions for one task on that task. |
@@ -208,3 +208,4 @@ The approval of 2026-12-22 also covers the [Master PRD](../../master-prd.md) lin
 | 2026-12-22 | change | Texts of `start` and `close`, after the trial that OQ-03 asks for | Claude Opus 5.6 | — | Confirmed by the project owner after the review of the pull request | [trial](../../../bench/pins/README.md) |
 | 2026-12-22 | waiver | Texts of `start` and `close`, and `off --client` without registration (FR-04), without a second discussion | Claude Opus 5.6 | gpt-6.3-astra (medium), pull request review | Project owner approved the changes | private |
 | 2026-12-22 | change | Texts of `epic` and `next`, after the trial ran again with stricter checks | Claude Opus 5.6 | — | Confirmed by the project owner, without a second discussion | [trial](../../../bench/pins/README.md) |
+| 2026-12-23 | change | Texts of `pause` and `finish`, after a benchmark session moved a partly finished card to review | Claude Opus 5.6 | — | Confirmed by the project owner, without a second discussion | [trial](../../../bench/pins/README.md) |

@@ -24,6 +24,8 @@ The trial changed these texts:
 - `next` asked for the reason "before you start". The agent gave it only at the end in two of three sessions. The text now says to write it before moving the card.
 - `epic` said to "record" which task needs which. The agent wrote it only in a description. The text now asks for a dependency in Board. One agent still did not find the tool, so the description of `board_add` now names `board_needs`.
 
+On 2026-12-23 the [tracking benchmark](../tracking/README.md) showed one more gap: asked for only the first part of a card, the agent moved the card to review in 4 of 6 sessions. `pause` and `finish` now speak of everything on the card, and 8 of 8 sessions left it in progress. All 16 scenarios passed again in 28 sessions, with `loop`, `pause`, `question`, `failing`, `answer` and `missing` run three times. [Raw results](../results/2026-12-23-pins.json).
+
 The trial itself was corrected too:
 
 - The first prompt of `released` asked the agent to "bring the board up to date". It moved the card in 3 of 5 sessions and gave that request as its reason. The user's words outrank a pin, so the prompt no longer asks for it.
