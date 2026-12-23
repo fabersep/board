@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, public GitHub repository, not published to npm yet).
+Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, public GitHub repository).
 
 ## Project
 

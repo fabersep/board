@@ -73,7 +73,7 @@ Every client of one Vikunja board needs this Board version: an earlier one does 
 
 ## Client compatibility
 
-Tested with Board `0.1.0-alpha.0` on macOS (Apple silicon), Node.js 24:
+Tested with a Board build shortly before 0.1.0 on macOS (Apple silicon), Node.js 24:
 
 | Client | Version | Registration read by the client | Tool call from the client |
 | --- | --- | --- | --- |

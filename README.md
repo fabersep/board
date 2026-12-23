@@ -1,5 +1,6 @@
 <h1><img src="docs/assets/logo.svg" alt="" width="28" height="28" align="absmiddle"> FaberSEP Board</h1>
 
+[![npm](https://img.shields.io/npm/v/@fabersep/board.svg)](https://www.npmjs.com/package/@fabersep/board)
 [![CI](https://github.com/fabersep/board/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fabersep/board/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 

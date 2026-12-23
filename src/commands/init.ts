@@ -19,7 +19,7 @@ import type {
   ProviderKind,
 } from "../domain/types.js";
 import {
-  BACKUP_GUIDE_DOC_PATH,
+  BACKUP_GUIDE_URL,
   getProviderCatalogEntry,
   getQualifiedProviders,
 } from "../providers/registry.js";
@@ -161,7 +161,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
       auditLogFile: paths.auditLogFile,
       qualifiedProviders: getQualifiedProviders(),
       clientRegistrations: await registerMcpClients(registrationOptions(true)),
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       existingConfigDetected: existingConfig !== null,
     };
   }
@@ -215,7 +215,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
     configFile: paths.configFile,
     databasePath,
     auditLogFile: paths.auditLogFile,
-    backupGuide: BACKUP_GUIDE_DOC_PATH,
+    backupGuide: BACKUP_GUIDE_URL,
     ownershipBoundary: OWNERSHIP_BOUNDARY_SQLITE,
     clientRegistrations,
   };

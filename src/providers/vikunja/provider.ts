@@ -54,6 +54,7 @@ import {
   validateTitle,
 } from "../../domain/validation.js";
 import type { BoardProvider } from "../contract.js";
+import { BACKUP_GUIDE_URL } from "../registry.js";
 import { VikunjaHttp } from "./http.js";
 import {
   assertProseHasNoBlock,
@@ -742,7 +743,7 @@ export class VikunjaProvider implements BoardProvider {
             ? `Mapped buckets no longer exist for: ${missing.join(", ")}.`
             : `Vikunja is reachable as "${me.username}"; project ${this.options.projectId}, Kanban view ${view.id} with ${snapshot.buckets.length} buckets.`,
         storageNote:
-          "Vikunja owns the data: back up its database and attachment files with the Vikunja procedure (docs/backups.md#vikunja).",
+          `Vikunja owns the data: back up its database and attachment files with the Vikunja procedure (${BACKUP_GUIDE_URL}#vikunja).`,
       };
     } catch (err: unknown) {
       return {

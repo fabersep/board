@@ -159,7 +159,7 @@ describe("CLI init, preview, and doctor (FR-03, FR-05)", () => {
       assert.equal(report.provider, "sqlite");
       assert.equal(path.isAbsolute(report.databasePath), true);
       assert.equal(report.databasePath, initRes.databasePath);
-      assert.equal(report.backupGuide, "docs/backups.md");
+      assert.equal(report.backupGuide, "https://github.com/fabersep/board/blob/main/docs/backups.md");
 
       const byId = new Map(report.checks.map((c) => [c.id, c]));
       assert.equal(byId.get("config")?.status, "pass");
