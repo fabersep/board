@@ -26,13 +26,13 @@ export const PINS: readonly Pin[] = [
     id: "pause",
     summary: "save a checkpoint when stopping halfway",
     defaultOn: true,
-    text: "When you stop work on a FaberSEP Board card before it is finished, and it does not wait for the user's answer: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress.",
+    text: "When you stop work on a FaberSEP Board card before everything on it is finished, also when the user asked for only a part, and it does not wait for the user's answer: save a checkpoint with what is done, checks run or skipped, what remains, the next action and where the code is. Leave the card in in_progress.",
   },
   {
     id: "finish",
     summary: "run checks, save the result, move to in_review",
     defaultOn: true,
-    text: "When the work on a FaberSEP Board card is finished: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests.",
+    text: "When everything a FaberSEP Board card asks for is finished, not only a part of it: run the project's checks. If a required check fails, the work is not finished. Save a checkpoint with the result, link the pull request or other result if it has an address, then move the card to in_review. Do this before you report to the user. Follow the project's own rules on pushing and pull requests.",
   },
   {
     id: "waiting",
