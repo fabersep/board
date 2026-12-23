@@ -1,6 +1,6 @@
 {
   "name": "@fabersep/board",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0",
   "description": "A personal task board for you and your AI agents: hand over a task by its key and continue in any session. CLI and local MCP server.",
   "license": "Apache-2.0",
   "repository": {
@@ -53,14 +53,15 @@
     "docs/mcp.md",
     "docs/provider-interface.md",
     "docs/trust-privacy-cost.md",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "clean": "node -e \"import('node:fs').then(fs => { fs.rmSync('dist', { recursive: true, force: true }); fs.rmSync('dist-test', { recursive: true, force: true }); })\"",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "node scripts/check-node-version.mjs",
-    "test": "npm run build && tsc -p tsconfig.json && node --test \"dist-test/tests/**/*.test.js\"",
+    "test": "npm run build && tsc -p tsconfig.json && node --test \"dist-test/tests/**/*.test.js\" \"tests/**/*.test.mjs\"",
     "check:privacy": "node scripts/privacy-check.mjs",
     "prepack": "npm run build"
   },

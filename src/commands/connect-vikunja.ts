@@ -15,7 +15,7 @@ import {
   type StageMapping,
 } from "../domain/types.js";
 import { getOwnershipBoundaryText, validateStage } from "../domain/validation.js";
-import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
+import { BACKUP_GUIDE_URL } from "../providers/registry.js";
 import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork, VikunjaHttp } from "../providers/vikunja/http.js";
 
 /**
@@ -252,7 +252,7 @@ export async function runVikunjaConnectCommand(
         "Store the API token in user-only credential storage.",
         `Add or update profile "${profileName}" and make it active; other profiles stay unchanged.`,
       ],
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
     };
   }
 
@@ -372,7 +372,7 @@ export async function runVikunjaConnectCommand(
     unmappedStages: CANONICAL_STAGES.filter((s) => stageMapping[s] === undefined),
     unmappedBuckets: buckets.filter((b) => !mappedIds.has(String(b.id))).map((b) => b.title),
     configFile: paths.configFile,
-    backupGuide: `${BACKUP_GUIDE_DOC_PATH}#vikunja`,
+    backupGuide: `${BACKUP_GUIDE_URL}#vikunja`,
     backupNote: VIKUNJA_BACKUP_NOTE,
     ownershipBoundary: getOwnershipBoundaryText("vikunja", me.username),
     boardUrl: `${baseUrl}/projects/${project.id}/${view.id}`,

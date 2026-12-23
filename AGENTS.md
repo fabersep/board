@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, public GitHub repository, not published to npm yet).
+Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, public GitHub repository).
 
 ## Project
 
@@ -20,5 +20,6 @@ FaberSEP Board is a standalone personal task board for developers and their chos
 
 ## Working here
 
+- Pull request titles follow Conventional Commits. release-please owns the version and `CHANGELOG.md`; never edit them by hand (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 - Keep all repository files, commit messages, and code comments in English.
 - Follow FaberSEP documentation rules (`fabersep/spec` `rules/documentation-rules.md`): no internal code identifiers (class/variable/private function names) in PRDs or BDDs — public CLI commands, HTTP endpoints, and MCP tool names are permitted as user-facing touchpoints; atomic `AC-XX` scenarios; zero unresolved placeholders.

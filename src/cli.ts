@@ -3,6 +3,16 @@ import { parseArgs } from "node:util";
 import { formatDoctorHuman, runDoctorCommand } from "./commands/doctor.js";
 import { runGuidedInit } from "./commands/init-guide.js";
 import { formatInitHuman, runInitCommand } from "./commands/init.js";
+import {
+  applySetupPins,
+  formatPinOutcomes,
+  formatPinsChange,
+  formatPinsList,
+  pinsFailed,
+  planSetupPins,
+  runPinsChange,
+  runPinsList,
+} from "./commands/pins.js";
 import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
 import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork } from "./providers/vikunja/http.js";
 import { formatProvisionHuman, runProvisionCommand, type ProvisionPlan } from "./provisioning/orchestrator.js";
@@ -33,6 +43,7 @@ import {
   runTransferCommand,
 } from "./commands/tasks.js";
 import { BoardError, getErrorMessage, isBoardError } from "./domain/errors.js";
+import type { PinOutcome } from "./pins/files.js";
 import { formatRegistrations, MCP_CLIENTS, parseMcpClient, registerMcpClients, type ClientRegistration } from "./mcp/clients.js";
 import { reserveStdoutForProtocol, runMcpServer } from "./mcp/server.js";
 import { collectEnvSecrets, redactText } from "./domain/redact.js";
@@ -45,12 +56,12 @@ import {
   validateStage,
   validateStageFilter,
 } from "./domain/validation.js";
+import { PACKAGE_VERSION } from "./version.js";
 
 /**
  * Thin CLI entrypoint for `faber-board` (ARCH-02, ERR-04, SEC-05).
  */
 
-const PACKAGE_VERSION = "0.1.0-alpha.0";
 const MIN_NODE_MAJOR = 24;
 
 function assertNodeVersion(): void {
@@ -90,6 +101,8 @@ function usage(): string {
     "  faber-board mcp [--profile <name>] [--access <read|write>]   Run the local stdio MCP server",
     `  faber-board mcp register --client <${MCP_CLIENTS.join("|")}>... [--profile <name>] [--access <read|write>] [--preview]`,
     `  faber-board init ... --mcp-client <${MCP_CLIENTS.join("|")}>   Register MCP only in the selected clients`,
+    "  faber-board pins [--repo <path>]             List the workflow pins and their state",
+    "  faber-board pins on|off|reset <pin>...       Turn workflow pins on or off",
     "",
     "Checkpoint options (comment --checkpoint):",
     "  --done <text>          Completed work (required)",
@@ -231,10 +244,28 @@ function initUsage(): string {
     "  --install <native|compose>     Install Vikunja with a qualified local method",
     "  --port <n>                     Choose the loopback port for a new local install",
     `  --mcp-client <${MCP_CLIENTS.join("|")}>  Register a client (repeatable)`,
+    "  --pins <ids|default|all|none>  Set the workflow pins of the named clients (IDs separated by commas)",
     "  --preview                      Show the setup plan without applying it",
     "  --yes                          Confirm an explicit local installation",
     "  --json                         Output structured JSON",
     "  -h, --help                     Show init help",
+  ].join("\n");
+}
+
+function pinsUsage(): string {
+  return [
+    "Usage: faber-board pins [options]",
+    "       faber-board pins on <pin...|default|all> [options]",
+    "       faber-board pins off <pin...|all> [options]",
+    "       faber-board pins reset <pin...|all> --repo <path>",
+    "",
+    "Pins are short rules in the instruction file of an AI tool. They tell agents when to move a card.",
+    "",
+    `  --client <${MCP_CLIENTS.join("|")}>  Only this tool (repeatable; default: every tool that uses Board)`,
+    "  --repo <path>                  Use the AGENTS.md of this repository",
+    "  --preview                      Show the changes without writing them",
+    "  --json                         Output structured JSON",
+    "  -h, --help                     Show this help",
   ].join("\n");
 }
 
@@ -420,6 +451,11 @@ function withRegistrations(human: string, registrations: readonly ClientRegistra
   return [human, "", ...formatRegistrations(registrations).map((line, i) => `${i === 0 ? "MCP clients:   " : "               "}${line}`)].join("\n");
 }
 
+function withPins(human: string, pins: readonly PinOutcome[]): string {
+  if (pins.length === 0) return human;
+  return [human, "", ...formatPinOutcomes(pins).map((line, i) => `${i === 0 ? "Workflow pins: " : "               "}${line}`)].join("\n");
+}
+
 function writeOutput(json: boolean, payload: unknown, humanText: string): void {
   if (json) {
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
@@ -463,6 +499,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         "allow-insecure-http": { type: "boolean" },
         yes: { type: "boolean", default: false },
         "mcp-client": { type: "string", multiple: true },
+        pins: { type: "string" },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
@@ -477,7 +514,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
 
-    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "install", "port", "allow-insecure-http"] as const;
+    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "install", "port", "allow-insecure-http", "pins"] as const;
     if (process.stdin.isTTY && process.stdout.isTTY && !parsed.values.json && !parsed.values.preview
       && !parsed.values.yes && providerFlags.every((flag) => parsed.values[flag] === undefined)) {
       return runGuidedInit({
@@ -486,6 +523,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         ...(parsed.values["mcp-client"] === undefined ? {} : { clients: mcpClients }),
       });
     }
+
+    // Checked and planned before setup writes anything; output without --pins stays as it was.
+    const pinPlans = parsed.values.pins === undefined ? null : await planSetupPins(parsed.values.pins, mcpClients);
+    const writeSetup = async (payload: object, human: string, preview: boolean): Promise<number> => {
+      const pins = pinPlans === null ? null : await applySetupPins(pinPlans, preview);
+      writeOutput(parsed.values.json, pins === null ? payload : { ...payload, pins }, withPins(human, pins ?? []));
+      return pinsFailed(pins ?? []) ? 1 : 0;
+    };
 
     if (provider === "vikunja" && parsed.values.install !== undefined) {
       const mode = parseInstallMode(parsed.values.install);
@@ -509,12 +554,13 @@ export async function runCli(argv: readonly string[]): Promise<number> {
               access: result.plan.access,
               preview: result.status === "preview",
             });
-      writeOutput(
-        parsed.values.json,
-        { ...result, clientRegistrations: registrations },
-        withRegistrations(formatProvisionHuman(result), registrations),
-      );
-      return result.status === "cancelled" ? 1 : 0;
+      const payload = { ...result, clientRegistrations: registrations };
+      const human = withRegistrations(formatProvisionHuman(result), registrations);
+      if (result.status === "cancelled") {
+        writeOutput(parsed.values.json, payload, human);
+        return 1;
+      }
+      return writeSetup(payload, human, result.status === "preview");
     }
 
     if (provider === "vikunja") {
@@ -554,12 +600,11 @@ export async function runCli(argv: readonly string[]): Promise<number> {
               access: result.access,
               preview: result.preview,
             });
-      writeOutput(
-        parsed.values.json,
+      return writeSetup(
         { ...result, clientRegistrations: registrations },
         withRegistrations(formatVikunjaConnectHuman(result), registrations),
+        result.preview,
       );
-      return 0;
     }
 
     const result = await runInitCommand({
@@ -572,8 +617,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ...(mcpClients.length > 0 ? { mcpClients } : {}),
     });
 
-    writeOutput(parsed.values.json, result, formatInitHuman(result));
-    return 0;
+    return writeSetup(result, formatInitHuman(result), result.preview);
   }
 
   if (command === "doctor") {
@@ -599,6 +643,41 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     writeOutput(parsed.values.json, report, formatDoctorHuman(report));
     return report.ok ? 0 : 1;
+  }
+
+  if (command === "pins") {
+    const parsed = parseArgs({
+      args: [...rest],
+      strict: true,
+      allowPositionals: true,
+      options: {
+        client: { type: "string", multiple: true },
+        repo: { type: "string" },
+        preview: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+    });
+    if (parsed.values.help) {
+      process.stdout.write(`${pinsUsage()}\n`);
+      return 0;
+    }
+    const options = {
+      ...(parsed.values.client === undefined ? {} : { clients: parsed.values.client.map(parseMcpClient) }),
+      ...(parsed.values.repo === undefined ? {} : { repo: parsed.values.repo }),
+    };
+    const [action, ...ids] = parsed.positionals;
+    if (action === undefined) {
+      const result = await runPinsList(options);
+      writeOutput(parsed.values.json, result, formatPinsList(result));
+      return 0;
+    }
+    if (action !== "on" && action !== "off" && action !== "reset") {
+      throw new BoardError({ code: "INVALID_ARGUMENT", message: `Unknown pins action "${action}". Use on, off or reset, or no action to list the pins.` });
+    }
+    const result = await runPinsChange(action, ids, { ...options, preview: parsed.values.preview });
+    writeOutput(parsed.values.json, result, formatPinsChange(result));
+    return pinsFailed(result.results) ? 1 : 0;
   }
 
   if (command === "list") {

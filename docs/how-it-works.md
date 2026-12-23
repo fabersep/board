@@ -6,7 +6,7 @@ Board stores nothing in the cloud and runs no agents. It gives your terminal and
 
 1. **You write a card.** `faber-board add`, an agent or the Vikunja page creates it. It gets a key, such as `DEMO-1`.
 2. **You give an agent the key.** "Work on DEMO-1" is enough when the card says what done means. The agent calls `board_show` and gets the description, dependencies, comments, links and the latest checkpoint.
-3. **The agent starts.** Moving the card to `in_progress` assigns it. Board refuses when a card it needs is not done.
+3. **The agent starts.** Moving the card to `in_progress` assigns it. Board refuses when a card it needs is not done. [Workflow pins](guide.md#workflow-pins) tell the agent when to move a card; you can turn them off.
 4. **The agent leaves a checkpoint.** It records what is done, which checks ran, what remains, the next action and where the code is.
 5. **Any session continues.** A new chat, another tool or you read the same card by the same key.
 

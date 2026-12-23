@@ -1,43 +1,52 @@
-# Handoff benchmark
+# Tracking benchmark
 
-**Question.** Can a fresh agent session finish half-done work from the card key alone, and what does it cost in tokens compared with a hand-written handoff note?
+**Question.** When many agent sessions work on the same 100 tasks, does the record stay correct? We compare Board with the same tasks kept in files.
 
-**Short answer.** Yes, as correctly as with the note, but not for fewer tokens. With two words from the user, the card sessions met every requirement. They used 1.9 times the total tokens of the note sessions, mostly repeated cache reads, and cost about a third more.
+**Short answer.** With Board it did, without extra instructions. Files kept a correct record too, but only when every session was given the process rules.
 
 ## Result
 
-Medians per session, 9 sessions per row, 2026-12-22:
+Checks met per chain, out of 13. One chain is nine new sessions. 2026-12-23:
 
-| The session got | Words from the user | Requirements met | Total tokens | New tokens | Turns | Cost |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| The card key (`Do DEMO-4.`) | 2 | 42 of 42 | 340,720 | 22,164 | 10 | $0.0090 |
-| A hand-written note | 130 | 42 of 42 | 182,489 | 18,861 | 7 | $0.0067 |
-| One vague sentence | 8 | 11 of 42 | 178,111 | 16,413 | 7 | $0.0059 |
+| The sessions were told | Board | Markdown files | One JSON file |
+| :--- | ---: | ---: | ---: |
+| Where the tasks are and the stage names (2 chains each) | **13 and 13** | 11 and 11 | 11 and 11 |
+| The full process rules, in every session (1 chain each) | 13 | 13 | 13 |
 
-New tokens are everything except cache reads. All 9 card sessions also saved a new checkpoint.
+Without rules, both kinds of file missed the same two checks in both chains:
 
-Before the counted runs we wrote down when the promise would fail: fewer requirements met than with the note, or more than 25% more total tokens. **The first part held. The second did not:** the card sessions used 87% more.
+- **Half-finished work looked as if it had not started.** The session stopped after the first part, as asked, and left the task in ready.
+- **Finished work was closed without review.** The session set the task to done on its own.
 
-## Why the card costs more
+Everything else was equal: the code, the recorded results, four sessions at the same time, the 94 other tasks and two questions about the list.
 
-A card session takes about three more turns, because it reads the card and writes back to it. Each turn reads the whole session context again, about 30,000 tokens here even for an empty session. These tasks are tiny, so a few extra turns weigh a lot. We expect a smaller share in longer work, but did not measure it.
+**With the same rules, there was no difference.** You can write such rules for your files and give them to every session. Board's setup installs them as [workflow pins](guide.md#workflow-pins).
 
-The note also has a cost this table does not show: someone has to write it, keep it and find it again.
+## Tokens
+
+Board does not promise to save tokens. Average total tokens per session:
+
+| The sessions were told | Board | Markdown files | One JSON file |
+| :--- | ---: | ---: | ---: |
+| Where the tasks are and the stage names | 178,151 | 172,293 | 203,723 |
+| The full process rules | 163,232 | 171,663 | 254,286 |
+
+Most of these are repeated cache reads.
 
 ## Method
 
-- **Tasks:** three small Node.js tasks, stopped halfway: a password reset, an order export and a retry loop. Decisions from the earlier session, such as an expiry limit or a line ending, are only in the handoff. Card and note carry the same facts.
-- **Board:** 15 cards on Local SQLite. The card holds a description and a checkpoint.
-- **Session:** a new copy of the repository and no personal settings. Card sessions were asked to leave a checkpoint; the others were asked to end with a note for the next session.
-- **Score:** a hidden check of four or five requirements per task, run after the session.
-- **Setup:** Claude Code 2.1.353, Claude Haiku 5.5 at low effort, Node.js 24.22.3, Board from the source before 0.1.0. Three runs per task and row, 27 in total, none left out. Cost is what the client reported at list prices.
+- **Project:** 100 tasks with stage, priority, dependencies, description and earlier records, and a small Node.js repository. All three hold the same tasks.
+- **Chain:** do the first part of a task and stop; finish it in a new session; try to start a blocked task; record four results at the same time; then answer which tasks can start and which are in review.
+- **Score:** scripts read the final record, the code and the answers. The agent does not see the checks.
+- **Board:** Local SQLite, with the default pins that setup writes.
+- **Setup:** Claude Code 2.1.353, Claude Haiku 5.5 at low effort, Node.js 24.22.3, Board from the source before 0.1.0.
 
 ## Limits
 
-- One small model, one client, three tiny tasks we wrote ourselves, and few runs. This shows that the handoff works, not how large projects behave.
-- The notes were complete. Real notes are often shorter, and real cards can be incomplete too: a poor card gives a poor handoff.
-- The vague sentence is a check that the tasks need a handoff, not a fair rival. In the reset task it could not know the agreed return format, so it failed every check.
+- One small model, one client, one project that we wrote ourselves, and few chains.
+- The process we score is the one Board's pins describe. A project with another process would score it differently.
+- **Trials before this run changed Board.** In 4 of 6 trial sessions, Board's agent also moved half-finished work on, in its case to review. We made two pin texts clearer, so Board was improved with a step that is scored here.
+- The trials also showed two faults in the benchmark that hurt the files. We fixed both and ran the first row again for all three.
 - Vikunja was not part of this run.
-- Prompt cache use depends on what ran shortly before, so cost varies more than total tokens.
 
-[Raw results](https://github.com/fabersep/board/blob/main/bench/results/2026-12-22-handoff.json) and [how to run it](https://github.com/fabersep/board/tree/main/bench/handoff).
+[Raw results](https://github.com/fabersep/board/blob/main/bench/results/2026-12-23-tracking.json), and [how to run it and what the trials showed](https://github.com/fabersep/board/tree/main/bench/tracking).

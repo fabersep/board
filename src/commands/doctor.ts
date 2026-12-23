@@ -13,11 +13,12 @@ import {
   type ProviderCapabilities,
 } from "../domain/types.js";
 import type { BoardProvider } from "../providers/contract.js";
-import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
+import { BACKUP_GUIDE_URL } from "../providers/registry.js";
 import { unencryptedNetwork } from "../providers/vikunja/http.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
 import { identifyManagedService, matchesManagedProfile } from "../provisioning/connection.js";
 import { loadManagedRecord, type ManagedRecord } from "../provisioning/state.js";
+import { checkPins } from "./pins.js";
 import { createDefaultProvider as createTaskProvider } from "./tasks.js";
 
 /**
@@ -126,7 +127,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       activeProfile: null,
       provider: null,
       access: null,
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       checks,
     };
   }
@@ -143,7 +144,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       activeProfile: null,
       provider: null,
       access: null,
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       checks,
     };
   }
@@ -162,7 +163,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       activeProfile: null,
       provider: null,
       access: null,
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       checks,
     };
   }
@@ -383,6 +384,10 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     });
   }
 
+  // 8. Workflow pins in the AI tools that use Board
+  const pins = await checkPins(options.pathOptions);
+  if (pins !== null) checks.push(pins);
+
   const ok = checks.every((c) => c.status !== "fail");
 
   return {
@@ -391,7 +396,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     provider: profile.provider,
     access: profile.access,
     ...(databasePath !== undefined ? { databasePath } : {}),
-    backupGuide: profile.provider === "vikunja" ? `${BACKUP_GUIDE_DOC_PATH}#vikunja` : BACKUP_GUIDE_DOC_PATH,
+    backupGuide: profile.provider === "vikunja" ? `${BACKUP_GUIDE_URL}#vikunja` : BACKUP_GUIDE_URL,
     checks,
     ...(capabilities !== undefined ? { capabilities } : {}),
   };

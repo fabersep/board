@@ -16,7 +16,7 @@ import { loadBoardConfig, saveBoardConfig } from "../src/config/store.js";
 import type { CheckpointDraft } from "../src/domain/checkpoint.js";
 import { isBoardError } from "../src/domain/errors.js";
 import type { ShowCardResult } from "../src/domain/types.js";
-import { createSqliteBoard, createVikunjaBoard, runCli, type BoardUnderTest } from "./helpers/boards.js";
+import { createSqliteBoard, createVikunjaBoard, runCli, startRecordingProxy, type BoardUnderTest } from "./helpers/boards.js";
 import { McpTestClient } from "./helpers/mcp-client.js";
 import { resolveVikunjaArchive, startDisposableVikunja, type DisposableVikunja } from "./helpers/vikunja.js";
 
@@ -261,6 +261,55 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
     }
   });
 
+  it(`${label}: PIN-33–PIN-37, PIN-61, PIN-62 done needs every dependency done, from any stage and without pins`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    const add = async (title: string) => (await runAddCommand({ title, pathOptions: env })).card.key;
+    const move = (cardKey: string, toStage: "in_review" | "in_progress" | "done" | "cancelled" | "backlog") => runMoveCommand({ cardKey, toStage, pathOptions: env });
+    const needs = (cardKey: string, dependsOnKey: string, action: "add" | "remove" = "add") => runNeedsCommand({ cardKey, dependsOnKey, action, pathOptions: env });
+    const stage = async (cardKey: string) => (await runShowCommand({ cardKey, pathOptions: env })).card.stage;
+    try {
+      const blocker = await add("Blocker");
+      const card = await add("Card");
+      await needs(card, blocker);
+
+      // No instruction file exists in this home, so every pin is off (PIN-35).
+      const viaCli = await runCli(["move", card, "done"], board.home);
+      assert.equal(viaCli.exitCode, 1);
+      assert.ok(viaCli.stderr.includes(blocker) && viaCli.stderr.includes("--remove"), viaCli.stderr);
+      assert.equal(await stage(card), "backlog");
+
+      await move(card, "in_review");
+      const client = await McpTestClient.start(["--access", "write"], board.home.env);
+      try {
+        const refused = await client.call("board_move", { key: card, stage: "done" });
+        assert.equal(refused.isError, true);
+        assert.ok(refused.content[0]!.text.includes(blocker));
+      } finally {
+        await client.close();
+      }
+      assert.equal(await stage(card), "in_review");
+
+      await move(blocker, "cancelled");
+      await assert.rejects(() => move(card, "done"), rejectsWith("CONFLICT", "remove a dependency that no longer applies"));
+
+      await move(blocker, "done");
+      assert.equal((await move(card, "done")).card.stage, "done");
+      await move(blocker, "in_progress");
+      assert.equal(await stage(card), "done");
+
+      const late = await add("Late blocker");
+      await assert.rejects(() => needs(card, late), rejectsWith("CONFLICT", late));
+      assert.deepEqual((await runShowCommand({ cardKey: card, pathOptions: env })).card.dependencies, [blocker]);
+      assert.equal((await needs(card, blocker)).changed, false, "repeating an existing dependency changes nothing");
+      assert.equal((await needs(card, blocker, "remove")).changed, true);
+      await move(late, "done");
+      assert.equal((await needs(card, late)).changed, true);
+    } finally {
+      await board.cleanup();
+    }
+  });
+
   it(`${label}: dependencies are idempotent, reject cycles, keep cancellation blocking and clear on done`, async () => {
     const board = await create();
     const env = { env: board.home.env };
@@ -369,6 +418,37 @@ describe(
       const { assignees } = (await vikunja.api("GET", task, undefined, vikunja.adminToken)).json as { assignees: { id: number }[] };
       for (const { id } of assignees) {
         assert.equal((await vikunja.api("DELETE", `${task}/assignees/${id}`, undefined, vikunja.adminToken)).status, 200);
+      }
+    });
+
+    it("vikunja: PIN-63 a dependency added on the Vikunja page during the write is reported", async () => {
+      assert.ok(vikunja !== null);
+      const server = vikunja;
+      let race: (() => Promise<void>) | null = null;
+      const proxy = await startRecordingProxy(server.baseUrl, {
+        onRequest: async (method, path) => {
+          if (race === null || method !== "POST" || !/\/buckets\/\d+\/tasks$/.test(path)) return;
+          const add = race;
+          race = null;
+          await add();
+        },
+      });
+      const board = await createVikunjaBoard({ ...server, baseUrl: proxy.url });
+      const env = { env: board.home.env };
+      try {
+        const blocker = (await runAddCommand({ title: "Open", pathOptions: env })).card.key;
+        const card = (await runAddCommand({ title: "Closing", pathOptions: env })).card.key;
+        const id = (key: string) => Number(key.slice(key.lastIndexOf("-") + 1));
+        race = async () => {
+          const added = await server.api("PUT", `/tasks/${id(card)}/relations`, { other_task_id: id(blocker), relation_kind: "blocked" }, server.adminToken);
+          assert.equal(added.status, 201, JSON.stringify(added.json));
+        };
+        const moved = await runMoveCommand({ cardKey: card, toStage: "done", pathOptions: env });
+        const warning = moved.warnings.find((entry) => entry.code === "DEPENDENCY_CONFLICT");
+        assert.ok(warning?.message.includes(blocker), JSON.stringify(moved.warnings));
+      } finally {
+        await board.cleanup();
+        await proxy.close();
       }
     });
   },

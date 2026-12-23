@@ -8,7 +8,7 @@ import type { InstallMode } from "../provisioning/types.js";
  * Only qualified installation or connection modes are offered.
  */
 
-export const BACKUP_GUIDE_DOC_PATH = "docs/backups.md";
+export const BACKUP_GUIDE_URL = "https://github.com/fabersep/board/blob/main/docs/backups.md";
 
 /**
  * An installation mode is offered only when its method ships in this release and is
@@ -40,7 +40,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     ],
     prerequisites: ["Node.js 24 or newer (no server, Docker, or account required)"],
     limits: [
-      "Single-machine private database; use the SQLite shell snapshot procedure in docs/backups.md for backups.",
+      `Single-machine private database; for backups, use the SQLite shell snapshot procedure in ${BACKUP_GUIDE_URL}.`,
       "Ownership follows the configured local profile identity.",
     ],
   },

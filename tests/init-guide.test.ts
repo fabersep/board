@@ -118,7 +118,7 @@ it("AC-148, AC-149, AC-169, AC-170: cancelling or declining writes nothing and r
     const home = await createDisposableHome();
     try {
       const result = await runGuide(home, [
-        ["Where should", "\r"], ["MCP clients to connect", `${DOWN} \r`], ["Apply this setup?", answer],
+        ["Where should", "\r"], ["MCP clients to connect", `${DOWN} \r`], ["Pins to turn on", "\r"], ["Apply this setup?", answer],
       ], ["--profile", "test", "--access", "write"]);
       assert.equal(result.status, 1, result.output);
       assert.equal(result.output.match(/Setup cancelled/g)?.length, 1);
@@ -153,6 +153,117 @@ it("AC-164, AC-168, AC-175, AC-176, AC-182: a selected client can fail without l
   }
 });
 
+const claudePins = (home: DisposableHome) => path.join(home.rootDir, ".claude", "CLAUDE.md");
+const codexPins = (home: DisposableHome) => path.join(home.rootDir, ".codex", "AGENTS.md");
+const pinIds = async (file: string) => [...(await fs.readFile(file, "utf8").catch(() => "")).matchAll(/^- \[([a-z-]+)\]/gm)].map((match) => match[1]);
+/** The marked entries of the pins screen as it was first drawn. */
+const drawnPins = (output: string, mark: string) => {
+  const screen = output.slice(output.indexOf("Pins to turn on"), output.indexOf("move · Space toggle · A all or none"));
+  return [...screen.matchAll(/\[(.)\] ([a-z-]+)/g)].filter((match) => match[1] === mark).map((match) => match[2]);
+};
+const setupFlags = (access: string, ...clients: string[]) => ["--profile", "test", "--access", access, ...clients.flatMap((client) => ["--mcp-client", client])];
+const SIX = ["start", "pause", "finish", "waiting", "close", "epic"];
+const board = (home: DisposableHome, ...args: string[]) => promisify(execFile)(process.execPath, [path.resolve("dist/cli.js"), ...args], { cwd: home.rootDir, env: home.env });
+
+async function withHome(run: (home: DisposableHome) => Promise<void>): Promise<void> {
+  const home = await createDisposableHome();
+  try {
+    await run(home);
+  } finally {
+    await home.cleanup();
+  }
+}
+
+it("PIN-15, PIN-20: a new tool with write access starts with the six default pins; declining writes nothing", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    const steps: Step[] = [["Where should", "\r"], ["Pins to turn on", "\r"]];
+    const declined = await runGuide(home, [...steps, ["Apply this setup?", "\r"]], setupFlags("write", "claude-code"));
+    assert.equal(declined.status, 1, declined.output);
+    assert.deepEqual(drawnPins(declined.output, "x"), SIX);
+    assert.match(declined.output, /Workflow pins +Claude Code: start, pause, finish, waiting, close, epic +\S+CLAUDE\.md/);
+    assert.deepEqual(await fs.readdir(home.rootDir), []);
+
+    const applied = await runGuide(home, [...steps, APPLY], setupFlags("write", "claude-code"));
+    assert.equal(applied.status, 0, applied.output);
+    assert.deepEqual(await pinIds(claudePins(home)), SIX);
+  });
+});
+
+it("PIN-16, PIN-55: clearing all writes no block, and a repeated setup keeps everything off", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    const cleared = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", "aa\r"], APPLY], setupFlags("write", "claude-code", "codex"));
+    assert.equal(cleared.status, 0, cleared.output);
+    const repeated = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", "\r"], APPLY], setupFlags("write", "claude-code"));
+    assert.equal(repeated.status, 0, repeated.output);
+    assert.deepEqual(drawnPins(repeated.output, "x"), []);
+    for (const file of [claudePins(home), codexPins(home)]) await assert.rejects(() => fs.access(file));
+  });
+});
+
+it("PIN-17: read access selects nothing and says why", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    const result = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", "\r"], APPLY], setupFlags("read", "claude-code"));
+    assert.equal(result.status, 0, result.output);
+    assert.deepEqual(drawnPins(result.output, "x"), []);
+    assert.match(result.output, /Agents cannot move cards with read access/);
+    await assert.rejects(() => fs.access(claudePins(home)));
+  });
+});
+
+it("PIN-18, PIN-56: tools that differ keep their own setting until the pin is changed", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    await board(home, "init", "--access", "write", "--profile", "test", "--mcp-client", "claude-code", "--mcp-client", "codex", "--pins", "default");
+    await board(home, "pins", "off", "close", "--client", "codex");
+    await board(home, "pins", "on", "next", "--client", "codex");
+    const files = [claudePins(home), codexPins(home)] as const;
+    const before = await Promise.all(files.map((file) => fs.readFile(file, "utf8")));
+
+    const flags = setupFlags("write", "claude-code", "codex");
+    const untouched = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", "\r"], APPLY], flags);
+    assert.equal(untouched.status, 0, untouched.output);
+    assert.deepEqual(drawnPins(untouched.output, "~"), ["close", "next"]);
+    assert.match(untouched.output, /close .*\(now on only in Claude Code\)/);
+    assert.deepEqual(await Promise.all(files.map((file) => fs.readFile(file, "utf8"))), before);
+
+    const changed = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", `${DOWN.repeat(4)} \r`], APPLY], flags);
+    assert.equal(changed.status, 0, changed.output);
+    assert.deepEqual(await pinIds(files[0]), SIX);
+    assert.deepEqual(await pinIds(files[1]), [...SIX, "next"]);
+  });
+});
+
+it("PIN-19: without an AI tool the pins screen does not appear", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    const result = await runGuide(home, [["Where should", "\r"], ["MCP clients to connect", "\r"], APPLY], setupFlags("write"));
+    assert.equal(result.status, 0, result.output);
+    assert.ok(!result.output.includes("Pins to turn on"));
+  });
+});
+
+it("PIN-13, PIN-14: guided setup finishes the other tool and fails for a damaged block", { skip: noPty }, async () => {
+  await withHome(async (home) => {
+    const damaged = "<!-- faber-board:pins:start -->\n";
+    await fs.mkdir(path.dirname(codexPins(home)));
+    await fs.writeFile(codexPins(home), damaged);
+    const result = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", "\r"], APPLY], setupFlags("write", "claude-code", "codex"));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Pins: failed for Codex\.[^]*damaged[^]*--client codex/);
+    assert.deepEqual(await pinIds(claudePins(home)), SIX);
+    assert.equal(await fs.readFile(codexPins(home), "utf8"), damaged);
+  });
+});
+
+it("PIN-14: when registration fails, the retry command keeps the chosen pins", { skip: noPty || (process.getuid?.() === 0 ? "root ignores file modes" : false) }, async () => {
+  await withHome(async (home) => {
+    const configDir = path.join(home.rootDir, ".codex");
+    await fs.mkdir(configDir, { mode: 0o500 });
+    const result = await runGuide(home, [["Where should", "\r"], ["Pins to turn on", `aa${UP.repeat(2)} \r`], APPLY], setupFlags("write", "codex"));
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /After registering it, run: faber-board pins on next --client codex/);
+    assert.deepEqual(await fs.readdir(configDir), []);
+  });
+});
+
 it("AC-154: init help lists all setup flags without starting setup", async () => {
   const home = await createDisposableHome();
   try {
@@ -161,7 +272,7 @@ it("AC-154: init help lists all setup flags without starting setup", async () =>
     });
     assert.match(stdout, /^Usage: faber-board init/);
     for (const flag of ["provider", "profile", "access", "project", "identity", "url", "view", "project-key",
-      "map", "install", "port", "allow-insecure-http", "mcp-client", "preview", "yes", "json", "help"]) {
+      "map", "install", "port", "allow-insecure-http", "mcp-client", "pins", "preview", "yes", "json", "help"]) {
       assert.ok(stdout.includes(`--${flag}`), `missing --${flag}`);
     }
     assert.deepEqual(await fs.readdir(home.rootDir), []);
@@ -550,7 +661,7 @@ it("AC-192, AC-193, AC-194: keys choose the provider and toggle clients", { skip
   try {
     const result = await runGuide(home, [
       ["Where should", `${DOWN}${UP}\r`], ["Profile name", "\r"], ["Access", `${DOWN}\r`],
-      ["MCP clients to connect", ` ${DOWN}${DOWN} \r`], ["Apply this setup?", "\r"],
+      ["MCP clients to connect", ` ${DOWN}${DOWN} \r`], ["Pins to turn on", "\r"], ["Apply this setup?", "\r"],
     ]);
     assert.equal(result.status, 1, result.output);
     const first = result.output.slice(result.output.indexOf("Where should"), result.output.indexOf("↑↓"));
@@ -891,7 +1002,7 @@ it("AC-238, AC-239: nothing is written without a change or after cancelling", { 
     for (const answer of ["\r", "\u0003"]) {
       const result = await guideAndCheckTokens(home, [
         openOnly, pick("review", "clients"), ["MCP clients to connect", " \r"], pick("clients", "mapping"),
-        ...changeReady.slice(1), ["Apply this setup?", answer],
+        ...changeReady.slice(1), ["Pins to turn on", "\r"], ["Apply this setup?", answer],
       ]);
       assert.match(result.output, /MCP client +Claude Code/);
       assert.equal(result.status, 1, result.output);
@@ -969,7 +1080,7 @@ it("AC-242: a board switched during the review stops a change and a client regis
         ? [pick("review", "clients"), ["MCP clients to connect", " \r"], pick("clients", "review")]
         : changeReady;
       const result = await guideAndCheckTokens(home, [
-        openOnly, ...edit, ["Apply this setup?", `${DOWN}\r`, saved.locations.configFile, changed],
+        openOnly, ...edit, ...(clientsOnly ? [["Pins to turn on", "\r"] as const] : []), ["Apply this setup?", `${DOWN}\r`, saved.locations.configFile, changed],
       ]);
       assert.notEqual(result.status, 0, result.output);
       assert.match(result.output, /setup plan changed/);
