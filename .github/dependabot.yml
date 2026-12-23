@@ -12,3 +12,8 @@ updates:
       interval: weekly
     commit-message:
       prefix: chore
+    ignore:
+      # Keep the types at the oldest Node.js version Board supports (package.json, engines),
+      # so the compiler refuses an API that this version does not have.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
