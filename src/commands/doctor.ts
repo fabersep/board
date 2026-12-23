@@ -13,7 +13,7 @@ import {
   type ProviderCapabilities,
 } from "../domain/types.js";
 import type { BoardProvider } from "../providers/contract.js";
-import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
+import { BACKUP_GUIDE_URL } from "../providers/registry.js";
 import { unencryptedNetwork } from "../providers/vikunja/http.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
 import { identifyManagedService, matchesManagedProfile } from "../provisioning/connection.js";
@@ -127,7 +127,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       activeProfile: null,
       provider: null,
       access: null,
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       checks,
     };
   }
@@ -144,7 +144,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       activeProfile: null,
       provider: null,
       access: null,
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       checks,
     };
   }
@@ -163,7 +163,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
       activeProfile: null,
       provider: null,
       access: null,
-      backupGuide: BACKUP_GUIDE_DOC_PATH,
+      backupGuide: BACKUP_GUIDE_URL,
       checks,
     };
   }
@@ -396,7 +396,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     provider: profile.provider,
     access: profile.access,
     ...(databasePath !== undefined ? { databasePath } : {}),
-    backupGuide: profile.provider === "vikunja" ? `${BACKUP_GUIDE_DOC_PATH}#vikunja` : BACKUP_GUIDE_DOC_PATH,
+    backupGuide: profile.provider === "vikunja" ? `${BACKUP_GUIDE_URL}#vikunja` : BACKUP_GUIDE_URL,
     checks,
     ...(capabilities !== undefined ? { capabilities } : {}),
   };

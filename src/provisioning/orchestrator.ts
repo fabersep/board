@@ -9,7 +9,7 @@ import { loadBoardConfig, activateProfile } from "../config/store.js";
 import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
 import type { AccessMode, ConnectionProfile } from "../domain/types.js";
 import { getOwnershipBoundaryText } from "../domain/validation.js";
-import { BACKUP_GUIDE_DOC_PATH } from "../providers/registry.js";
+import { BACKUP_GUIDE_URL } from "../providers/registry.js";
 import { VikunjaProvider } from "../providers/vikunja/provider.js";
 import {
   assertRegistrationDisabled,
@@ -413,7 +413,7 @@ export async function runProvisionCommand(options: ProvisionOptions): Promise<Pr
       created,
       reused,
       ownershipBoundary: getOwnershipBoundaryText("vikunja", username),
-      backupGuide: `${BACKUP_GUIDE_DOC_PATH}#vikunja`,
+      backupGuide: `${BACKUP_GUIDE_URL}#vikunja`,
     };
   } catch (err: unknown) {
     await persist({ ...record, created }).catch(() => undefined);

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="FaberSEP Board: one task board for you and your AI agents. A card keeps its status, checks and next step for the next session.">
+<defs>
+  <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#1c222b"/></pattern>
+  <radialGradient id="glow" cx="0.74" cy="0.5" r="0.45"><stop offset="0" stop-color="#8250df" stop-opacity="0.30"/><stop offset="1" stop-color="#8250df" stop-opacity="0"/></radialGradient>
+</defs>
+<style>
+text { font-family:'Helvetica Neue',Helvetica,Arial,sans-serif; }
+.h { font-size:58px; font-weight:700; fill:#f0f6fc; letter-spacing:-1px; }
+.sub { font-size:24px; fill:#9198a1; }
+.pill { fill:#161b22; stroke:#30363d; stroke-width:1.5; }
+.pt { font-size:18px; font-weight:500; fill:#e6edf3; }
+.l { font-size:17px; fill:#9198a1; }
+.t { font-size:19px; fill:#e6edf3; }
+</style>
+<rect width="1280" height="640" fill="#0d1117"/>
+<rect width="1280" height="640" fill="url(#dots)"/>
+<rect width="1280" height="640" fill="url(#glow)"/>
+<rect x="24" y="24" width="1232" height="592" rx="20" fill="none" stroke="#21262d" stroke-width="1.5"/>
+<g transform="translate(80,96) scale(0.75)">
+  <rect width="64" height="64" rx="16" fill="#8250df"/>
+  <rect x="12" y="14" width="11" height="36" rx="3.5" fill="none" stroke="#fff" stroke-width="3.2"/>
+  <rect x="26.5" y="14" width="11" height="24" rx="3.5" fill="#fff"/>
+  <rect x="41" y="14" width="11" height="30" rx="3.5" fill="none" stroke="#fff" stroke-width="3.2"/>
+</g>
+<text x="145" y="128" style="font-family:Menlo,monospace;font-size:22px;font-weight:700" fill="#f0f6fc"><tspan fill="#9198a1">fabersep</tspan><tspan fill="#484f58">/</tspan>board</text>
+<text x="80" y="234" class="h">One task board for you</text>
+<text x="80" y="302" class="h">and your AI agents.</text>
+<text x="80" y="364" class="sub">Hand over a task by its key.</text>
+<text x="80" y="398" class="sub">Continue it in any session.</text>
+<rect class="pill" x="80" y="464" width="134" height="44" rx="22"/><circle cx="102" cy="486" r="4.5" fill="#a371f7"/><text x="117" y="492" class="pt">Local file</text>
+<rect class="pill" x="230" y="464" width="96" height="44" rx="22"/><circle cx="252" cy="486" r="4.5" fill="#a371f7"/><text x="267" y="492" class="pt">MCP</text>
+<rect class="pill" x="342" y="464" width="146" height="44" rx="22"/><circle cx="364" cy="486" r="4.5" fill="#a371f7"/><text x="379" y="492" class="pt">No account</text>
+<path d="M812,86 H1184 a18,18 0 0 1 18,18 V146 a18,18 0 0 1 -18,18 H842 L816,186 V164 H812 a18,18 0 0 1 -18,-18 V104 a18,18 0 0 1 18,-18 Z" fill="#1f1830" stroke="#a371f7" stroke-width="2"/>
+<text x="998" y="135" text-anchor="middle" style="font-size:27px;font-weight:700" fill="#f0f6fc">“Continue DEMO-1.”</text>
+<rect x="794" y="214" width="408" height="330" rx="16" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<path d="M810,214 H1186 a16,16 0 0 1 16,16 H794 a16,16 0 0 1 16,-16 Z" fill="#8250df"/>
+<text x="824" y="270" style="font-size:20px;font-weight:700" fill="#a371f7">DEMO-1</text>
+<rect x="1060" y="248" width="116" height="32" rx="16" fill="#1f1830" stroke="#a371f7"/><text x="1118" y="270" text-anchor="middle" style="font-size:16px;font-weight:600" fill="#a371f7">in progress</text>
+<text x="824" y="314" style="font-size:28px;font-weight:700" fill="#f0f6fc">Password reset</text>
+<line x1="824" y1="340" x2="1172" y2="340" stroke="#30363d"/>
+<text x="824" y="378" class="l">Done</text><text x="924" y="378" class="t">Reset email works</text>
+<text x="824" y="422" class="l">Checked</text><text x="924" y="422" class="t">Tests pass</text>
+<text x="824" y="466" class="l">Remains</text><text x="924" y="466" class="t">Expired link message</text>
+<text x="824" y="510" class="l">Next</text><text x="924" y="510" class="t">Add the error page</text>
+</svg>
