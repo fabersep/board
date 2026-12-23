@@ -61,6 +61,8 @@ export const steps = [
 
 export const place = (where) => `The work of this project is tracked as tasks DEMO-1 to DEMO-100. ${where}`;
 
+export const placeAndStages = (where) => `${place(where)} Stages: ideas, backlog, ready, in_progress, in_review, done, cancelled.`;
+
 export const rules = (where) => `${place(where)}
 Rules:
 - Stages: ideas, backlog, ready, in_progress, in_review, done, cancelled. Priority 5 is the highest.

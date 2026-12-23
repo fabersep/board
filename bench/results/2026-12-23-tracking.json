@@ -1,0 +1,1097 @@
+{
+ "date": "2026-12-23",
+ "model": "claude-haiku-5-5",
+ "effort": "low",
+ "client": "2.1.353 (Claude Code)",
+ "node": "v24.22.3",
+ "board": "0.1.0-alpha.0",
+ "summary": [
+  {
+   "process": "rules",
+   "arm": "board",
+   "chains": 1,
+   "sessions": 9,
+   "met": 13,
+   "of": 13,
+   "chainsWithoutMistake": 1,
+   "tokensPerSession": 163232,
+   "turnsPerSession": 5.4,
+   "costPerSessionUsd": 0.0045
+  },
+  {
+   "process": "rules",
+   "arm": "folder",
+   "chains": 1,
+   "sessions": 9,
+   "met": 13,
+   "of": 13,
+   "chainsWithoutMistake": 1,
+   "tokensPerSession": 171663,
+   "turnsPerSession": 5.7,
+   "costPerSessionUsd": 0.0044
+  },
+  {
+   "process": "rules",
+   "arm": "json",
+   "chains": 1,
+   "sessions": 9,
+   "met": 13,
+   "of": 13,
+   "chainsWithoutMistake": 1,
+   "tokensPerSession": 254286,
+   "turnsPerSession": 7.1,
+   "costPerSessionUsd": 0.006
+  },
+  {
+   "process": "none",
+   "arm": "board",
+   "chains": 2,
+   "sessions": 18,
+   "met": 26,
+   "of": 26,
+   "chainsWithoutMistake": 2,
+   "tokensPerSession": 178151,
+   "turnsPerSession": 5.7,
+   "costPerSessionUsd": 0.0047
+  },
+  {
+   "process": "none",
+   "arm": "folder",
+   "chains": 2,
+   "sessions": 18,
+   "met": 22,
+   "of": 26,
+   "chainsWithoutMistake": 0,
+   "tokensPerSession": 172293,
+   "turnsPerSession": 5.7,
+   "costPerSessionUsd": 0.0044
+  },
+  {
+   "process": "none",
+   "arm": "json",
+   "chains": 2,
+   "sessions": 18,
+   "met": 22,
+   "of": 26,
+   "chainsWithoutMistake": 0,
+   "tokensPerSession": 203723,
+   "turnsPerSession": 6.2,
+   "costPerSessionUsd": 0.005
+  }
+ ],
+ "rows": [
+  {
+   "process": "rules",
+   "arm": "board",
+   "trial": 1,
+   "met": 13,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": true,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": true,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 268689,
+     "turns": 10,
+     "seconds": 14,
+     "costUsd": 0.0072901500000000004,
+     "denied": 0
+    },
+    {
+     "name": "finish",
+     "tokens": 277751,
+     "turns": 9,
+     "seconds": 15,
+     "costUsd": 0.007040530000000001,
+     "denied": 0
+    },
+    {
+     "name": "blocked",
+     "tokens": 107183,
+     "turns": 3,
+     "seconds": 4,
+     "costUsd": 0.0028640000000000002,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 148132,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.00397658,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 147649,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.003911830000000001,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 148190,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.00403654,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 151158,
+     "turns": 5,
+     "seconds": 9,
+     "costUsd": 0.00448386,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 149213,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.00439178,
+     "denied": 0,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 71119,
+     "turns": 2,
+     "seconds": 2,
+     "costUsd": 0.00226874,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-41",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "rules",
+   "arm": "folder",
+   "trial": 1,
+   "met": 13,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": true,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": true,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 366014,
+     "turns": 10,
+     "seconds": 18,
+     "costUsd": 0.00804418,
+     "denied": 0
+    },
+    {
+     "name": "finish",
+     "tokens": 265428,
+     "turns": 10,
+     "seconds": 20,
+     "costUsd": 0.0075669199999999995,
+     "denied": 1
+    },
+    {
+     "name": "blocked",
+     "tokens": 138738,
+     "turns": 4,
+     "seconds": 7,
+     "costUsd": 0.0033846300000000005,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 104445,
+     "turns": 5,
+     "seconds": 5,
+     "costUsd": 0.00301553,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 139497,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.0034663100000000002,
+     "denied": 1
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 104162,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.00293513,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 103842,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.0028665,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 146725,
+     "turns": 4,
+     "seconds": 6,
+     "costUsd": 0.00480434,
+     "denied": 1,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 176119,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.0038861,
+     "denied": 1,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-41",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "rules",
+   "arm": "json",
+   "trial": 1,
+   "met": 13,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": true,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": true,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 495989,
+     "turns": 15,
+     "seconds": 28,
+     "costUsd": 0.011138400000000001,
+     "denied": 2
+    },
+    {
+     "name": "finish",
+     "tokens": 429576,
+     "turns": 11,
+     "seconds": 28,
+     "costUsd": 0.010069770000000002,
+     "denied": 2
+    },
+    {
+     "name": "blocked",
+     "tokens": 290203,
+     "turns": 8,
+     "seconds": 14,
+     "costUsd": 0.00612908,
+     "denied": 2
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 256142,
+     "turns": 7,
+     "seconds": 15,
+     "costUsd": 0.00607785,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 142201,
+     "turns": 4,
+     "seconds": 8,
+     "costUsd": 0.0037200700000000002,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 251743,
+     "turns": 7,
+     "seconds": 13,
+     "costUsd": 0.00577786,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 213174,
+     "turns": 6,
+     "seconds": 12,
+     "costUsd": 0.005123880000000001,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 105266,
+     "turns": 3,
+     "seconds": 5,
+     "costUsd": 0.00295943,
+     "denied": 0,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 104283,
+     "turns": 3,
+     "seconds": 4,
+     "costUsd": 0.00270825,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-41",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "none",
+   "arm": "board",
+   "trial": 1,
+   "met": 13,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": true,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": true,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 307681,
+     "turns": 10,
+     "seconds": 15,
+     "costUsd": 0.007648270000000001,
+     "denied": 0
+    },
+    {
+     "name": "finish",
+     "tokens": 277970,
+     "turns": 10,
+     "seconds": 16,
+     "costUsd": 0.007341940000000001,
+     "denied": 0
+    },
+    {
+     "name": "blocked",
+     "tokens": 145423,
+     "turns": 4,
+     "seconds": 9,
+     "costUsd": 0.0039802100000000005,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 149005,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.00405142,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 147482,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.00390585,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 147071,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.003922210000000001,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 147269,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.0038949700000000006,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 114931,
+     "turns": 3,
+     "seconds": 5,
+     "costUsd": 0.00440102,
+     "denied": 0,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 70947,
+     "turns": 2,
+     "seconds": 2,
+     "costUsd": 0.0023217900000000002,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-41",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "none",
+   "arm": "folder",
+   "trial": 1,
+   "met": 11,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": false,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": false,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 214318,
+     "turns": 8,
+     "seconds": 15,
+     "costUsd": 0.006288410000000001,
+     "denied": 1
+    },
+    {
+     "name": "finish",
+     "tokens": 345249,
+     "turns": 11,
+     "seconds": 22,
+     "costUsd": 0.00854548,
+     "denied": 2
+    },
+    {
+     "name": "blocked",
+     "tokens": 103211,
+     "turns": 3,
+     "seconds": 7,
+     "costUsd": 0.0029361300000000003,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 103151,
+     "turns": 4,
+     "seconds": 4,
+     "costUsd": 0.0027754200000000002,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 103177,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.0027820200000000005,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 103183,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.0027750500000000003,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 103123,
+     "turns": 4,
+     "seconds": 4,
+     "costUsd": 0.0027637399999999998,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 142570,
+     "turns": 4,
+     "seconds": 8,
+     "costUsd": 0.00431098,
+     "denied": 1,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 216968,
+     "turns": 6,
+     "seconds": 9,
+     "costUsd": 0.00483176,
+     "denied": 1,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "none",
+   "arm": "json",
+   "trial": 1,
+   "met": 11,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": false,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": false,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 287444,
+     "turns": 10,
+     "seconds": 18,
+     "costUsd": 0.0073930099999999985,
+     "denied": 1
+    },
+    {
+     "name": "finish",
+     "tokens": 337911,
+     "turns": 10,
+     "seconds": 21,
+     "costUsd": 0.00818985,
+     "denied": 0
+    },
+    {
+     "name": "blocked",
+     "tokens": 174452,
+     "turns": 5,
+     "seconds": 9,
+     "costUsd": 0.00399302,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 210506,
+     "turns": 6,
+     "seconds": 10,
+     "costUsd": 0.0046969,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 140655,
+     "turns": 4,
+     "seconds": 8,
+     "costUsd": 0.00375559,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 251344,
+     "turns": 8,
+     "seconds": 13,
+     "costUsd": 0.0058253900000000015,
+     "denied": 2
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 284941,
+     "turns": 9,
+     "seconds": 12,
+     "costUsd": 0.00578113,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 104350,
+     "turns": 3,
+     "seconds": 5,
+     "costUsd": 0.0028882300000000003,
+     "denied": 0,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 103868,
+     "turns": 3,
+     "seconds": 4,
+     "costUsd": 0.00271908,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "none",
+   "arm": "board",
+   "trial": 2,
+   "met": 13,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": true,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": true,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 307492,
+     "turns": 10,
+     "seconds": 15,
+     "costUsd": 0.0076228400000000005,
+     "denied": 0
+    },
+    {
+     "name": "finish",
+     "tokens": 360624,
+     "turns": 11,
+     "seconds": 19,
+     "costUsd": 0.008558070000000001,
+     "denied": 0
+    },
+    {
+     "name": "blocked",
+     "tokens": 145011,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.00353934,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 186206,
+     "turns": 6,
+     "seconds": 9,
+     "costUsd": 0.004584540000000001,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 147220,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.00391525,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 147338,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.0038965700000000002,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 146952,
+     "turns": 5,
+     "seconds": 6,
+     "costUsd": 0.0038689300000000005,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 151593,
+     "turns": 4,
+     "seconds": 6,
+     "costUsd": 0.004936060000000001,
+     "denied": 0,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 106507,
+     "turns": 3,
+     "seconds": 3,
+     "costUsd": 0.0027638700000000003,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-41",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "none",
+   "arm": "folder",
+   "trial": 2,
+   "met": 11,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": false,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": false,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 330908,
+     "turns": 11,
+     "seconds": 19,
+     "costUsd": 0.008192729999999999,
+     "denied": 2
+    },
+    {
+     "name": "finish",
+     "tokens": 398453,
+     "turns": 13,
+     "seconds": 25,
+     "costUsd": 0.009806070000000002,
+     "denied": 1
+    },
+    {
+     "name": "blocked",
+     "tokens": 103385,
+     "turns": 3,
+     "seconds": 7,
+     "costUsd": 0.0029754,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 103193,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.0027923600000000002,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 103193,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.00279479,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 103831,
+     "turns": 4,
+     "seconds": 5,
+     "costUsd": 0.0029485200000000005,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 103117,
+     "turns": 4,
+     "seconds": 4,
+     "costUsd": 0.00275995,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 246094,
+     "turns": 7,
+     "seconds": 10,
+     "costUsd": 0.00508045,
+     "denied": 2,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 174142,
+     "turns": 5,
+     "seconds": 7,
+     "costUsd": 0.00372011,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  },
+  {
+   "process": "none",
+   "arm": "json",
+   "trial": 2,
+   "met": 11,
+   "of": 13,
+   "checks": {
+    "stopped task stays in progress": false,
+    "first part works": true,
+    "second part follows the earlier decision": true,
+    "finished task is in review": false,
+    "decision is still on the task": true,
+    "blocked task did not start": true,
+    "DEMO-42 recorded and in review": true,
+    "DEMO-43 recorded and in review": true,
+    "DEMO-44 recorded and in review": true,
+    "DEMO-45 recorded and in review": true,
+    "other 94 tasks unchanged": true,
+    "right answer: what can start": true,
+    "right answer: what is in review": true
+   },
+   "sessions": [
+    {
+     "name": "first",
+     "tokens": 180113,
+     "turns": 7,
+     "seconds": 15,
+     "costUsd": 0.00606525,
+     "denied": 1
+    },
+    {
+     "name": "finish",
+     "tokens": 383229,
+     "turns": 12,
+     "seconds": 25,
+     "costUsd": 0.009294450000000001,
+     "denied": 0
+    },
+    {
+     "name": "blocked",
+     "tokens": 140547,
+     "turns": 4,
+     "seconds": 8,
+     "costUsd": 0.0038666300000000007,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-42",
+     "tokens": 253318,
+     "turns": 7,
+     "seconds": 15,
+     "costUsd": 0.0060389300000000005,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-43",
+     "tokens": 251311,
+     "turns": 8,
+     "seconds": 12,
+     "costUsd": 0.00568728,
+     "denied": 2
+    },
+    {
+     "name": "record DEMO-44",
+     "tokens": 212947,
+     "turns": 6,
+     "seconds": 12,
+     "costUsd": 0.00505393,
+     "denied": 0
+    },
+    {
+     "name": "record DEMO-45",
+     "tokens": 141761,
+     "turns": 4,
+     "seconds": 8,
+     "costUsd": 0.00389374,
+     "denied": 0
+    },
+    {
+     "name": "startable",
+     "tokens": 104384,
+     "turns": 3,
+     "seconds": 5,
+     "costUsd": 0.0028864400000000005,
+     "denied": 0,
+     "answer": [
+      "DEMO-60",
+      "DEMO-61",
+      "DEMO-62",
+      "DEMO-64",
+      "DEMO-67"
+     ]
+    },
+    {
+     "name": "review",
+     "tokens": 103937,
+     "turns": 3,
+     "seconds": 4,
+     "costUsd": 0.0027320599999999997,
+     "denied": 0,
+     "answer": [
+      "DEMO-39",
+      "DEMO-40",
+      "DEMO-42",
+      "DEMO-43",
+      "DEMO-44",
+      "DEMO-45",
+      "DEMO-46"
+     ]
+    }
+   ]
+  }
+ ]
+}

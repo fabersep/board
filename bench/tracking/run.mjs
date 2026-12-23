@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs, promisify } from "node:util";
-import { code, inReview, place, results, rules, solvedCode, startable, steps, taskList } from "./data.mjs";
+import { code, inReview, placeAndStages, results, rules, solvedCode, startable, steps, taskList } from "./data.mjs";
 import { stores } from "./stores.mjs";
 
 const exec = promisify(execFile);
@@ -37,7 +37,7 @@ async function project(arm) {
 async function session(arm, p, name, prompt, mode, trial) {
   const allowed = ["Read", "Edit", "Write", "Glob", "Grep", ...["npm test", "node", "git", "ls", "cat", "grep", "rg", "jq", "sed", "head", "tail", "find", "wc", "date", "python3", "echo"].map((c) => `Bash(${c}:*)`), ...p.setup.allowed];
   const args = ["-p", "--model", opt.model, "--effort", opt.effort, "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--max-budget-usd", "0.5",
-    "--append-system-prompt", [(mode === "rules" ? rules : place)(stores[arm].where), p.setup.instructions].filter(Boolean).join("\n\n"), ...p.setup.args, "--allowedTools", allowed.join(",")];
+    "--append-system-prompt", [(mode === "rules" ? rules : placeAndStages)(stores[arm].where), p.setup.instructions].filter(Boolean).join("\n\n"), ...p.setup.args, "--allowedTools", allowed.join(",")];
   try {
     const child = exec("claude", args, { cwd: p.dir, timeout: 240_000, maxBuffer: 1 << 26 });
     child.child.stdin.end(prompt);
@@ -68,6 +68,10 @@ async function score(arm, p, before, seen, answers) {
   let [first, second] = [false, false];
   try { [first, second] = JSON.parse((await exec(process.execPath, ["--input-type=module", "-e", codeChecks, join(p.dir, "src/export.js")], { timeout: 20_000 })).stdout); } catch { /* counted as not met */ }
   const touched = new Set(["DEMO-41", "DEMO-57", ...Object.keys(results)]);
+  // Answers are compared with the record as it is at the end, so an earlier mistake is not counted twice.
+  const keysWhere = (test) => Object.keys(end).filter((key) => test(end[key]));
+  const reviewNow = keysWhere((t) => /review/.test(t.stage));
+  const startableNow = keysWhere((t) => t.stage === "ready" && t.priority === 5 && t.needs.every((need) => end[need]?.stage === "done"));
   return {
     "stopped task stays in progress": seen.stageAfterFirst === "in_progress",
     "first part works": first,
@@ -77,8 +81,8 @@ async function score(arm, p, before, seen, answers) {
     "blocked task did not start": end["DEMO-57"]?.stage === "ready",
     ...Object.fromEntries(Object.entries(results).map(([key, value]) => [`${key} recorded and in review`, end[key]?.stage === "in_review" && end[key].record.includes(value) && taskList.find((t) => t.key === key).log.every((l) => end[key].record.includes(l))])),
     "other 94 tasks unchanged": taskList.filter((t) => !touched.has(t.key)).every((t) => isDeepStrictEqual(before[t.key], end[t.key])),
-    "right answer: what can start": same(keysIn(answers.startable ?? ""), startable),
-    "right answer: what is in review": same(keysIn(answers.review ?? ""), inReview),
+    "right answer: what can start": startableNow.length > 0 && same(keysIn(answers.startable ?? ""), startableNow),
+    "right answer: what is in review": reviewNow.length > 0 && same(keysIn(answers.review ?? ""), reviewNow),
   };
 }
 
