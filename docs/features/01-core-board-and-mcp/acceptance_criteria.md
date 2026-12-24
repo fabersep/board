@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-22
+last_updated: 2026-12-24
 ---
 
 # Board setup, everyday tasks and handoff — Acceptance Criteria
@@ -243,6 +243,24 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-273` | `FR-04` | Keep a provider warning in the list | Pending |
 | `AC-274` | `FR-04` | Keep the text list unchanged | Pending |
 | `AC-275` | `FR-04` | Write a full card without indentation in MCP | Pending |
+| `AC-276` | `FR-09` | Make an ordinary task a parent | Pending |
+| `AC-277` | `FR-09` | Create a card under an ordinary task | Pending |
+| `AC-278` | `FR-09` | Make an ordinary task a parent through MCP | Pending |
+| `AC-279` | `FR-09` | Put a card under a card that has a parent | Pending |
+| `AC-280` | `FR-09` | Put an epic under another card | Pending |
+| `AC-281` | `FR-09` | Reject a card as its own parent | Pending |
+| `AC-282` | `FR-09` | Reject a direct child as the parent | Pending |
+| `AC-283` | `FR-09` | Reject a card further below as the parent | Pending |
+| `AC-284` | `FR-09` | Keep the current parent after a refusal | Pending |
+| `AC-285` | `FR-09` | Refuse a parent when the check reaches its limit | Pending |
+| `AC-286` | `FR-09` | Refuse a parent when a card above it cannot be read | Pending |
+| `AC-287` | `FR-09` | Follow every parent made outside Board | Pending |
+| `AC-288` | `FR-09` | Show progress on an ordinary parent | Pending |
+| `AC-289` | `FR-09` | Count direct children only | Pending |
+| `AC-290` | `FR-09` | Show no progress without children | Pending |
+| `AC-291` | `FR-09` | Show only the direct parent as guidance | Pending |
+| `AC-292` | `FR-09` | Read a cycle made outside Board | Pending |
+| `AC-293` | `FR-09` | Describe a parent as any card | Pending |
 
 ### Deprecated scenarios
 
@@ -1378,7 +1396,7 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **WHEN:** The installer lists local methods
 - **THEN:** Native installation is not offered
 
-### FR-09 — Epic plans
+### FR-09 — Parents and epic plans
 
 #### Scenario AC-52: Capture a standalone task
 - **GIVEN:** A developer selects a project
@@ -1401,14 +1419,104 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **THEN:** The progress reads one of two completed with one cancellation
 
 #### Scenario AC-56: Reject a parent outside the project
-- **GIVEN:** A task and an epic belong to different projects
-- **WHEN:** The developer tries to attach the task to the epic
+- **GIVEN:** Two cards belong to different projects
+- **WHEN:** The developer tries to make one the parent of the other
 - **THEN:** Board rejects the association
 
 #### Scenario AC-79: Separate plan and task
 - **GIVEN:** An epic was updated
 - **WHEN:** An agent reads its child
 - **THEN:** The revised guidance appears separately from the task instructions
+
+#### Scenario AC-276: Make an ordinary task a parent
+- **GIVEN:** Two tasks of one project, neither of them an epic
+- **WHEN:** The developer runs `faber-board edit` on one task with `--parent` and the key of the other
+- **THEN:** `faber-board show` on the first task names the other as its parent
+
+#### Scenario AC-277: Create a card under an ordinary task
+- **GIVEN:** A task that is not an epic
+- **WHEN:** The developer adds a card with that task as its parent
+- **THEN:** The new card has that task as its parent
+
+#### Scenario AC-278: Make an ordinary task a parent through MCP
+- **GIVEN:** Two tasks of one project, neither of them an epic
+- **WHEN:** An agent sets one as the parent of the other with `board_edit`
+- **THEN:** `board_show` on the child returns the other task as its parent
+
+#### Scenario AC-279: Put a card under a card that has a parent
+- **GIVEN:** Card B has parent A, and card C has no parent
+- **WHEN:** The developer sets B as the parent of C
+- **THEN:** C has B as its parent
+
+#### Scenario AC-280: Put an epic under another card
+- **GIVEN:** An epic and a task in one project
+- **WHEN:** The developer sets the task as the parent of the epic
+- **THEN:** The epic has the task as its parent
+
+#### Scenario AC-281: Reject a card as its own parent
+- **GIVEN:** A card without a parent
+- **WHEN:** The developer sets the card as its own parent
+- **THEN:** Board refuses the change
+
+#### Scenario AC-282: Reject a direct child as the parent
+- **GIVEN:** Card B has parent A
+- **WHEN:** The developer sets B as the parent of A
+- **THEN:** Board refuses the change with a message that names A and B
+
+#### Scenario AC-283: Reject a card further below as the parent
+- **GIVEN:** Card B has parent A, and card C has parent B
+- **WHEN:** The developer sets C as the parent of A
+- **THEN:** Board refuses the change with a message that names A and C
+
+#### Scenario AC-284: Keep the current parent after a refusal
+- **GIVEN:** Card A has parent P, and card B has parent A
+- **WHEN:** The developer tries to set B as the parent of A and Board refuses
+- **THEN:** A still has parent P
+
+#### Scenario AC-285: Refuse a parent when the check reaches its limit
+- **GIVEN:** A chosen parent with more than 200 cards above it
+- **WHEN:** The developer sets it as the parent of a card
+- **THEN:** Board refuses the change and says that it could not rule out a cycle
+
+#### Scenario AC-286: Refuse a parent when a card above it cannot be read
+- **GIVEN:** On Vikunja, a card above the chosen parent that the Board account cannot read
+- **WHEN:** The developer sets the chosen parent on a card
+- **THEN:** Board refuses the change and says that it could not rule out a cycle
+
+#### Scenario AC-287: Follow every parent made outside Board
+- **GIVEN:** On Vikunja, card B was given the parents X and A by hand
+- **WHEN:** The developer sets B as the parent of A
+- **THEN:** Board refuses the change
+
+#### Scenario AC-288: Show progress on an ordinary parent
+- **GIVEN:** A task that is not an epic has one completed and one open child
+- **WHEN:** The developer opens the task
+- **THEN:** The progress reads one of two completed
+
+#### Scenario AC-289: Count direct children only
+- **GIVEN:** Card A has one open child B, and B has two completed children
+- **WHEN:** The developer opens A
+- **THEN:** The progress reads none of one completed
+
+#### Scenario AC-290: Show no progress without children
+- **GIVEN:** A task that is not an epic has no children
+- **WHEN:** The developer opens the task
+- **THEN:** No progress is shown
+
+#### Scenario AC-291: Show only the direct parent as guidance
+- **GIVEN:** Card C has parent B, and B has parent A
+- **WHEN:** An agent opens C
+- **THEN:** The guidance holds the text of B and not the text of A
+
+#### Scenario AC-292: Read a cycle made outside Board
+- **GIVEN:** On Vikunja, two cards were made parents of each other by hand
+- **WHEN:** The developer opens one of them
+- **THEN:** The card is shown with the other as its parent
+
+#### Scenario AC-293: Describe a parent as any card
+- **GIVEN:** A Board installation
+- **WHEN:** The developer reads the command help and the MCP tool descriptions
+- **THEN:** None of them says that a parent must be an epic
 
 ### FR-10 — Handoff
 
