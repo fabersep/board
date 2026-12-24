@@ -7,6 +7,7 @@ import { getErrorMessage } from "../domain/errors.js";
 import { collectEnvSecrets, redactText } from "../domain/redact.js";
 import {
   CANONICAL_STAGES,
+  type ProviderKind,
   type ConnectionProfile,
   type DiagnosticCheck,
   type DoctorReport,
@@ -87,6 +88,8 @@ function evaluateStageMappings(profile: ConnectionProfile): DiagnosticCheck {
     },
   };
 }
+
+const BACKUP_SECTIONS: Readonly<Record<ProviderKind, string>> = { sqlite: "", vikunja: "#vikunja", github: "#github-issues" };
 
 function createDefaultProvider(profile: ConnectionProfile, pathOptions?: PathResolverOptions): BoardProvider {
   if (profile.provider === "sqlite" && profile.databasePath !== undefined) {
@@ -265,6 +268,17 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
         ),
       );
     }
+    if (health.missingLabels !== undefined) {
+      const missing = health.missingLabels.join(", ");
+      checks.push({
+        id: "labels",
+        label: "Stage and priority labels",
+        status: missing === "" ? "pass" : "warn",
+        message: missing === ""
+          ? "All stage and priority labels exist."
+          : `Missing in the repository: ${missing}. Run \`faber-board init\` and give this connection write access to create them.`,
+      });
+    }
     if (health.storageNote !== undefined) {
       checks.push({
         id: "backup",
@@ -396,7 +410,7 @@ export async function runDoctorCommand(options: DoctorCommandOptions = {}): Prom
     provider: profile.provider,
     access: profile.access,
     ...(databasePath !== undefined ? { databasePath } : {}),
-    backupGuide: profile.provider === "vikunja" ? `${BACKUP_GUIDE_URL}#vikunja` : BACKUP_GUIDE_URL,
+    backupGuide: `${BACKUP_GUIDE_URL}${BACKUP_SECTIONS[profile.provider]}`,
     checks,
     ...(capabilities !== undefined ? { capabilities } : {}),
   };

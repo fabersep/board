@@ -20,11 +20,13 @@ const execFileAsync = promisify(execFile);
 const CLI_ENTRY = path.resolve("dist/cli.js");
 
 export interface BoardUnderTest {
-  readonly provider: "sqlite" | "vikunja";
+  readonly provider: "sqlite" | "vikunja" | "github";
   readonly home: DisposableHome;
   readonly projectKey: string;
   readonly identity: string;
   readonly vikunja?: VikunjaProjectFixture;
+  /** Wait until lists show earlier changes; only for a service whose lists lag. */
+  readonly settleLists?: () => Promise<void>;
   cleanup(): Promise<void>;
 }
 

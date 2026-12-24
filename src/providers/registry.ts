@@ -70,6 +70,21 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
       "Back up the Vikunja database and attachments with the Vikunja procedure.",
     ],
   },
+  {
+    kind: "github",
+    displayName: "GitHub Issues",
+    description: "Issues of one existing private repository on github.com. No server to run; cards can be read in the browser.",
+    defaultSelected: false,
+    licenseName: "GitHub Terms of Service",
+    licenseUrl: "https://docs.github.com/site-policy/github-terms/github-terms-of-service",
+    modes: [{ mode: "connect", qualified: true }],
+    prerequisites: ["An existing private repository with issues turned on", "A fine-grained token for that repository with the Issues permission"],
+    limits: [
+      "Assignment and conflict checks are best-effort (no atomic assignment or conditional updates).",
+      "Dates, model, effort, epic type and typed links are kept in a visible faber-board block in the description.",
+      "Everyone with access to the repository can read the cards.",
+    ],
+  },
 ] as const;
 
 export function getQualifiedProviders(): readonly ProviderCatalogEntry[] {

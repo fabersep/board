@@ -2,13 +2,10 @@ import * as path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { assertCredentialStorageSupported, loadCredential } from "../config/credentials.js";
 import { resolveBoardPaths } from "../config/paths.js";
-import { DEFAULT_PROFILE_NAME, loadBoardConfig } from "../config/store.js";
-import { BoardError, getErrorMessage, isBoardError } from "../domain/errors.js";
+import { loadBoardConfig } from "../config/store.js";
+import { getErrorMessage, isBoardError } from "../domain/errors.js";
 import { CANONICAL_STAGES, type AccessMode, type CanonicalStage, type ConnectionProfile, type SetupMode } from "../domain/types.js";
-import { MCP_CLIENTS, clientConfigFile, clientName, formatRegistrations, isBoardRegistered, registerMcpClients, type McpClientKind } from "../mcp/clients.js";
-import { pinsOn } from "../pins/block.js";
-import { DEFAULT_PIN_IDS, PINS } from "../pins/catalog.js";
-import { applyPins, openGlobalPins, planGlobalPins, retryCommand, type PinFile, type PinPlan } from "../pins/files.js";
+import { clientName, type McpClientKind } from "../mcp/clients.js";
 import { STARTER_PROJECT_IDENTIFIER } from "../provisioning/bootstrap.js";
 import { getInstallMethods } from "../provisioning/methods.js";
 import { DEFAULT_MANAGED_PORT, formatProvisionHuman, runProvisionCommand } from "../provisioning/orchestrator.js";
@@ -28,179 +25,13 @@ import {
   suggestVikunjaKey,
   type VikunjaBinding,
 } from "./connect-vikunja.js";
+import { offerGitHubUpdate, savedGitHubConnections, setupGitHub, type SavedGitHubConnection } from "./guide-github.js";
+import {
+  changedPlan, confirm, confirmLeave, connectionFailure, finish, PROFILE_NAME, providerDefaults, selectClients, selectPins, selectProfile, UNSAVED,
+  type GuidedOptions, type Row,
+} from "./guide-shared.js";
 import { formatInitHuman, runInitCommand } from "./init.js";
-import { formatPinOutcomes } from "./pins.js";
 import { BACK, createPrompts, print, printDetail, printHeading, printRow, SetupCancelled, type Choice, type Prompts } from "./prompts.js";
-
-interface GuidedOptions {
-  readonly profileName?: string;
-  readonly access?: AccessMode;
-  readonly clients?: readonly McpClientKind[];
-}
-
-type Row = readonly [label: string, value: string, detail?: string];
-
-const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const providerDefaults: Readonly<Record<SetupMode, string>> = {
-  embedded: DEFAULT_PROFILE_NAME,
-  connect: "vikunja",
-  "install-native": "local-vikunja",
-  "install-compose": "local-vikunja",
-};
-
-function changedPlan(): never {
-  throw new BoardError({ code: "CONFLICT", message: "The confirmed setup plan changed. Run faber-board init to review it again." });
-}
-
-async function selectProfile(prompts: Prompts, mode: SetupMode, options: GuidedOptions) {
-  const locations = resolveBoardPaths();
-  const config = await loadBoardConfig(locations.configFile);
-  const active = config?.activeProfile;
-  let suggested = mode === "embedded" && active && config?.profiles[active]?.mode === mode
-    ? active
-    : providerDefaults[mode];
-  while (true) {
-    const name = options.profileName ?? await prompts.ask("Profile name", suggested);
-    const valid = PROFILE_NAME.test(name) && !(name in Object.prototype);
-    const previous = config?.profiles[name];
-    const managed = valid ? await loadManagedRecord(locations.stateDir, name) : null;
-    const install = mode === "install-native" || mode === "install-compose";
-    const compatible = valid && (previous === undefined || previous.mode === mode)
-      && (install ? (managed?.mode === mode || (managed === null && previous === undefined)) : managed === null);
-    if (compatible) {
-      const access = options.access ?? await prompts.select<AccessMode>("Access", [
-        { value: "read", name: "Read", detail: "agents can only read cards" },
-        { value: "write", name: "Read and write", detail: "agents can add and change cards" },
-      ], previous?.access ?? "read");
-      return { name, access, previous, managed };
-    }
-    const message = valid
-      ? `Profile "${name}" belongs to another setup. Choose a different profile.`
-      : "Use a profile name of 1–64 letters, digits, dots, underscores or hyphens, starting with a letter or digit.";
-    if (options.profileName !== undefined) throw new BoardError({ code: "CONFLICT", message });
-    print(message);
-    suggested = suggested === providerDefaults[mode] ? `${suggested}-2` : providerDefaults[mode];
-  }
-}
-
-async function selectClients(prompts: Prompts, explicit: GuidedOptions["clients"]): Promise<readonly McpClientKind[]> {
-  return explicit ?? prompts.selectMany("MCP clients to connect", MCP_CLIENTS.map((client) => ({
-    value: client, name: clientName(client), detail: clientConfigFile(client),
-  })));
-}
-
-interface PinChoices {
-  readonly plans: readonly PinPlan[];
-  /** Tools whose pins could not be read, with the reason. */
-  readonly failed: ReadonlyMap<McpClientKind, string>;
-}
-
-/** Choose the workflow pins for the chosen tools; nothing is written here (Feature 06, FR-03). */
-async function selectPins(prompts: Prompts, clients: readonly McpClientKind[], access: AccessMode): Promise<PinChoices> {
-  const failed = new Map<McpClientKind, string>();
-  const tools: { client: McpClientKind; source: PinFile; on: ReadonlySet<string> }[] = [];
-  for (const client of new Set(clients)) {
-    try {
-      // A tool that already uses Board keeps its choices. A new one starts from the defaults.
-      const known = await isBoardRegistered(client);
-      const source = await openGlobalPins(client);
-      tools.push({ client, source, on: known ? pinsOn(source.block) : new Set(access === "write" ? DEFAULT_PIN_IDS : []) });
-    } catch (error) {
-      failed.set(client, getErrorMessage(error));
-      print(`${clientName(client)}: its workflow pins stay as they are. ${getErrorMessage(error)}`);
-    }
-  }
-  if (tools.length === 0) return { plans: [], failed };
-  printHeading("Workflow pins");
-  printDetail("Pins are short rules that tell agents when to move a card. Change them later with faber-board pins.");
-  if (access === "read") print("Agents cannot move cards with read access.");
-  const marks = await prompts.checklist("Pins to turn on", PINS.map((pin) => {
-    const on = tools.filter((tool) => tool.on.has(pin.id));
-    const differs = on.length > 0 && on.length < tools.length;
-    return {
-      value: pin.id, name: pin.id, mark: differs ? "mixed" as const : on.length > 0,
-      detail: `${pin.summary}${differs ? ` (now on only in ${on.map((tool) => clientName(tool.client)).join(", ")})` : ""}`,
-    };
-  }));
-  const plans = tools.map(({ source, on }) => {
-    const next = new Set(on);
-    for (const [id, mark] of marks) {
-      if (mark === true) next.add(id);
-      else if (mark === false) next.delete(id);
-    }
-    return planGlobalPins(source, next);
-  });
-  return { plans, failed };
-}
-
-function pinRow({ source, on, changed }: PinPlan): Row {
-  const name = source.client === null ? "" : clientName(source.client);
-  return ["Workflow pins", `${name}: ${on.join(", ") || "none"}`, changed ? source.file : "no change"];
-}
-
-async function confirm(
-  prompts: Prompts,
-  profile: Awaited<ReturnType<typeof selectProfile>>,
-  clients: readonly McpClientKind[],
-  pins: PinChoices,
-  title: string,
-  rows: readonly Row[],
-): Promise<void> {
-  printHeading(title);
-  for (const row of rows) printRow(...row);
-  if (profile.previous !== undefined) {
-    const previous = profile.previous;
-    print(`Existing profile "${profile.name}" will be reused or updated. Current project: ${previous.projectKey}${previous.remoteProjectId === undefined ? "" : ` (#${previous.remoteProjectId}, view #${previous.remoteViewId}, ${previous.baseUrl})`}. Access: ${previous.access} → ${profile.access}.`);
-  }
-  if (clients.length === 0) printRow("MCP clients", "none selected");
-  for (const client of new Set(clients)) {
-    const options = { clients: [client], profileName: profile.name, access: profile.access, preview: true };
-    try {
-      printRow("MCP client", clientName(client), formatRegistrations(await registerMcpClients(options)).join(" ").replace(`${client}: `, ""));
-    } catch (error) {
-      print(`${client}: cannot plan registration for ${clientConfigFile(client)}. ${getErrorMessage(error)}`);
-    }
-  }
-  for (const plan of pins.plans) printRow(...pinRow(plan));
-  const apply = await prompts.select("Apply this setup?", [
-    { value: false, name: "Cancel", detail: "nothing is changed" },
-    { value: true, name: "Apply this setup" },
-  ]);
-  if (!apply) throw new SetupCancelled();
-  prompts.close();
-}
-
-async function finish(profileName: string, access: AccessMode, clients: readonly McpClientKind[], pins: PinChoices): Promise<number> {
-  let failed = false;
-  const unregistered = new Set<McpClientKind>();
-  for (const client of new Set(clients)) {
-    try {
-      print(formatRegistrations(await registerMcpClients({ clients: [client], profileName, access })).join("\n"));
-    } catch (error) {
-      failed = true;
-      unregistered.add(client);
-      print(`${client}: registration failed. ${getErrorMessage(error)}`);
-      print(`Retry with: faber-board mcp register --client ${client} --profile ${profileName} --access ${access}`);
-    }
-  }
-  for (const plan of pins.plans) {
-    // Pins without the tools they talk about would only confuse the agent.
-    if (plan.source.client !== null && unregistered.has(plan.source.client)) {
-      if (plan.changed) print(`Pins: not written for ${clientName(plan.source.client)}. After registering it, run: ${retryCommand(plan)}`);
-      continue;
-    }
-    const outcome = await applyPins(plan);
-    if (outcome.status === "failed") failed = true;
-    if (outcome.status !== "unchanged") print(`Pins: ${formatPinOutcomes([outcome]).join("\n")}`);
-  }
-  for (const [client, reason] of pins.failed) {
-    if (unregistered.has(client)) continue;
-    failed = true;
-    print(`Pins: failed for ${clientName(client)}. ${reason}\nThen choose them with: faber-board pins on <pin...|default> --client ${client}`);
-  }
-  print("\nNext: faber-board doctor\n      faber-board list\n      faber-board mcp register --help");
-  return failed ? 1 : 0;
-}
 
 async function setupSqlite(prompts: Prompts, options: GuidedOptions): Promise<number> {
   const profile = await selectProfile(prompts, "embedded", options);
@@ -260,13 +91,6 @@ async function discover(prompts: Prompts, http: VikunjaHttp, identity: string): 
     ]);
     if (view !== undefined) return loadVikunjaBinding(http, project, view, identity, {});
   }
-}
-
-function connectionFailure(error: unknown, token: string): BoardError {
-  return new BoardError({
-    code: isBoardError(error) ? error.code : "PROVIDER_ERROR",
-    message: token === "" ? getErrorMessage(error) : getErrorMessage(error).replaceAll(token, "[REDACTED]"),
-  });
 }
 
 function bucketLabel(binding: VikunjaBinding, stage: CanonicalStage): string {
@@ -497,7 +321,7 @@ interface Draft {
   clients: readonly McpClientKind[];
 }
 
-type SavedConnection = ConnectionProfile & { readonly baseUrl: string };
+type SavedConnection = ConnectionProfile & { readonly provider: "vikunja"; readonly baseUrl: string };
 
 async function savedConnections(): Promise<{ active: string; profiles: readonly SavedConnection[] }> {
   const config = await loadBoardConfig(resolveBoardPaths().configFile);
@@ -647,8 +471,6 @@ async function rebind(prompts: Prompts, saved: SavedConnection, draft: Draft, pi
   return true;
 }
 
-const UNSAVED = "Setup cancelled. Your changes were not saved. Nothing was written.";
-
 /** Apply a new binding only as a whole; a failure or Back leaves the draft as it was. */
 async function switchBinding(
   prompts: Prompts, saved: SavedConnection, draft: Draft, next: Draft, pick: () => Promise<VikunjaBinding | undefined>,
@@ -770,17 +592,6 @@ function unappliedChanges(saved: SavedConnection, draft: Draft): readonly string
   ];
 }
 
-/** Back with unapplied changes asks first; returns the user's answer. */
-async function confirmLeave(prompts: Prompts, pending: readonly string[]): Promise<"review" | "edit" | "discard"> {
-  printHeading("Changes not applied yet");
-  for (const change of pending) print(change);
-  return prompts.select<"review" | "edit" | "discard">("Leave without applying?", [
-    { value: "review", name: "Review and apply" },
-    { value: "edit", name: "Keep editing" },
-    { value: "discard", name: "Discard changes", detail: "nothing is written" },
-  ]);
-}
-
 /** Edit the draft until the user wants to review it (true) or leaves (false). */
 async function editDraft(prompts: Prompts, saved: SavedConnection, active: string, draft: Draft): Promise<boolean> {
   let last: Change = "review";
@@ -872,19 +683,22 @@ async function applyDraft(prompts: Prompts, saved: SavedConnection, active: stri
 /** Offer the saved connections first; undefined means the user wants to set up something else. */
 async function offerSaved(prompts: Prompts, options: GuidedOptions): Promise<number | undefined> {
   while (true) {
-    const { active, profiles } = await savedConnections();
+    const { active, profiles: vikunja } = await savedConnections();
+    const profiles: readonly (SavedConnection | SavedGitHubConnection)[] = [...vikunja, ...await savedGitHubConnections()];
     const named = profiles.find((profile) => profile.name === options.profileName);
     if (profiles.length === 0 || (options.profileName !== undefined && named === undefined)) return undefined;
-    const choice = named ?? await prompts.select<SavedConnection | null>("What do you want to do?", [
+    const choice = named ?? await prompts.select<SavedConnection | SavedGitHubConnection | null>("What do you want to do?", [
       ...profiles.map((profile) => ({
         value: profile,
         name: `Update ${profile.name}`,
-        detail: `${profile.baseUrl} · ${profile.projectKey} (#${profile.remoteProjectId})${profile.name === active ? ", active" : ""}`,
+        detail: `${"repository" in profile ? `${profile.repository} · ${profile.projectKey}` : `${profile.baseUrl} · ${profile.projectKey} (#${profile.remoteProjectId})`}${profile.name === active ? ", active" : ""}`,
       })),
       { value: null, name: "Set up something else" },
     ], profiles.find((profile) => profile.name === active));
     if (choice === null) return undefined;
-    const result = await updateConnection(prompts, choice, active, options);
+    const result = choice.provider === "github"
+      ? await offerGitHubUpdate(prompts, choice, active, options)
+      : await updateConnection(prompts, choice, active, options);
     if (result !== undefined) return result;
     // Going back from a connection named on the command line leads to a new setup.
     if (named !== undefined) return undefined;
@@ -934,16 +748,21 @@ const installChoices: Readonly<Record<InstallMode, { name: string; detail: strin
   "install-compose": { name: "Install locally with Docker", detail: "runs in Docker on this computer" },
 };
 
+/** Why a token cannot be stored on this computer, if so. */
+function credentialStorageProblem(): string | undefined {
+  try {
+    assertCredentialStorageSupported();
+    return undefined;
+  } catch (error) {
+    return getErrorMessage(error);
+  }
+}
+
 /** List every way to use Vikunja; unavailable ones carry their reason (AC-152, AC-190). */
 async function vikunjaChoices(options: GuidedOptions): Promise<readonly Choice<SetupMode | undefined>[]> {
   const locations = resolveBoardPaths();
   const platform = currentPlatform();
-  let storageProblem: string | undefined;
-  try {
-    assertCredentialStorageSupported();
-  } catch (error) {
-    storageProblem = getErrorMessage(error);
-  }
+  const storageProblem = credentialStorageProblem();
   const installs = await Promise.all(getInstallMethods().map(async (method) => {
     const choice = { value: method.mode, ...installChoices[method.mode] };
     const qualification = method.qualification(platform);
@@ -975,12 +794,22 @@ export async function runGuidedInit(options: GuidedOptions): Promise<number> {
     print("FaberSEP Board — Guided Setup");
     const updated = await offerSaved(prompts, options);
     if (updated !== undefined) return updated;
+    const storageProblem = credentialStorageProblem();
     while (true) {
       const provider = await prompts.select("Where should your board live?", [
         { value: "sqlite", name: "Local SQLite", detail: "private file on this computer, no server" },
         { value: "vikunja", name: "Vikunja", detail: "web board on your own server or this computer" },
+        {
+          value: "github", name: "GitHub Issues", detail: "issues of one private repository on github.com",
+          ...(storageProblem === undefined ? {} : { unavailable: storageProblem }),
+        },
       ]);
       if (provider === "sqlite") return await setupSqlite(prompts, options);
+      if (provider === "github") {
+        const result = await setupGitHub(prompts, options);
+        if (result !== undefined) return result;
+        continue;
+      }
       while (true) {
         const mode = await prompts.select("How do you want to use Vikunja?", await vikunjaChoices(options));
         if (mode === undefined || mode === "embedded") break;

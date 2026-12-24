@@ -24,7 +24,7 @@ export const ACTIVE_STAGES: readonly CanonicalStage[] = [
   "waiting_human",
 ] as const;
 
-export type ProviderKind = "sqlite" | "vikunja";
+export type ProviderKind = "sqlite" | "vikunja" | "github";
 
 export type SetupMode = "embedded" | "connect" | "install-native" | "install-compose";
 
@@ -81,6 +81,8 @@ export interface ConnectionProfile {
   /** Remote plain HTTP address the user accepted; valid only while it equals baseUrl. */
   readonly insecureHttpConsent?: string;
   readonly credentialRef?: string;
+  /** GitHub repository as `owner/name`; `remoteProjectId` holds its ID. */
+  readonly repository?: string;
   /** Native project and Kanban view bound to this connection (Vikunja). */
   readonly remoteProjectId?: number;
   readonly remoteViewId?: number;
@@ -136,6 +138,8 @@ export interface ProviderHealthReport {
   readonly storageNote?: string;
   /** Native columns that have no stage and hold cards. */
   readonly unmappedColumns?: readonly UnmappedColumn[];
+  /** Labels Board needs that the repository does not have (GitHub). */
+  readonly missingLabels?: readonly string[];
 }
 
 export interface DoctorReport {
@@ -334,6 +338,8 @@ export interface CardPage {
   readonly cards: readonly CardRecord[];
   /** All matching cards, including those outside this page. */
   readonly total: number;
+  /** Problems of the board itself, such as a repository that is no longer private. */
+  readonly warnings?: readonly BoardWarning[];
 }
 
 export interface UnmappedColumn {
@@ -473,6 +479,8 @@ export interface ListCardsResult {
   readonly total: number;
   /** Offset that continues the list, or null when no card was left out. */
   readonly nextOffset: number | null;
+  /** Problems of the board itself; left out when there are none. */
+  readonly warnings?: readonly BoardWarning[];
 }
 
 export interface ShowCardResult {

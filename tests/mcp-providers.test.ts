@@ -2,11 +2,13 @@ import * as assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { ShowCardResult } from "../src/domain/types.js";
 import { createSqliteBoard, createVikunjaBoard, runCli, type BoardUnderTest } from "./helpers/boards.js";
+import type { FakeGitHub } from "./helpers/fake-github.js";
+import { createFakeGitHubBoard, startFakeGitHub } from "./helpers/github.js";
 import { McpTestClient } from "./helpers/mcp-client.js";
 import { resolveVikunjaArchive, startDisposableVikunja, type DisposableVikunja } from "./helpers/vikunja.js";
 
 /**
- * KPI-04 / AC-58 / AC-104 on both release providers: a task captured with the CLI is
+ * KPI-04 / AC-58 / AC-104 on every provider: a task captured with the CLI is
  * resumed by key from fresh MCP sessions, updated and completed, and a fresh CLI
  * session sees the result.
  */
@@ -73,8 +75,28 @@ function scenario(label: string, create: () => Promise<BoardUnderTest>): void {
   });
 }
 
-describe("Cross-client handoff over MCP on both release providers (KPI-04)", () => {
+describe("Cross-client handoff over MCP on every provider (KPI-04)", () => {
   scenario("sqlite", createSqliteBoard);
+
+  describe("github", () => {
+    let github: FakeGitHub;
+    before(async () => {
+      github = await startFakeGitHub();
+    });
+    after(() => github.stop());
+    scenario("github", () => createFakeGitHubBoard(github));
+
+    it("GH-101: a GitHub board has the same tools as a SQLite board", async () => {
+      const boards = [await createSqliteBoard(), await createFakeGitHubBoard(github)];
+      try {
+        const [sqlite, remote] = await Promise.all(boards.map((board) => session(board, (client) => client.listTools())));
+        assert.ok(sqlite!.length > 0);
+        assert.deepEqual(remote, sqlite);
+      } finally {
+        await Promise.all(boards.map((board) => board.cleanup()));
+      }
+    });
+  });
 
   describe("vikunja", { skip: archive === null ? "pinned Vikunja archive not found (set FABER_BOARD_VIKUNJA_ARCHIVE)" : false }, () => {
     let vikunja: DisposableVikunja | null = null;

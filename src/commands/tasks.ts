@@ -50,6 +50,7 @@ import { AccessGuard, resolveAccessProfile } from "../guard/access.js";
 import type { BoardProvider } from "../providers/contract.js";
 import { LocalSqliteProvider } from "../providers/sqlite/provider.js";
 import { assertManagedConnection } from "../provisioning/connection.js";
+import { GitHubProvider } from "../providers/github/provider.js";
 import { VikunjaProvider } from "../providers/vikunja/provider.js";
 
 /**
@@ -207,6 +208,23 @@ export function createDefaultProvider(
       stageMapping: profile.stageMapping,
       projectId: profile.remoteProjectId,
       viewId: profile.remoteViewId,
+      projectKey: profile.projectKey,
+      identity: profile.identity,
+      readOnly: readOnly || profile.access === "read",
+    });
+  }
+  if (
+    profile.provider === "github" &&
+    profile.repository !== undefined &&
+    profile.credentialRef !== undefined &&
+    profile.remoteProjectId !== undefined
+  ) {
+    const credentialRef = profile.credentialRef;
+    return new GitHubProvider({
+      profileName: profile.name,
+      loadToken: () => loadCredential(paths.credentialsDir, credentialRef),
+      repository: profile.repository,
+      repositoryId: profile.remoteProjectId,
       projectKey: profile.projectKey,
       identity: profile.identity,
       readOnly: readOnly || profile.access === "read",
@@ -407,7 +425,7 @@ export async function runListCommand(options: ListCommandOptions = {}): Promise<
     const limit = validateLimit(options.limit);
     const offset = validateOffset(options.offset);
     const projectKey = options.projectKey ?? ctx.profile.projectKey;
-    const { cards, total } = await ctx.provider.listCards(
+    const { cards, total, warnings } = await ctx.provider.listCards(
       {
         projectKey,
         limit,
@@ -431,6 +449,7 @@ export async function runListCommand(options: ListCommandOptions = {}): Promise<
       offset,
       total,
       nextOffset: offset + cards.length < total && cards.length > 0 ? offset + cards.length : null,
+      ...(warnings !== undefined && warnings.length > 0 ? { warnings } : {}),
     };
   } finally {
     await ctx.provider.close();
@@ -770,11 +789,11 @@ export async function runTransferCommand(
         });
     }
 
-    // Vikunja targets are native accounts the provider verifies; SQLite targets are profiles.
+    // Remote targets are native accounts the provider verifies; SQLite targets are profiles.
     const targetOwner =
-      ctx.profile.provider === "vikunja"
-        ? options.toTarget.trim()
-        : resolveTransferTargetIdentity(ctx.config, options.toTarget);
+      ctx.profile.provider === "sqlite"
+        ? resolveTransferTargetIdentity(ctx.config, options.toTarget)
+        : options.toTarget.trim();
     const currentCard = await ctx.provider.showCard(safeKey, ctx.profile.stageMapping);
     if (currentCard === null) {
       throw new BoardError({
@@ -844,6 +863,7 @@ export function formatListHuman(result: ListCardsResult): string {
   const lines: string[] = [
     `Board: ${result.board.profileName} (${result.board.provider}, project ${result.board.projectKey})`,
     `Ownership: ${result.ownershipBoundary}`,
+    ...(result.warnings ?? []).map((warning) => `Warning: ${warning.message}`),
     "",
   ];
 

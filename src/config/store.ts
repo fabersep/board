@@ -3,6 +3,7 @@ import { withFileLock } from "../audit/lock.js";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { BoardError } from "../domain/errors.js";
+import { isRepositoryName } from "../domain/validation.js";
 import {
   CANONICAL_STAGES,
   type AccessMode,
@@ -35,7 +36,7 @@ export const DEFAULT_SQLITE_STAGE_MAPPING: Readonly<Record<CanonicalStage, strin
   cancelled: "Cancelled",
 };
 
-const VALID_PROVIDERS = new Set<string>(["sqlite", "vikunja"]);
+const VALID_PROVIDERS = new Set<string>(["sqlite", "vikunja", "github"]);
 const VALID_MODES = new Set<string>(["embedded", "connect", "install-native", "install-compose"]);
 const VALID_ACCESS = new Set<string>(["read", "write"]);
 const VALID_STAGES = new Set<string>(CANONICAL_STAGES);
@@ -170,6 +171,7 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
   const baseUrl = readOptionalString(raw, "baseUrl", ctx);
   const insecureHttpConsent = readOptionalString(raw, "insecureHttpConsent", ctx);
   const credentialRef = readOptionalString(raw, "credentialRef", ctx);
+  const repository = readOptionalString(raw, "repository", ctx);
 
   const remoteProjectId = readOptionalPositiveInt(raw, "remoteProjectId", ctx);
   const remoteViewId = readOptionalPositiveInt(raw, "remoteViewId", ctx);
@@ -184,6 +186,16 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
     throw new BoardError({
       code: "CONFIG_INVALID",
       message: `Vikunja profile "${name}" requires "baseUrl", "credentialRef", "remoteProjectId" and "remoteViewId".`,
+    });
+  }
+
+  if (
+    provider === "github" &&
+    (repository === undefined || !isRepositoryName(repository) || credentialRef === undefined || remoteProjectId === undefined)
+  ) {
+    throw new BoardError({
+      code: "CONFIG_INVALID",
+      message: `GitHub profile "${name}" requires "repository" (owner/name), "credentialRef" and "remoteProjectId".`,
     });
   }
 
@@ -208,6 +220,7 @@ function validateProfile(name: string, raw: unknown): ConnectionProfile {
     ...(baseUrl !== undefined ? { baseUrl } : {}),
     ...(insecureHttpConsent !== undefined ? { insecureHttpConsent } : {}),
     ...(credentialRef !== undefined ? { credentialRef } : {}),
+    ...(repository !== undefined ? { repository } : {}),
     ...(remoteProjectId !== undefined ? { remoteProjectId } : {}),
     ...(remoteViewId !== undefined ? { remoteViewId } : {}),
   };

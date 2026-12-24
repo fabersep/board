@@ -17,12 +17,15 @@ import type { CheckpointDraft } from "../src/domain/checkpoint.js";
 import { isBoardError } from "../src/domain/errors.js";
 import type { ShowCardResult } from "../src/domain/types.js";
 import { createSqliteBoard, createVikunjaBoard, runCli, startRecordingProxy, type BoardUnderTest } from "./helpers/boards.js";
+import type { FakeGitHub } from "./helpers/fake-github.js";
+import { createFakeGitHubBoard, createLiveGitHubBoard, dropGitHubOwner, liveGitHub, startFakeGitHub } from "./helpers/github.js";
 import { McpTestClient } from "./helpers/mcp-client.js";
 import { resolveVikunjaArchive, startDisposableVikunja, type DisposableVikunja } from "./helpers/vikunja.js";
 
 /**
  * Shared card suite (FR-08, AC-44): identical daily task, epic, dependency, checkpoint
- * and completion behavior on Local SQLite and a disposable native Vikunja (no Docker).
+ * and completion behavior on Local SQLite, a disposable native Vikunja (no Docker) and
+ * GitHub Issues (a stand-in, and a real test repository when one is configured).
  */
 
 const archive = resolveVikunjaArchive();
@@ -56,7 +59,8 @@ const dropSqliteOwner: DropOwner = async (board, key, profile) => {
   }
 };
 
-function registerSharedScenarios(label: string, create: () => Promise<BoardUnderTest>, dropOwner: DropOwner): void {
+/** `customStages` is false for a provider whose stage mapping is fixed, so none can be unmapped. */
+function registerSharedScenarios(label: string, create: () => Promise<BoardUnderTest>, dropOwner: DropOwner, customStages = true): void {
   it(`${label}: an unowned in-progress card is refused with the CLI command and MCP call that take it over`, async () => {
     const board = await create();
     try {
@@ -118,7 +122,7 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
         board.home,
       );
       assert.equal(added.exitCode, 0, added.stderr);
-      const key = (JSON.parse(added.stdout) as { card: { key: string } }).card.key;
+      const { key, updatedAt } = (JSON.parse(added.stdout) as { card: { key: string; updatedAt: string } }).card;
 
       const shown = JSON.parse((await runCli(["show", key, "--json"], board.home)).stdout) as ShowCardResult;
       assert.equal(shown.card.stage, "backlog");
@@ -141,7 +145,8 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
       assert.equal(done.card.stage, "done");
       assert.equal(done.card.assignee, null, "leaving progress releases this identity's ownership");
 
-      const listed = await runListCommand({ stage: "done", pathOptions: env });
+      await board.settleLists?.();
+      const listed = await runListCommand({ stage: "done", label: "api", updatedSince: updatedAt, pathOptions: env });
       assert.deepEqual(listed.cards.map((c) => c.key), [key]);
 
       const reopened = await runCli(["show", key, "--json"], board.home);
@@ -170,6 +175,7 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
       await runMoveCommand({ cardKey: added.key, toStage: "in_progress", pathOptions: env });
       await runNeedsCommand({ cardKey: added.key, dependsOnKey: blocker.key, action: "add", pathOptions: env });
 
+      await board.settleLists?.();
       const viaCli = (await runCli(["list", "--json"], board.home)).stdout;
       assert.equal(viaCli.trimEnd().split("\n").length, 1, "the JSON list is one line");
       const { cards } = JSON.parse(viaCli) as { cards: { key: string; updatedAt: string }[] };
@@ -207,7 +213,7 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
     }
   });
 
-  it(`${label}: AC-03 rejects an unmapped destination without changing the card`, async () => {
+  it(`${label}: AC-03 rejects an unmapped destination without changing the card`, { skip: customStages ? false : "fixed stages" }, async () => {
     const board = await create();
     const env = { env: board.home.env };
     try {
@@ -451,5 +457,30 @@ describe(
         await proxy.close();
       }
     });
+  },
+);
+
+describe("Shared card suite — GitHub Issues stand-in (GH-100)", () => {
+  let github: FakeGitHub;
+  before(async () => {
+    github = await startFakeGitHub();
+  });
+  after(() => github.stop());
+  registerSharedScenarios("github", () => createFakeGitHubBoard(github), async (_board, key) => {
+    github.repositories.at(-1)!.issues[Number(key.slice(key.lastIndexOf("-") + 1)) - 1]!.assignees = [];
+  }, false);
+});
+
+const live = liveGitHub();
+describe(
+  "Shared card suite — real private GitHub repository (GH-100)",
+  { skip: live === null ? "set FABER_BOARD_GITHUB_TEST_TOKEN and FABER_BOARD_GITHUB_TEST_REPO" : false },
+  () => {
+    registerSharedScenarios(
+      "github live",
+      () => createLiveGitHubBoard(live!),
+      (_board, key) => dropGitHubOwner(live!.token, live!.repository, key),
+      false,
+    );
   },
 );

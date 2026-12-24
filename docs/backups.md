@@ -41,3 +41,14 @@ Run `sh snapshot.sh "$BOARD_DATABASE" "$BACKUP_DIRECTORY"` after setting those v
 ## Vikunja
 
 Follow the [Vikunja backup guide](https://vikunja.io/docs/what-to-backup/) for the database **and** attachment files. This applies to native installations, Compose and existing servers, even if the service uses SQLite internally. The service operator can use [Vikunja dump and restore](https://vikunja.io/docs/cli/). Protect the resulting archive as sensitive data and test recovery on an isolated instance. For a server managed by someone else, confirm the backup and recovery process with its operator.
+
+## GitHub Issues
+
+Cloning the repository does not copy its issues. GitHub stores them apart from the code. Export them with the [GitHub CLI](https://cli.github.com/). This writes every issue with its description, labels, assignees and comments to one JSON file. It does not include dependencies and parents.
+
+```sh
+gh issue list --repo owner/name --state all --limit 100000 \
+  --json number,title,body,state,stateReason,labels,assignees,comments,createdAt,updatedAt > board-issues.json
+```
+
+The file holds the full text of your cards. Keep it private.

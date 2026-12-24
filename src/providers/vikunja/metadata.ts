@@ -1,5 +1,14 @@
-import { BoardError } from "../../domain/errors.js";
-import { LINK_KINDS, type CardType, type LinkKind } from "../../domain/types.js";
+import {
+  damagedBlockError,
+  EMPTY_METADATA,
+  FENCE_CLOSE,
+  FENCE_OPEN,
+  metadataPayload,
+  parseBlockJson,
+  readMetadata,
+  renderBlock,
+  type FallbackMetadata,
+} from "../fallback-block.js";
 import { escapeHtml, htmlToText, isFormatted, splitFormatted, textToHtml, toPlainText } from "./rich-text.js";
 
 /**
@@ -9,27 +18,6 @@ import { escapeHtml, htmlToText, isFormatted, splitFormatted, textToHtml, toPlai
  * Only descriptive fields are read (type, model, effort, typed links). Access,
  * ownership and stage are never taken from prose or metadata (AC-06).
  */
-
-const FENCE_OPEN = "```faber-board";
-const FENCE_CLOSE = "```";
-const LINK_KIND_SET = new Set<string>(LINK_KINDS);
-
-export interface StoredLink {
-  readonly id: string;
-  readonly kind: LinkKind;
-  readonly url: string;
-  readonly label: string;
-  readonly createdAt: string;
-}
-
-export interface FallbackMetadata {
-  readonly type: CardType;
-  readonly model: string | null;
-  readonly effort: string | null;
-  readonly links: readonly StoredLink[];
-  /** Signature of the agent that created the card. */
-  readonly createdBy: string | null;
-}
 
 interface DescriptionParts {
   /** The description exactly as stored. */
@@ -46,65 +34,6 @@ export type ParsedDescription = DescriptionParts &
     | { readonly status: "valid"; readonly metadata: FallbackMetadata }
     | { readonly status: "malformed"; readonly rawBlock: string }
   );
-
-export const EMPTY_METADATA: FallbackMetadata = { type: "task", model: null, effort: null, links: [], createdBy: null };
-
-function optionalString(value: unknown): string | null | undefined {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
-}
-
-function parseLinks(value: unknown): readonly StoredLink[] | undefined {
-  if (value === undefined) {
-    return [];
-  }
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  const links: StoredLink[] = [];
-  for (const item of value as unknown[]) {
-    if (typeof item !== "object" || item === null) {
-      return undefined;
-    }
-    const rec = item as Record<string, unknown>;
-    const { id, kind, url, label, createdAt } = rec;
-    if (
-      typeof id !== "string" ||
-      typeof kind !== "string" ||
-      !LINK_KIND_SET.has(kind) ||
-      typeof url !== "string" ||
-      typeof createdAt !== "string"
-    ) {
-      return undefined;
-    }
-    links.push({ id, kind: kind as LinkKind, url, label: typeof label === "string" ? label : "", createdAt });
-  }
-  return links;
-}
-
-function parseMetadataJson(json: string): FallbackMetadata | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
-  const rec = parsed as Record<string, unknown>;
-  const type = rec["type"] === undefined ? "task" : rec["type"];
-  const model = optionalString(rec["model"]);
-  const effort = optionalString(rec["effort"]);
-  const links = parseLinks(rec["links"]);
-  const createdBy = optionalString(rec["createdBy"]);
-  if ((type !== "task" && type !== "epic") || model === undefined || effort === undefined || links === undefined || createdBy === undefined) {
-    return null;
-  }
-  return { type, model, effort, links, createdBy };
-}
 
 /**
  * Split a native description into human prose and the trailing fallback block. The
@@ -128,15 +57,12 @@ export function parseDescription(raw: string): ParsedDescription {
   if (!block.startsWith(FENCE_OPEN) || !trimmed.endsWith(FENCE_CLOSE)) {
     return { status: "malformed", ...parts, rawBlock };
   }
-  const metadata = parseMetadataJson(trimmed.slice(0, -FENCE_CLOSE.length));
+  const record = parseBlockJson(trimmed.slice(0, -FENCE_CLOSE.length));
+  const metadata = record === null ? null : readMetadata(record);
   if (metadata === null) {
     return { status: "malformed", ...parts, rawBlock };
   }
   return { status: "valid", ...parts, metadata };
-}
-
-function isEmpty(metadata: FallbackMetadata): boolean {
-  return metadata.type === "task" && metadata.model === null && metadata.effort === null && metadata.links.length === 0 && metadata.createdBy === null;
 }
 
 function joinBlock(stored: string, block: string): string {
@@ -150,16 +76,9 @@ function joinBlock(stored: string, block: string): string {
  */
 export function renderDescription(stored: string, metadata: FallbackMetadata): string {
   const text = stored.replace(/\s+$/, "");
-  if (isEmpty(metadata)) {
-    return text;
-  }
-  const payload: Record<string, unknown> = {};
-  if (metadata.type === "epic") payload["type"] = "epic";
-  if (metadata.model !== null) payload["model"] = metadata.model;
-  if (metadata.effort !== null) payload["effort"] = metadata.effort;
-  if (metadata.links.length > 0) payload["links"] = metadata.links;
-  if (metadata.createdBy !== null) payload["createdBy"] = metadata.createdBy;
-  const block = `${FENCE_OPEN}\n${JSON.stringify(payload, null, 2)}\n${FENCE_CLOSE}`;
+  const payload = metadataPayload(metadata);
+  if (Object.keys(payload).length === 0) return text;
+  const block = renderBlock(payload);
   // A code block keeps the lines when Vikunja's editor saves the card again.
   return joinBlock(text, text === "" || isFormatted(text) ? `<pre><code>${escapeHtml(block)}</code></pre>` : block);
 }
@@ -186,25 +105,11 @@ export function updateDescription(
   const stored = prose === undefined ? current.stored : textToHtml(prose.replace(/\s+$/, ""));
   if (current.status === "malformed") {
     if (change.metadata !== undefined) {
-      throw new BoardError({
-        code: "CONFLICT",
-        message:
-          "The card's faber-board metadata block is damaged. Board will not overwrite it; fix or remove the block in Vikunja first.",
-      });
+      throw damagedBlockError("Vikunja");
     }
     return joinBlock(stored, current.rawBlock);
   }
   const previous = current.status === "valid" ? current.metadata : EMPTY_METADATA;
   const next = change.metadata !== undefined ? change.metadata(previous) : previous;
   return renderDescription(stored, next);
-}
-
-/** Reject prose that would itself open a fallback block (only Board writes it). */
-export function assertProseHasNoBlock(prose: string): void {
-  if (prose.includes(FENCE_OPEN)) {
-    throw new BoardError({
-      code: "INVALID_ARGUMENT",
-      message: "Descriptions cannot contain a faber-board metadata block; Board manages that block itself.",
-    });
-  }
 }

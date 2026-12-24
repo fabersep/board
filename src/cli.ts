@@ -13,6 +13,7 @@ import {
   runPinsChange,
   runPinsList,
 } from "./commands/pins.js";
+import { formatGitHubConnectHuman, runGitHubConnectCommand } from "./commands/connect-github.js";
 import { formatVikunjaConnectHuman, runVikunjaConnectCommand } from "./commands/connect-vikunja.js";
 import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork } from "./providers/vikunja/http.js";
 import { formatProvisionHuman, runProvisionCommand, type ProvisionPlan } from "./provisioning/orchestrator.js";
@@ -86,6 +87,8 @@ function usage(): string {
     "                   (plain HTTP to a remote address also needs --allow-insecure-http)",
     "  faber-board init --provider vikunja --install <native|compose> [--port <n>] [--preview] [--yes]",
     "                   (offered only where the method is qualified for this platform)",
+    "  faber-board init --provider github --repo <owner/name> [--access read|write] [--yes]",
+    "                   (token from FABER_BOARD_GITHUB_TOKEN or a hidden prompt; --yes creates missing labels)",
     "  faber-board doctor [options]",
     "  faber-board list [options]",
     "  faber-board show <key> [options]",
@@ -231,7 +234,7 @@ function initUsage(): string {
     "A terminal starts guided setup by default. An explicit provider or setup option,",
     "--preview, --yes, --json or redirected input or output uses scripted setup.",
     "",
-    "  --provider <sqlite|vikunja>    Select a provider explicitly",
+    "  --provider <sqlite|vikunja|github>  Select a provider explicitly",
     "  --profile <name>               Select the profile to create or reuse",
     "  --access <read|write>           Choose access (new profiles default to read)",
     "  --project <key|id|identifier>  SQLite project key or existing Vikunja project",
@@ -239,14 +242,15 @@ function initUsage(): string {
     "  --url <address>                Connect to an existing Vikunja server",
     "  --allow-insecure-http          Accept plain HTTP to a remote Vikunja address",
     "  --view <id>                    Choose its Kanban view",
-    "  --project-key <key>            Override the project key for a Vikunja connection",
+    "  --repo <owner/name>            Connect one private GitHub repository",
+    "  --project-key <key>            Override the project key for a Vikunja or GitHub connection",
     "  --map <stage>=<bucket>         Override a Vikunja bucket mapping (repeatable)",
     "  --install <native|compose>     Install Vikunja with a qualified local method",
     "  --port <n>                     Choose the loopback port for a new local install",
     `  --mcp-client <${MCP_CLIENTS.join("|")}>  Register a client (repeatable)`,
     "  --pins <ids|default|all|none>  Set the workflow pins of the named clients (IDs separated by commas)",
     "  --preview                      Show the setup plan without applying it",
-    "  --yes                          Confirm an explicit local installation",
+    "  --yes                          Confirm a local installation or creating missing GitHub labels",
     "  --json                         Output structured JSON",
     "  -h, --help                     Show init help",
   ].join("\n");
@@ -286,7 +290,7 @@ function parseProvider(value: string | undefined): ProviderKind | undefined {
   if (value === undefined) {
     return undefined;
   }
-  if (value === "sqlite" || value === "vikunja") {
+  if (value === "sqlite" || value === "vikunja" || value === "github") {
     return value;
   }
   throw new BoardError({
@@ -388,21 +392,21 @@ function parseMapFlags(values: readonly string[]): Record<string, string> {
 }
 
 /**
- * Read the Vikunja API token from FABER_BOARD_VIKUNJA_TOKEN or a hidden terminal
- * prompt; never from command arguments (FR-05).
+ * Read an API token from its own environment variable or a hidden terminal prompt; never
+ * from command arguments (FR-05).
  */
-async function readVikunjaToken(): Promise<string> {
-  const fromEnv = process.env["FABER_BOARD_VIKUNJA_TOKEN"]?.trim();
+async function readToken(variable: string, name: string): Promise<string> {
+  const fromEnv = process.env[variable]?.trim();
   if (fromEnv !== undefined && fromEnv.length > 0) {
     return fromEnv;
   }
   if (!process.stdin.isTTY) {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
-      message: "Set FABER_BOARD_VIKUNJA_TOKEN or run in an interactive terminal to enter the Vikunja API token.",
+      message: `Set ${variable} or run in an interactive terminal to enter the ${name}.`,
     });
   }
-  process.stdout.write("Vikunja API token (input hidden): ");
+  process.stdout.write(`${name} (input hidden): `);
   const stdin = process.stdin;
   stdin.setRawMode(true);
   stdin.resume();
@@ -494,6 +498,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         view: { type: "string" },
         "project-key": { type: "string" },
         map: { type: "string", multiple: true },
+        repo: { type: "string" },
         install: { type: "string" },
         port: { type: "string" },
         "allow-insecure-http": { type: "boolean" },
@@ -514,7 +519,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
 
-    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "install", "port", "allow-insecure-http", "pins"] as const;
+    const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "repo", "install", "port", "allow-insecure-http", "pins"] as const;
     if (process.stdin.isTTY && process.stdout.isTTY && !parsed.values.json && !parsed.values.preview
       && !parsed.values.yes && providerFlags.every((flag) => parsed.values[flag] === undefined)) {
       return runGuidedInit({
@@ -583,7 +588,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         baseUrl,
         allowInsecureHttp,
         project,
-        readToken: readVikunjaToken,
+        readToken: () => readToken("FABER_BOARD_VIKUNJA_TOKEN", "Vikunja API token"),
         preview: parsed.values.preview,
         mappings: parseMapFlags(parsed.values.map ?? []),
         ...(rawView !== undefined ? { viewId: validatePositiveInt(rawView, "view") } : {}),
@@ -603,6 +608,29 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       return writeSetup(
         { ...result, clientRegistrations: registrations },
         withRegistrations(formatVikunjaConnectHuman(result), registrations),
+        result.preview,
+      );
+    }
+
+    if (provider === "github") {
+      if (parsed.values.repo === undefined) {
+        throw new BoardError({ code: "INVALID_ARGUMENT", message: "Connecting GitHub Issues needs --repo <owner/name>." });
+      }
+      const result = await runGitHubConnectCommand({
+        repository: parsed.values.repo,
+        readToken: () => readToken("FABER_BOARD_GITHUB_TOKEN", "GitHub token"),
+        preview: parsed.values.preview,
+        createLabels: parsed.values.yes,
+        ...(parsed.values.profile !== undefined ? { profileName: parsed.values.profile } : {}),
+        ...(parsed.values["project-key"] !== undefined ? { projectKey: parsed.values["project-key"] } : {}),
+        ...(access !== undefined ? { access } : {}),
+      });
+      const registrations = mcpClients.length === 0
+        ? []
+        : await registerMcpClients({ clients: mcpClients, profileName: result.profileName, access: result.access, preview: result.preview });
+      return writeSetup(
+        { ...result, clientRegistrations: registrations },
+        withRegistrations(formatGitHubConnectHuman(result), registrations),
         result.preview,
       );
     }

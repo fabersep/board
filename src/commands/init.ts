@@ -109,7 +109,7 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
   if (provider !== "sqlite") {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
-      message: "Use `faber-board init --provider vikunja --url <address> --project <id-or-identifier>` to connect an existing Vikunja project.",
+      message: "Local setup creates only a SQLite board. Connect Vikunja with --url and --project, or GitHub Issues with --repo.",
     });
   }
 

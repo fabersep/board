@@ -1,6 +1,6 @@
 # Provider & Guard Interface Contract
 
-This document describes the TypeScript interfaces established by the bootstrap package (`@fabersep/board`) for subsequent implementation milestones (card lifecycle operations, local stdio MCP, and Vikunja provider integration).
+This document describes the TypeScript interfaces established by the bootstrap package (`@fabersep/board`) for subsequent implementation milestones (card lifecycle operations, local stdio MCP, and the Vikunja and GitHub Issues providers).
 
 ## 1. Module Boundaries
 
@@ -17,6 +17,7 @@ This document describes the TypeScript interfaces established by the bootstrap p
 | `src/providers/contract.ts` | Storage/backend boundary implemented by Local SQLite and future providers. | `BoardProvider`. |
 | `src/providers/sqlite/provider.ts` | Node.js 24+ `node:sqlite` implementation with WAL mode, `busy_timeout`, and persistent starter project. | `LocalSqliteProvider`. |
 | `src/providers/vikunja/` | Connection-only Vikunja provider, REST client with timeout and retry rules, and fallback metadata block. | `VikunjaProvider`, `VikunjaHttp`. |
+| `src/providers/github/` | Connection-only GitHub Issues provider for one private repository, REST client, label rules and Markdown text with the metadata block. | `GitHubProvider`. |
 
 ## 2. Extending `BoardProvider` for Card Operations
 
@@ -83,3 +84,16 @@ This layout allows subsequent milestones to add card CRUD, optimistic `version` 
 - **Preview and confirmation:** `--preview` returns the plan (upstream, version, artifact, license, downloads, services, local URL, storage, exposure, stop and start procedure) without side effects. A real run needs one explicit confirmation (interactive prompt or `--yes`).
 - **Execution:** the initial login file is written and verified as user-only before any account exists. Then the method prepares the instance and creates the first account; the shared bootstrap waits for readiness (5-minute default), checks that public registration is off, logs in, creates or reuses the `BRD` starter project and its buckets, and mints a scoped token. Every step is recorded in `state/managed/<profile>.json`, so a retry resumes without duplicates.
 - **Activation:** the profile is written only after verification. Any failure leaves the previously active connection unchanged and reports what was created plus the resume command. `faber-board doctor` reports the managed database and attachment locations.
+
+## 7. Existing GitHub Repository
+
+`faber-board init --provider github --repo <owner/name> [--project-key <key>] [--access read|write] [--yes]` connects the issues of one private repository. The token comes from `FABER_BOARD_GITHUB_TOKEN` or a hidden terminal prompt. The profile keeps `credentialRef`, `repository` and the repository's ID in `remoteProjectId`.
+
+- **Private only:** setup and every write need a repository that is private and still has the saved ID. One operation reads the repository once, before anything else. A read of the same repository that became public returns a warning.
+- **Setup writes:** only missing `stage:*` and `priority:*` labels, for write access and after confirmation or `--yes`.
+- **Transport:** requests go only to `https://api.github.com`, and redirects are never followed. Requests time out after 15 seconds. Reads retry transient failures up to three attempts. Writes are sent once, and one without a clear answer is `WRITE_UNCERTAIN`. A used-up request limit is reported with its reset time and never retried.
+- **Keys and stages:** card keys are `<projectKey>-<issue number>`. The stage mapping is fixed: one `stage:*` label on an open issue, and the close reason for `done` and `cancelled`.
+- **Fields:** labels, assignees, parents (sub-issues) and dependencies (blocked by) are native. Dates, epic type, model, effort and typed links live in the `faber-board` block. Checkpoints are comments with the reserved marker.
+- **Hidden blockers:** when GitHub counts more blockers than the token can read, the start and the move to `done` are refused. The count can lag, so it is read again before that.
+- **Consistency:** a single issue is current right after a write, so Board verifies there. GitHub's lists can lag by a few seconds.
+- **Tests:** `tests/helpers/fake-github.ts` stands in for GitHub in every run. Set `FABER_BOARD_GITHUB_TEST_REPO` and `FABER_BOARD_GITHUB_TEST_TOKEN` to also run the shared suite on a private repository used only for tests. It creates issues and never deletes them.

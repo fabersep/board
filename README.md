@@ -113,6 +113,7 @@ A provider is where your cards live. Commands and agent tools stay the same.
 | :--- | :--- | :--- |
 | **Local SQLite** | Starting now, on one computer | None |
 | **[Vikunja](docs/guide.md#connect-an-existing-vikunja)** | A visual board, on more than one computer | Yours, or [installed by Board](docs/local-vikunja.md) on a Mac with Apple silicon |
+| **[GitHub Issues](docs/guide.md#connect-github-issues)** | Cards in the browser, on more than one computer | None: one private repository on github.com |
 
 More providers are planned.
 
