@@ -62,6 +62,7 @@ import {
   splitLabels,
   stageLabel,
   stageOfLabels,
+  uniqueLabels,
   type LabelSet,
   type OpenStage,
 } from "./labels.js";
@@ -336,7 +337,7 @@ export class GitHubProvider implements BoardProvider {
     const stage = input.stage !== undefined ? validateStage(input.stage) : "backlog";
     const type: CardType = input.type !== undefined ? validateCardType(input.type) : "task";
     const priority = input.priority !== undefined ? validatePriority(input.priority) : 3;
-    const labels = input.labels !== undefined ? validateLabels(input.labels) : [];
+    const labels = input.labels !== undefined ? uniqueLabels(validateLabels(input.labels)) : [];
     assertUserLabels(labels);
     const prose = normalizeText(input.description ?? "");
     assertProseHasNoBlock(prose);
@@ -394,8 +395,8 @@ export class GitHubProvider implements BoardProvider {
     const title = input.title !== undefined ? validateTitle(input.title) : undefined;
     const priority = input.priority !== undefined ? validatePriority(input.priority) : undefined;
     if (input.description !== undefined) assertProseHasNoBlock(input.description);
-    const setLabels = input.labels !== undefined ? validateLabels(input.labels) : undefined;
-    const addLabels = input.addLabels !== undefined ? validateLabels(input.addLabels) : [];
+    const setLabels = input.labels !== undefined ? uniqueLabels(validateLabels(input.labels)) : undefined;
+    const addLabels = input.addLabels !== undefined ? uniqueLabels(validateLabels(input.addLabels)) : [];
     const removeLabels = input.removeLabels !== undefined ? validateLabels(input.removeLabels) : [];
     assertUserLabels([...(setLabels ?? []), ...addLabels, ...removeLabels]);
     const fields: Partial<IssueMetadata> = {
@@ -605,6 +606,8 @@ export class GitHubProvider implements BoardProvider {
     this.assertVersion(issue, input.expectedVersion);
     if (stageOf(issue).stage !== "in_progress") throw conflict(`Cannot transfer ${this.keyFor(number)}: it is not in progress.`);
     const assigned = logins(issue);
+    // Several assignees are not a change since the read; the owner check says how to correct them.
+    if (assigned.length > 1) this.assertOwner(issue, input.expectedCurrentOwner);
     if (assigned.length !== 1 || assigned[0] !== input.expectedCurrentOwner) {
       throw conflict(`Assignment of ${this.keyFor(number)} changed before transfer (expected "${input.expectedCurrentOwner}", found "${assigned.join(", ") || "unassigned"}").`);
     }

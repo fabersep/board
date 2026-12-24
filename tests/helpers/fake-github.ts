@@ -254,7 +254,8 @@ export class FakeGitHub {
   }
 
   private setLabels(issue: FakeIssue, names: readonly string[]): void {
-    issue.labels = names.map((name) => {
+    const unique = names.filter((name, index) => !names.slice(0, index).some((entry) => same(entry, name)));
+    issue.labels = unique.map((name) => {
       const known = issue.repository.labels.find((entry) => same(entry, name));
       if (known === undefined) issue.repository.labels.push(name);
       return known ?? name;

@@ -181,6 +181,17 @@ it("GH-38, GH-41: labels that Board manages or GitHub cannot store are refused b
   });
 });
 
+it("labels that differ only in case are one label", async () => {
+  await withFakeBoard(async ({ pathOptions, issue }) => {
+    const card = issue({ labels: ["bug", "docs", "stage:ready"] });
+    await runEditCommand({ cardKey: "BOARD-1", labels: ["bug", "BUG"], pathOptions });
+    assert.deepEqual(card.labels.toSorted(), ["bug", "stage:ready"]);
+    await runEditCommand({ cardKey: "BOARD-1", addLabels: ["New", "new"], pathOptions });
+    assert.deepEqual(card.labels.toSorted(), ["New", "bug", "stage:ready"]);
+    assert.deepEqual((await runAddCommand({ title: "Card", labels: ["ui", "UI"], pathOptions })).card.labels, ["ui"]);
+  });
+});
+
 it("GH-42, GH-43: a list reads every page and fails instead of being cut off", async () => {
   await withFakeBoard(async ({ github, pathOptions, issue }) => {
     for (let index = 0; index < 60; index += 1) issue();
@@ -417,6 +428,17 @@ it("GH-87: a transfer needs an account GitHub accepts", async () => {
   });
 });
 
+it("a transfer of a card with several assignees asks to correct them", async () => {
+  await withFakeBoard(async ({ github, pathOptions, issue }) => {
+    issue({ labels: ["stage:in_progress"], assignees: ["octo", "second"] });
+    await assert.rejects(
+      () => runTransferCommand({ cardKey: "BOARD-1", toTarget: "second", isInteractive: true, confirmPrompt: async () => true, pathOptions }),
+      fails("CONFLICT", "octo, second", "Correct the assignees on GitHub"),
+    );
+    assert.deepEqual(github.writes(), []);
+  });
+});
+
 it("GH-88, GH-89: stale edits are refused and a different result is reported", async () => {
   await withFakeBoard(async ({ github, pathOptions, issue }) => {
     const card = issue({ labels: ["stage:ready"] });
@@ -456,6 +478,20 @@ it("GH-94: a card created without its parent is named", async () => {
     github.intercept = (method, path) => (method === "POST" && path.endsWith("/sub_issues") ? { status: 422, body: { message: "Validation Failed" } } : undefined);
     await assert.rejects(() => runAddCommand({ title: "Task", parentKey: epic.key, pathOptions }), fails("PROVIDER_ERROR", "BOARD-2", "parent BOARD-1"));
     assert.equal(repository.issues.length, 2);
+  });
+});
+
+it("an edit whose parent fails says that the other changes were saved", async () => {
+  await withFakeBoard(async ({ github, repository, pathOptions, issue }) => {
+    const epic = (await runAddCommand({ title: "Epic", type: "epic", pathOptions })).card;
+    issue({ title: "Before" });
+    github.intercept = (method, path) => (method === "POST" && path.endsWith("/sub_issues") ? { status: 422, body: { message: "Validation Failed" } } : undefined);
+    await assert.rejects(
+      () => runEditCommand({ cardKey: "BOARD-2", title: "After", parentKey: epic.key, pathOptions }),
+      fails("PROVIDER_ERROR", "other changes to BOARD-2 were saved", "parent was not", "Read the card"),
+    );
+    assert.equal(repository.issues[1]!.title, "After");
+    assert.equal(repository.issues[1]!.parent, null);
   });
 });
 

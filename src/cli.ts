@@ -519,6 +519,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const provider = parseProvider(parsed.values.provider);
     const access = parseAccess(parsed.values.access);
 
+    if (parsed.values.repo !== undefined && provider !== "github") {
+      throw new BoardError({ code: "INVALID_ARGUMENT", message: "--repo connects GitHub Issues. Add --provider github. Nothing was changed." });
+    }
+
     const providerFlags = ["provider", "project", "identity", "url", "view", "project-key", "map", "repo", "install", "port", "allow-insecure-http", "pins"] as const;
     if (process.stdin.isTTY && process.stdout.isTTY && !parsed.values.json && !parsed.values.preview
       && !parsed.values.yes && providerFlags.every((flag) => parsed.values[flag] === undefined)) {

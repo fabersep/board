@@ -8,6 +8,7 @@ import { loadCredential } from "../src/config/credentials.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
 import { loadBoardConfig } from "../src/config/store.js";
 import { BOARD_LABELS } from "../src/providers/github/labels.js";
+import { parseRepository } from "../src/providers/github/repository.js";
 import { runCli } from "./helpers/boards.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
 import type { FakeGitHub, FakeRepository } from "./helpers/fake-github.js";
@@ -108,6 +109,22 @@ it("GH-13: the suggested project key is always valid", () => {
   assert.equal(suggestGitHubKey("octo/2026-board"), "BOARD");
   assert.equal(suggestGitHubKey("octo/2026"), "GH");
   assert.equal(suggestGitHubKey("octo/a-very-long-repository-name").length, 16);
+});
+
+it("a repository of an account managed by a company is accepted", () => {
+  assert.equal(parseRepository("alice_acme/board"), "alice_acme/board");
+  assert.throws(() => parseRepository("_acme/board"), /Use owner\/name/);
+});
+
+it("--repo without the GitHub provider stops instead of setting up another board", async () => {
+  await withSetup(async ({ home, run }) => {
+    for (const provider of [[], ["--provider", "sqlite"]]) {
+      const done = await run(["init", ...provider, "--repo", REPO, "--yes"]);
+      assert.equal(done.exitCode, 1);
+      assert.match(done.stderr, /Add --provider github/);
+    }
+    assert.equal(await loadBoardConfig(resolveBoardPaths({ env: home.env }).configFile), null);
+  });
 });
 
 it("GH-14, GH-15: doctor names the repository and a missing label, and changes nothing", async () => {

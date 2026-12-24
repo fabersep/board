@@ -66,6 +66,11 @@ export function hasLabel(names: readonly string[], name: string): boolean {
   return names.some((entry) => entry.toLowerCase() === name.toLowerCase());
 }
 
+/** Keep the first of names that GitHub would store as one label. */
+export function uniqueLabels(names: readonly string[]): readonly string[] {
+  return names.filter((name, index) => !hasLabel(names.slice(0, index), name));
+}
+
 export function sameLabels(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((name) => hasLabel(b, name));
 }
