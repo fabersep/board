@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/fabersep/board/compare/v0.2.0...v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* explain an old Node.js version before loading anything ([#53](https://github.com/fabersep/board/issues/53)) ([baaa149](https://github.com/fabersep/board/commit/baaa14998defa1283df31d3d976e15bdc05dddc4))
+
 ## [0.2.0](https://github.com/fabersep/board/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 

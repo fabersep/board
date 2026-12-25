@@ -1,6 +1,6 @@
 {
   "name": "@fabersep/board",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A personal task board for you and your AI agents: hand over a task by its key and continue in any session. CLI and local MCP server.",
   "license": "Apache-2.0",
   "repository": {
