@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/fabersep/board/compare/v0.1.0...v0.2.0) (2026-12-25)
+
+
+### Features
+
+* add GitHub Issues as a board provider ([#49](https://github.com/fabersep/board/issues/49)) ([96818eb](https://github.com/fabersep/board/commit/96818eba67224a2b68350fb9502605c15253d892))
+* let any card be the parent of other cards ([#50](https://github.com/fabersep/board/issues/50)) ([576b8c4](https://github.com/fabersep/board/commit/576b8c4854d72c5e4ca2dc07a9bb3faf7810c25a))
+
 ## 0.1.0 (2026-12-23)
 
 First public release.
