@@ -260,6 +260,8 @@ Board does not make backups. See [Keep a recoverable board copy](backups.md).
 
 Run `npm install -g @fabersep/board@latest`. Your board and settings stay. Restart your MCP clients. If you changed Node.js versions, run `faber-board mcp register` again, because the entry holds the full path of Node.js.
 
+**Several Node.js versions (nvm and similar tools):** each version has its own global packages, so the update reaches only the version your terminal uses. Switch to the version Board runs on first, for example `nvm use 24`, then update. `faber-board --version` shows the result. `faber-board mcp register` points your AI tools to this copy.
+
 ## Undo and uninstall
 
 There is no uninstall command. Steps 2 to 4 were tried on macOS in an empty home folder.
@@ -288,7 +290,8 @@ Start with `faber-board doctor`.
 
 | You see | Do this |
 | --- | --- |
-| `Node.js 24 or newer is required` | Switch to Node.js 24 or newer, then run the command again |
+| `Node.js 24 or newer is required` | Install Node.js 24 or newer, or switch to it (`nvm use 24`), then install Board again with that version |
+| An older Board version after an update | See [several Node.js versions](#update) |
 | `No configuration found` | Run `faber-board init` |
 | The agent does not show the Board tools | Restart the client, then check the entry with `claude mcp list`, `codex mcp list` or `agy mcp list` |
 | The agent can read but not change cards | Register again with `--access write`; the profile and the Vikunja token must allow it too |

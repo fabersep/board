@@ -247,3 +247,32 @@ describe("CLI init, preview, and doctor (FR-03, FR-05)", () => {
     }
   });
 });
+
+describe("Old Node.js versions (FR-03)", () => {
+  /** Runs the real entry file while the process reports another Node.js version. */
+  const runAs = (version: string, ...args: string[]) => {
+    const fake = `Object.defineProperty(process, "versions", { value: { ...process.versions, node: "${version}" } });`;
+    return promisify(execFile)(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(fake)}`, CLI_ENTRY, ...args])
+      .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }), (err: { code: number; stdout: string; stderr: string }) => err);
+  };
+
+  it("AC-316: names the required and the running version and how to install a newer one", async () => {
+    const { code, stdout, stderr } = await runAs("22.14.0", "list");
+    assert.deepEqual([code, stdout], [1, ""]);
+    assert.match(stderr, /^Error \[UNSUPPORTED_OPERATION\]: Node\.js 24 or newer is required, but this is Node\.js 22\.14\.0 \(/);
+    assert.match(stderr, /nvm install 24\n.*npm install -g @fabersep\/board\n$/);
+    assert.equal((await runAs("24.0.0", "--version")).code, 0);
+  });
+
+  it("AC-317: reports it as one JSON error with --json", async () => {
+    const { code, stdout, stderr } = await runAs("22.14.0", "list", "--json");
+    assert.deepEqual([code, stdout], [1, ""]);
+    const { ok, error } = JSON.parse(stderr) as { ok: boolean; error: { code: string; message: string } };
+    assert.deepEqual([ok, error.code], [false, "UNSUPPORTED_OPERATION"]);
+    assert.match(error.message, /this is Node\.js 22\.14\.0/);
+  });
+
+  it("the entry file imports nothing before the version check", async () => {
+    assert.doesNotMatch(await fs.readFile(CLI_ENTRY, "utf8"), /^\s*(import|export)\s.*from/m);
+  });
+});
