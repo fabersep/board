@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Board setup, everyday tasks and handoff — Acceptance Criteria
@@ -42,7 +42,7 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-53` | `FR-09` | Change effort independently | Pending |
 | `AC-54` | `FR-09` | Read the plan from a child | Pending |
 | `AC-55` | `FR-09` | Count cancelled tasks separately | Pending |
-| `AC-56` | `FR-09` | Reject a parent outside the project | Pending |
+| `AC-56` | `FR-09` | Reject a parent outside the project | Verified: [test](../../../tests/epics-handoff.test.ts) |
 | `AC-58` | `FR-10` | Resume from another client | Pending |
 | `AC-59` | `FR-10` | Keep local fixes visible beside a PR | Pending |
 | `AC-60` | `FR-10` | Preserve a checkpoint across ordinary comments | Pending |
@@ -243,6 +243,46 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-273` | `FR-04` | Keep a provider warning in the list | Pending |
 | `AC-274` | `FR-04` | Keep the text list unchanged | Pending |
 | `AC-275` | `FR-04` | Write a full card without indentation in MCP | Pending |
+| `AC-276` | `FR-09` | Make an ordinary task a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-277` | `FR-09` | Create a card under an ordinary task | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-278` | `FR-09` | Make an ordinary task a parent through MCP | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-279` | `FR-09` | Put a card under a card that has a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-280` | `FR-09` | Put an epic under another card | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-281` | `FR-09` | Reject a card as its own parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-282` | `FR-09` | Reject a direct child as the parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-283` | `FR-09` | Reject a card further below as the parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-284` | `FR-09` | Keep the current parent after a refusal | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-285` | `FR-09` | Refuse a parent when the check reaches its limit | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-286` | `FR-09` | Refuse a parent when a card above it cannot be read | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-287` | `FR-09` | Follow every parent made outside Board | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-288` | `FR-09` | Show progress on an ordinary parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-289` | `FR-09` | Count direct children only | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-290` | `FR-09` | Show no progress without children | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-291` | `FR-09` | Show only the direct parent as guidance | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-292` | `FR-09` | Read a cycle made outside Board | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-293` | `FR-09` | Describe a parent as any card in the help | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-294` | `FR-09` | Report a parent change that was saved in part | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-295` | `FR-09` | Report a second parent added at the same moment | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-296` | `FR-09` | Allow only one of two opposite changes | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-297` | `FR-09` | Warn about several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-298` | `FR-09` | Refuse to change several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-299` | `FR-09` | Accept a parent below a foreign cycle | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-300` | `FR-09` | Repair a cycle | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-301` | `FR-09` | Reject a missing parent | Verified: [test](../../../tests/epics-handoff.test.ts) |
+| `AC-302` | `FR-09` | Create no dependency by grouping | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-303` | `FR-09` | Keep a parent open | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-304` | `FR-09` | Replace a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-305` | `FR-09` | Remove a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-306` | `FR-09` | Warn about an unreadable parent | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-307` | `FR-09` | Accept a parent at the limit | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-308` | `FR-09` | Keep the empty progress of an epic | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-309` | `FR-09` | Show no ratio for an incomplete list | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-310` | `FR-09` | Keep the JSON fields in the CLI | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-311` | `FR-09` | Keep the JSON fields in MCP | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-312` | `FR-09` | Describe a parent as any card in MCP | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-313` | `FR-09` | Use neutral headings on a card | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-314` | `FR-09` | Refuse to remove several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-315` | `FR-09` | Edit another field of a card with several parents | Verified: [test](../../../tests/card-parents.test.ts) |
 
 ### Deprecated scenarios
 
@@ -1378,7 +1418,7 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **WHEN:** The installer lists local methods
 - **THEN:** Native installation is not offered
 
-### FR-09 — Epic plans
+### FR-09 — Parents and epic plans
 
 #### Scenario AC-52: Capture a standalone task
 - **GIVEN:** A developer selects a project
@@ -1401,14 +1441,214 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **THEN:** The progress reads one of two completed with one cancellation
 
 #### Scenario AC-56: Reject a parent outside the project
-- **GIVEN:** A task and an epic belong to different projects
-- **WHEN:** The developer tries to attach the task to the epic
+- **GIVEN:** Two cards belong to different projects
+- **WHEN:** The developer tries to make one the parent of the other
 - **THEN:** Board rejects the association
 
 #### Scenario AC-79: Separate plan and task
 - **GIVEN:** An epic was updated
 - **WHEN:** An agent reads its child
 - **THEN:** The revised guidance appears separately from the task instructions
+
+#### Scenario AC-276: Make an ordinary task a parent
+- **GIVEN:** Two tasks of one project, neither of them an epic
+- **WHEN:** The developer runs `faber-board edit` on one task with `--parent` and the key of the other
+- **THEN:** `faber-board show` on the first task names the other as its parent
+
+#### Scenario AC-277: Create a card under an ordinary task
+- **GIVEN:** A task that is not an epic
+- **WHEN:** The developer adds a card with that task as its parent
+- **THEN:** The new card has that task as its parent
+
+#### Scenario AC-278: Make an ordinary task a parent through MCP
+- **GIVEN:** Two tasks of one project, neither of them an epic
+- **WHEN:** An agent sets one as the parent of the other with `board_edit`
+- **THEN:** `board_show` on the child returns the other task as its parent
+
+#### Scenario AC-279: Put a card under a card that has a parent
+- **GIVEN:** Card B has parent A, and card C has no parent
+- **WHEN:** The developer sets B as the parent of C
+- **THEN:** C has B as its parent
+
+#### Scenario AC-280: Put an epic under another card
+- **GIVEN:** An epic and a task in one project
+- **WHEN:** The developer sets the task as the parent of the epic
+- **THEN:** The epic has the task as its parent
+
+#### Scenario AC-281: Reject a card as its own parent
+- **GIVEN:** A card without a parent
+- **WHEN:** The developer sets the card as its own parent
+- **THEN:** Board refuses the change
+
+#### Scenario AC-282: Reject a direct child as the parent
+- **GIVEN:** Card B has parent A
+- **WHEN:** The developer sets B as the parent of A
+- **THEN:** Board refuses the change with a message that names A and B
+
+#### Scenario AC-283: Reject a card further below as the parent
+- **GIVEN:** Card B has parent A, and card C has parent B
+- **WHEN:** The developer sets C as the parent of A
+- **THEN:** Board refuses the change with a message that names A and C
+
+#### Scenario AC-284: Keep the current parent after a refusal
+- **GIVEN:** Card A has parent P, and card B has parent A
+- **WHEN:** The developer tries to set B as the parent of A and Board refuses
+- **THEN:** A still has parent P
+
+#### Scenario AC-285: Refuse a parent when the check reaches its limit
+- **GIVEN:** A chosen parent with more than 200 cards above it
+- **WHEN:** The developer sets it as the parent of a card
+- **THEN:** Board refuses the change and says that it could not rule out a cycle
+
+#### Scenario AC-286: Refuse a parent when a card above it cannot be read
+- **GIVEN:** On Vikunja, a card above the chosen parent that the Board account cannot read
+- **WHEN:** The developer sets the chosen parent on a card
+- **THEN:** Board refuses the change and says that it could not rule out a cycle
+
+#### Scenario AC-287: Follow every parent made outside Board
+- **GIVEN:** On Vikunja, card B was given the parents X and A by hand
+- **WHEN:** The developer sets B as the parent of A
+- **THEN:** Board refuses the change
+
+#### Scenario AC-288: Show progress on an ordinary parent
+- **GIVEN:** A task that is not an epic has one completed and one open child
+- **WHEN:** The developer opens the task
+- **THEN:** The progress reads one of two completed
+
+#### Scenario AC-289: Count direct children only
+- **GIVEN:** Card A has one open child B, and B has two completed children
+- **WHEN:** The developer opens A
+- **THEN:** The progress reads none of one completed
+
+#### Scenario AC-290: Show no progress without children
+- **GIVEN:** A task that is not an epic has no children
+- **WHEN:** The developer opens the task
+- **THEN:** No progress is shown
+
+#### Scenario AC-291: Show only the direct parent as guidance
+- **GIVEN:** Card C has parent B, and B has parent A
+- **WHEN:** An agent opens C
+- **THEN:** The guidance holds the text of B and not the text of A
+
+#### Scenario AC-292: Read a cycle made outside Board
+- **GIVEN:** On Vikunja, two cards were made parents of each other by hand
+- **WHEN:** The developer opens one of them
+- **THEN:** The card is shown with the other as its parent
+
+#### Scenario AC-293: Describe a parent as any card in the help
+- **GIVEN:** A Board installation
+- **WHEN:** The developer reads the command help
+- **THEN:** It does not say that a parent must be an epic
+
+#### Scenario AC-294: Report a parent change that was saved in part
+- **GIVEN:** On Vikunja, a card has parent P, and Vikunja fails after P was removed and before Q was added
+- **WHEN:** The developer sets Q as the parent
+- **THEN:** Board reports an uncertain result, says what is known and asks for a fresh read
+
+#### Scenario AC-295: Report a second parent added at the same moment
+- **GIVEN:** On Vikunja, another agent gave the card parent X before Board reads it again, so that this read returns X and Y
+- **WHEN:** The developer sets Y as the parent
+- **THEN:** Board reports a conflict that names X and Y
+
+#### Scenario AC-296: Allow only one of two opposite changes
+- **GIVEN:** On SQLite, cards A and B have no parent
+- **WHEN:** Two processes set A as the parent of B and B as the parent of A at the same moment
+- **THEN:** Only one of the two changes is saved
+
+#### Scenario AC-297: Warn about several parents
+- **GIVEN:** On Vikunja, a card has the parents X and A
+- **WHEN:** The developer opens the card
+- **THEN:** A warning names X and A
+
+#### Scenario AC-298: Refuse to change several parents
+- **GIVEN:** On Vikunja, a card has the parents X and A
+- **WHEN:** The developer sets Y as its parent
+- **THEN:** Board refuses the change and the card keeps X and A
+
+#### Scenario AC-299: Accept a parent below a foreign cycle
+- **GIVEN:** On Vikunja, cards A and B were made parents of each other by hand, and card C has no parent
+- **WHEN:** The developer sets A as the parent of C
+- **THEN:** C has A as its parent
+
+#### Scenario AC-300: Repair a cycle
+- **GIVEN:** On Vikunja, cards A and B were made parents of each other by hand
+- **WHEN:** The developer removes the parent of A
+- **THEN:** A has no parent
+
+#### Scenario AC-301: Reject a missing parent
+- **GIVEN:** No card with the chosen key exists
+- **WHEN:** The developer sets it as the parent of a card
+- **THEN:** Board refuses the change and says that the parent was not found
+
+#### Scenario AC-302: Create no dependency by grouping
+- **GIVEN:** Two cards without dependencies
+- **WHEN:** The developer makes one the parent of the other
+- **THEN:** Neither card has a dependency
+
+#### Scenario AC-303: Keep a parent open
+- **GIVEN:** A parent in progress has one open child
+- **WHEN:** The child is moved to done
+- **THEN:** The parent stays in progress
+
+#### Scenario AC-304: Replace a parent
+- **GIVEN:** A card has parent P
+- **WHEN:** The developer sets Q as its parent
+- **THEN:** The card has Q as its only parent
+
+#### Scenario AC-305: Remove a parent
+- **GIVEN:** A card has parent P
+- **WHEN:** The developer clears the parent
+- **THEN:** The card has no parent
+
+#### Scenario AC-306: Warn about an unreadable parent
+- **GIVEN:** On Vikunja, a card has a parent that the Board account cannot read
+- **WHEN:** The developer opens the card
+- **THEN:** The card is shown with a warning that its parent could not be read
+
+#### Scenario AC-307: Accept a parent at the limit
+- **GIVEN:** A chosen parent with exactly 200 different cards above it, none of them the card itself
+- **WHEN:** The developer sets it as the parent of the card
+- **THEN:** The card has the chosen parent
+
+#### Scenario AC-308: Keep the empty progress of an epic
+- **GIVEN:** An epic has no children
+- **WHEN:** The developer opens the epic
+- **THEN:** The empty progress is shown
+
+#### Scenario AC-309: Show no ratio for an incomplete list
+- **GIVEN:** A task that is not an epic has more children than Board can list
+- **WHEN:** The developer opens the task
+- **THEN:** The progress shows no ratio
+
+#### Scenario AC-310: Keep the JSON fields in the CLI
+- **GIVEN:** A task that is not an epic has a parent and a child
+- **WHEN:** The developer runs `faber-board show` on the task with `--json`
+- **THEN:** The parent text and the progress are in the same fields as in version 0.1.0
+
+#### Scenario AC-311: Keep the JSON fields in MCP
+- **GIVEN:** A task that is not an epic has a parent and a child
+- **WHEN:** An agent opens the task with `board_show`
+- **THEN:** The parent text and the progress are in the same fields as in version 0.1.0
+
+#### Scenario AC-312: Describe a parent as any card in MCP
+- **GIVEN:** A connected MCP client
+- **WHEN:** An agent reads the tool descriptions
+- **THEN:** None of them says that a parent must be an epic
+
+#### Scenario AC-313: Use neutral headings on a card
+- **GIVEN:** A task that is not an epic has a parent that is not an epic, and a child
+- **WHEN:** The developer runs `faber-board show` on the task
+- **THEN:** No heading calls the parent or the task an epic
+
+#### Scenario AC-314: Refuse to remove several parents
+- **GIVEN:** On Vikunja, a card has the parents X and A
+- **WHEN:** The developer clears the parent
+- **THEN:** Board refuses the change and the card keeps X and A
+
+#### Scenario AC-315: Edit another field of a card with several parents
+- **GIVEN:** On Vikunja, a card has the parents X and A
+- **WHEN:** The developer changes its title
+- **THEN:** The title is changed and the card keeps X and A
 
 ### FR-10 — Handoff
 

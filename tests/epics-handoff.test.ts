@@ -178,7 +178,7 @@ describe("Lightweight cards and epic plans (FR-09)", () => {
       // Fresh CLI process shows the plan in a separate section.
       const human = await runCli(["show", child.card.key], home);
       assert.equal(human.exitCode, 0, human.stderr);
-      assert.match(human.stdout, /Epic plan \(guidance from EPIC-1/);
+      assert.match(human.stdout, /Parent plan \(guidance from EPIC-1/);
       assert.match(human.stdout, /\[spec\] https:\/\/example\.com\/specs\/handoff/);
     } finally {
       await home.cleanup();
@@ -224,7 +224,7 @@ describe("Lightweight cards and epic plans (FR-09)", () => {
     }
   });
 
-  it("AC-56 and invalid parents: rejects cross-project, missing, task, nested and self parents", async () => {
+  it("AC-56, AC-301: rejects parents in another project and missing parents", async () => {
     const home = await createDisposableHome();
     try {
       // The latest init becomes the active profile, so set up the foreign project first.
@@ -253,20 +253,7 @@ describe("Lightweight cards and epic plans (FR-09)", () => {
 
       await assert.rejects(
         () => runEditCommand({ cardKey: task.card.key, parentKey: "EPIC-404", pathOptions: env }),
-        rejectsWith("NOT_FOUND"),
-      );
-      const other = await runAddCommand({ title: "Plain task", pathOptions: env });
-      await assert.rejects(
-        () => runEditCommand({ cardKey: other.card.key, parentKey: task.card.key, pathOptions: env }),
-        rejectsWith("INVALID_ARGUMENT", "not an epic"),
-      );
-      await assert.rejects(
-        () => runAddCommand({ title: "Nested", type: "epic", parentKey: epic.card.key, pathOptions: env }),
-        rejectsWith("INVALID_ARGUMENT", "one level"),
-      );
-      await assert.rejects(
-        () => runEditCommand({ cardKey: epic.card.key, parentKey: epic.card.key, pathOptions: env }),
-        rejectsWith("INVALID_ARGUMENT", "own parent"),
+        rejectsWith("NOT_FOUND", '"EPIC-404" was not found'),
       );
 
       // Valid attach and detach through the CLI

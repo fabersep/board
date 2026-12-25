@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.prd
 type: prd
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Board setup, everyday tasks and handoff — Feature 01
@@ -25,6 +25,8 @@ last_updated: 2026-12-22
 > The slow native first start revision (FR-12 and AC-263–AC-265) was approved on 2026-12-22.
 
 > The short list rows revision (FR-04, OQ-30–OQ-32, AC-266–AC-275 and the changed AC-01 and AC-02) was approved for implementation on 2026-12-22.
+
+> The card parents revision (FR-09, NG-09, §6, OQ-33–OQ-37, AC-276–AC-315 and the changed AC-56) was approved for implementation on 2026-12-25.
 
 ## 1. Capability Scope Matrix
 
@@ -49,6 +51,7 @@ A developer who just wants a personal board should not need a server. A develope
 - **NG-06** Previous unattended approval signing scope is deprecated. Card text never grants access.
 - **NG-07** No installation of Docker or other host prerequisites, remote administration, provider upgrades, uninstallation or custom installer scripts in v0.1.
 - **NG-08** No managed backup or restore commands, background scheduler, retention service or uploads.
+- **NG-09** No tree view, no progress across more than one level and no command that changes a card's type.
 
 ## 4. Functional Requirements
 
@@ -156,11 +159,16 @@ A developer who just wants a personal board should not need a server. A develope
 - A third provider reuses the same card operations without adding provider-specific commands. Qualify connection and provisioning independently. Kanboard is the next candidate for protocol diversity. See the [provider assessment](../../research/2026-12-19-provider-selection.md).
 - Remote requests time out after 15 seconds by default. Retry transient reads and provably unapplied writes up to three attempts total with backoff. Never retry permanent failures or uncertain writes automatically. Report known effects and require a fresh read before retrying an uncertain write.
 
-### FR-09: Lightweight cards and epic plans
+### FR-09: Lightweight cards, parents and epic plans
 
 - A project and a nonblank title create a standalone backlog task. Preserve optional, independent model and effort hints. Neither starts an agent.
-- For multi-task work, an epic describes the goal, scope, exclusions, decisions, references and success criteria. A task has at most one same-project epic. Reject missing parents, cycles and nested epics. Grouping creates no dependency.
-- Show the current parent plan separately as guidance. Warn if it cannot be read. Show direct children and completed versus non-cancelled counts on the epic. Count cancellations separately. Show no ratio for zero non-cancelled tasks or an incomplete list. An unresolved completion conflict also suppresses the ratio. Never close an epic automatically.
+- For multi-task work, a parent card describes the goal, scope, exclusions, decisions, references and success criteria. Any card can be the parent of other cards in the same project, whatever its type and without conversion. A parent can have a parent itself, to any depth that the cycle check below can cover. Through Board, a card gets at most one parent. Grouping creates no dependency.
+- The epic type stays valid for new and existing cards and marks a card as a plan. No parent rule depends on it. Messages, help, tool descriptions and the headings of a card do not call an ordinary parent an epic.
+- Reject a missing parent, a parent in another project, the card itself as its parent and any parent that is already below the card. To find such a cycle, follow every parent above the chosen one and visit each card once. Allow up to 200 different cards in total above the chosen parent, not counting that parent. Refuse the change when there are more or a card above cannot be read. A cycle higher up that does not include the card does not block the change. A refused change leaves the current parent in place.
+- SQLite checks and saves a parent in one step. Vikunja offers no such step, so two parent changes at the same moment can still create a cycle or a second parent there. After a write to Vikunja, Board reads the card again and reports a conflict when that read does not show exactly the chosen parent. A competing change that finishes after this read is not detected. If Vikunja saves only part of a change, Board reports what is known and asks for a fresh read, never success.
+- A cycle or a deeper structure made outside Board is shown as it is and never changed by a read. Removing the only parent of a card in a cycle is allowed.
+- A card that has several parents, whatever created them, is shown with the first one and a warning that names them all. Board refuses to change or remove the parent of such a card, also when it is in a cycle, and asks to correct it in Vikunja. Its other fields can still be edited and all its parents stay.
+- Show the text of the direct parent separately as guidance, without the cards above it. Warn if it cannot be read. Show direct children and completed versus non-cancelled counts on every card that has children. An epic without children still shows its empty progress; any other card without children shows none. The JSON field names of version 0.1.0 stay the same. Count cancellations separately. Show no ratio for zero non-cancelled tasks or an incomplete list. An unresolved completion conflict also suppresses the ratio. Never close a parent automatically.
 
 ### FR-10: Durable session handoff
 
@@ -199,6 +207,10 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | Interrupted installation | Identify owned resources and resume without duplicate accounts, projects or volumes. |
 | Unsupported provider operation | Report the limitation without changing the card. |
 | Another agent starts the task | Report the conflict and current assignee when known. |
+| The chosen parent is already below the card | Refuse, name both cards and keep the current parent. |
+| The cards above the chosen parent cannot be checked completely | Refuse, say why and keep the current parent. |
+| Vikunja saves only part of a parent change | Report the known result and ask for a fresh read. |
+| A card has several parents | Warn and name them all. Refuse a parent change until it is corrected in Vikunja. |
 
 ## 7. Decisions & Defaults
 
@@ -233,6 +245,11 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-30 | Leave descriptions out of lists, with no option to include them | Descriptions were most of a list's size and filled an agent's context. One card is read with `board_show`. |
 | OQ-31 | Write MCP results and the JSON list without indentation, but leave other CLI JSON output as it is | Indentation added about 40% to a list of short rows. Scripted setup output must stay the same (OQ-17). |
 | OQ-32 | Keep dependencies in a row but leave the version out | Dependencies help to choose a card and are rarely present. A checked edit should follow a full read, which gives the version. |
+| OQ-33 | Let any card be a parent, and keep the epic type without rules | An existing card can group others at once. Converting a card to an epic first was rejected as an extra step without a benefit. |
+| OQ-34 | Allow any depth that the cycle check can cover | Real plans already need two levels. One level was rejected: progress counts direct children only, so depth does not make it harder. |
+| OQ-35 | Show only the direct parent's text on a card | What an agent reads does not grow with the depth. |
+| OQ-36 | Refuse a parent when the cycle check cannot finish | A refused change can be repeated; a cycle has to be found and repaired by hand. |
+| OQ-37 | Refuse a parent change on a card with several parents | Replacing them all was rejected: it would delete parents that the user may not have seen. |
 
 ## 8. Review & Approval Record
 
@@ -261,3 +278,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-22 | approval | Slow native first start revision: FR-12 and AC-263–AC-265 | Claude Sonnet 5.6 | — | Project owner | private |
 | 2026-12-22 | discussion | Short list rows revision: FR-04, OQ-30–OQ-32, AC-266–AC-275 and changed AC-01 and AC-02 | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
 | 2026-12-22 | approval | Short list rows revision: FR-04, OQ-30–OQ-32, AC-266–AC-275 and changed AC-01 and AC-02 | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-24 | discussion | Card parents revision: FR-09, NG-09, the four new rows of §6, OQ-33–OQ-37, AC-276–AC-315 and changed AC-56 | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
+| 2026-12-25 | approval | Card parents revision: FR-09, NG-09, the four new rows of §6, OQ-33–OQ-37, AC-276–AC-315 and changed AC-56 | Claude Opus 5.6 | — | Project owner | private |

@@ -5,6 +5,13 @@ import {
   parseStoredCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
+import {
+  MAX_CARDS_ABOVE_PARENT,
+  ownParentError,
+  parentCycleError,
+  tooManyCardsAboveError,
+  uncheckedParentError,
+} from "../../domain/parents.js";
 import { blockedMoveText, openBlockerOnDoneText, type DependencyGate } from "../../domain/dependencies.js";
 import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
@@ -293,11 +300,11 @@ export class VikunjaProvider implements BoardProvider {
 
     if (!snapshot.complete) this.incompleteView();
     const cards = [...snapshot.byTask.values()]
+      .filter(({ task }) => parentId === undefined || relatedIds(task, "parenttask").includes(parentId))
       .map((placement) => this.toRecord(placement.task, placement, stageMapping))
       .filter((card) => {
         if (stage !== undefined && card.stage !== (stage === "unmapped" ? null : stage)) return false;
         if (filter.active === true && (card.stage === null || !ACTIVE_STAGES.includes(card.stage))) return false;
-        if (parentId !== undefined && card.parentKey !== this.keyFor(parentId)) return false;
         if (filter.assignee !== undefined && !(card.assignee ?? "").split(", ").includes(filter.assignee.trim())) return false;
         if (priority !== undefined && card.priority !== priority) return false;
         if (filter.label !== undefined && filter.label.trim().length > 0 && !card.labels.includes(filter.label.trim())) return false;
@@ -322,7 +329,7 @@ export class VikunjaProvider implements BoardProvider {
     const snapshot = await this.loadSnapshot();
     const base = this.toRecord(task, snapshot.byTask.get(id) ?? null, stageMapping);
     const warnings = [...(base.providerWarnings ?? [])];
-    if (!snapshot.complete) warnings.push({ code: "INCOMPLETE_VIEW", message: "Vikunja did not return the complete Kanban view. Stage and epic progress may be incomplete." });
+    if (!snapshot.complete) warnings.push({ code: "INCOMPLETE_VIEW", message: "Vikunja did not return the complete Kanban view. Stage and progress may be incomplete." });
     const comments = await this.loadComments(id);
     const parsed = parseDescription(task.description);
     const links = parsed.status === "valid" ? this.toLinks(base.key, parsed.metadata) : [];
@@ -330,10 +337,11 @@ export class VikunjaProvider implements BoardProvider {
     const parentIds = relatedIds(task, "parenttask");
     const parentPlan =
       parentIds[0] !== undefined ? await this.loadParentPlan(parentIds[0], snapshot, stageMapping) : null;
+    const childIds = relatedIds(task, "subtask");
     const epicProgress =
-      base.type === "epic"
+      base.type === "epic" || childIds.length > 0
         ? summarizeEpicProgress(
-            relatedIds(task, "subtask").map((childId) => {
+            childIds.map((childId) => {
               const placement = snapshot.byTask.get(childId);
               const conflict = placement !== undefined && this.completionConflict(placement.task, placement, stageMapping);
               if (conflict) warnings.push({ ...conflict, message: `${this.keyFor(childId)}: ${conflict.message}` });
@@ -387,7 +395,7 @@ export class VikunjaProvider implements BoardProvider {
       createdBy: input.signature ?? null,
     };
     if (parentId !== null) {
-      await this.assertValidParent(parentId, { id: null, type: cardType });
+      await this.assertValidParent(parentId, null);
     }
 
     const http = await this.client();
@@ -423,7 +431,7 @@ export class VikunjaProvider implements BoardProvider {
         cause: err,
       });
     }
-    return this.readRecord(created.id, stageMapping);
+    return this.readSaved(created.id, stageMapping, parentId ?? undefined);
   }
 
   public async editCard(input: EditCardInput, stageMapping: StageMapping): Promise<CardRecord> {
@@ -442,6 +450,10 @@ export class VikunjaProvider implements BoardProvider {
     const nextParent = input.parentKey === undefined ? undefined
       : input.parentKey === null ? null : this.parseKey(validateCardKey(input.parentKey));
 
+    // This check may read many cards, so the card itself is read after it and not edited from old data.
+    if (nextParent !== undefined && nextParent !== null) {
+      await this.assertValidParent(nextParent, id);
+    }
     const task = await this.getTask(id);
     this.assertVersion(task, input.expectedVersion);
     await this.assertActiveOwner(task, input.actorIdentity, stageMapping);
@@ -459,11 +471,14 @@ export class VikunjaProvider implements BoardProvider {
       ...(metadataChange !== undefined ? { metadata: metadataChange } : {}),
     });
 
-    if (nextParent !== undefined && nextParent !== null) {
-      const type = parsed.status === "valid" ? parsed.metadata.type : "task";
-      await this.assertValidParent(nextParent, { id, type });
+    const currentParents = relatedIds(task, "parenttask");
+    if (nextParent !== undefined && currentParents.length > 1) {
+      throw new BoardError({
+        code: "CONFLICT",
+        message: `${this.keyFor(id)} has several parents: ${currentParents.map((p) => this.keyFor(p)).join(", ")}. Board does not change them. Leave one parent in Vikunja first.`,
+        details: { cardKey: this.keyFor(id) },
+      });
     }
-
     const http = await this.client();
     await http.write("POST", `/tasks/${id}`, {
       ...task,
@@ -490,16 +505,9 @@ export class VikunjaProvider implements BoardProvider {
     }
 
     if (nextParent !== undefined) {
-      for (const oldParent of relatedIds(task, "parenttask")) {
-        if (oldParent !== nextParent) {
-          await http.write("DELETE", `/tasks/${id}/relations/parenttask/${oldParent}`);
-        }
-      }
-      if (nextParent !== null && !relatedIds(task, "parenttask").includes(nextParent)) {
-        await http.write("PUT", `/tasks/${id}/relations`, { other_task_id: nextParent, relation_kind: "parenttask" });
-      }
+      await this.writeParent(id, currentParents[0], nextParent);
     }
-    const record = await this.readRecord(id, stageMapping);
+    const record = await this.readSaved(id, stageMapping, nextParent);
     const lost = input.description !== undefined && changesProse(parsed, input.description)
       ? lostFormatting(parsed.stored)
       : [];
@@ -636,7 +644,7 @@ export class VikunjaProvider implements BoardProvider {
         return { card: await this.readRecord(id, stageMapping), changed: false };
       }
       await http.write("DELETE", `/tasks/${id}/relations/blocked/${blockerId}`);
-      return { card: await this.readRecord(id, stageMapping), changed: true };
+      return { card: await this.readSaved(id, stageMapping), changed: true };
     }
 
     // getTask enforces the same project: blockers from other projects read as not found.
@@ -715,7 +723,7 @@ export class VikunjaProvider implements BoardProvider {
         });
       }
     }
-    return this.readRecord(id, stageMapping);
+    return this.readSaved(id, stageMapping);
   }
 
   public async checkHealth(stageMapping: StageMapping): Promise<ProviderHealthReport> {
@@ -893,7 +901,14 @@ export class VikunjaProvider implements BoardProvider {
     }
     const completion = this.completionConflict(task, placement, stageMapping);
     if (completion !== null) warnings.push(completion);
-    const parentId = relatedIds(task, "parenttask")[0];
+    const parentIds = relatedIds(task, "parenttask");
+    const parentId = parentIds[0];
+    if (parentIds.length > 1) {
+      warnings.push({
+        code: "MULTIPLE_PARENTS",
+        message: `This card has several parents: ${parentIds.map((id) => this.keyFor(id)).join(", ")}. Only the first is shown. Leave one in Vikunja before changing the parent.`,
+      });
+    }
     const assigned = usernames(task);
     return {
       key: this.keyFor(task.id),
@@ -938,9 +953,29 @@ export class VikunjaProvider implements BoardProvider {
   }
 
   private async readRecord(id: number, stageMapping: StageMapping): Promise<CardRecord> {
-    const task = await this.getTask(id);
-    const placement = (await this.loadSnapshot()).byTask.get(id) ?? null;
-    return this.toRecord(task, placement, stageMapping);
+    return this.toRecord(await this.getTask(id), (await this.loadSnapshot()).byTask.get(id) ?? null, stageMapping);
+  }
+
+  /** Read a card after its write was confirmed; pass the parent that was written to verify it (FR-08, FR-09). */
+  private async readSaved(id: number, stageMapping: StageMapping, writtenParent?: number | null): Promise<CardRecord> {
+    const readBack = async <T>(read: () => Promise<T>): Promise<T> => {
+      try {
+        return await read();
+      } catch (err: unknown) {
+        const key = this.keyFor(id);
+        throw new BoardError({
+          code: "WRITE_UNCERTAIN",
+          message: `The change to ${key} was saved, but reading it back failed: ${getErrorMessage(err)} Read ${key} before retrying.`,
+          details: { cardKey: key },
+          cause: err,
+        });
+      }
+    };
+    const task = await readBack(() => this.getTask(id));
+    // A parent conflict that is already known must not be lost to a failing board read.
+    if (writtenParent !== undefined) this.assertParentSaved(task, writtenParent);
+    const snapshot = await readBack(() => this.loadSnapshot());
+    return this.toRecord(task, snapshot.byTask.get(id) ?? null, stageMapping);
   }
 
   private assertVersion(task: VTask, expected: number | undefined): void {
@@ -1028,33 +1063,81 @@ export class VikunjaProvider implements BoardProvider {
     });
   }
 
-  private async assertValidParent(parentId: number, child: { id: number | null; type: CardType }): Promise<void> {
-    if (child.id !== null && child.id === parentId) {
-      throw new BoardError({ code: "INVALID_ARGUMENT", message: `Card "${this.keyFor(parentId)}" cannot be its own parent.` });
-    }
-    if (child.type === "epic") {
-      throw new BoardError({ code: "INVALID_ARGUMENT", message: "An epic cannot belong to another epic. Epics are one level deep." });
-    }
+  /** Any card of the project can be a parent, as long as no cycle results (FR-09). */
+  private async assertValidParent(parentId: number, childId: number | null): Promise<void> {
+    const parentKey = this.keyFor(parentId);
+    if (childId === parentId) throw ownParentError(parentKey);
     let parent: VTask;
     try {
-      parent = await this.getTask(parentId, "Parent epic");
+      parent = await this.getTask(parentId, "Parent");
     } catch (err: unknown) {
       if (isBoardError(err) && err.code === "NOT_FOUND") {
         throw new BoardError({
           code: "NOT_FOUND",
-          message: `Parent epic "${this.keyFor(parentId)}" was not found in the connected project; parents must belong to the same project.`,
+          message: `Parent "${parentKey}" was not found in the connected project; parents must belong to the same project.`,
           cause: err,
         });
       }
       throw err;
     }
-    const parsed = parseDescription(parent.description);
-    if (parsed.status !== "valid" || parsed.metadata.type !== "epic") {
+
+    // Relations have no batch endpoint; the walk is bounded (DATA-01 exception).
+    const above = new Set<number>();
+    const queue = [parent];
+    for (let task = queue.shift(); task !== undefined; task = queue.shift()) {
+      for (const id of relatedIds(task, "parenttask")) {
+        if (id === childId) throw parentCycleError(this.keyFor(id), parentKey);
+        if (id === parentId || above.has(id)) continue;
+        above.add(id);
+        if (above.size > MAX_CARDS_ABOVE_PARENT) throw tooManyCardsAboveError(parentKey);
+        try {
+          queue.push(await this.getTask(id));
+        } catch (err: unknown) {
+          throw uncheckedParentError(parentKey, `"${this.keyFor(id)}" could not be read (${getErrorMessage(err)})`, err);
+        }
+      }
+    }
+  }
+
+  /** Replace or remove the only parent. A failure reports what is known instead of success (FR-09). */
+  private async writeParent(id: number, current: number | undefined, next: number | null): Promise<void> {
+    if (current === next || (current === undefined && next === null)) return;
+    const http = await this.client();
+    const known: string[] = [];
+    try {
+      if (current !== undefined) {
+        await http.write("DELETE", `/tasks/${id}/relations/parenttask/${current}`);
+        known.push(`The parent ${this.keyFor(current)} was removed.`);
+      }
+      if (next !== null) {
+        await http.write("PUT", `/tasks/${id}/relations`, { other_task_id: next, relation_kind: "parenttask" });
+      }
+    } catch (err: unknown) {
+      const key = this.keyFor(id);
+      const step = known.length === 0 && current !== undefined
+        ? `Removing the parent ${this.keyFor(current)}`
+        : `Setting the parent ${next === null ? "" : this.keyFor(next)}`;
       throw new BoardError({
-        code: "INVALID_ARGUMENT",
-        message: `Parent "${this.keyFor(parentId)}" is a task, not an epic. Only epics can group tasks.`,
+        code: "WRITE_UNCERTAIN",
+        message: [`The parent change of ${key} is not confirmed.`, ...known,
+          `${step} failed: ${getErrorMessage(err)}`, `Other changes in the same edit were saved. Read ${key} before retrying.`].join(" "),
+        details: { cardKey: key },
+        cause: err,
       });
     }
+  }
+
+  /** Vikunja has no conditional write, so a competing parent change is looked for afterwards (DATA-06). */
+  private assertParentSaved(task: VTask, expected: number | null): void {
+    const found = relatedIds(task, "parenttask");
+    if (expected === null ? found.length === 0 : found.length === 1 && found[0] === expected) return;
+    const key = this.keyFor(task.id);
+    const names = found.map((id) => this.keyFor(id)).join(", ") || "none";
+    throw new BoardError({
+      code: "CONFLICT",
+      message: `${key} was saved, but its parent is not the requested one. Requested: ${expected === null ? "none" : this.keyFor(expected)}. Found: ${names}. Another change may have run at the same moment. Read ${key} before retrying.`,
+      details: { cardKey: key },
+    });
   }
 
   /** Walk the blocker's prerequisites; reaching the card means a cycle (AC-71). */
@@ -1169,7 +1252,7 @@ export class VikunjaProvider implements BoardProvider {
 
   private async loadParentPlan(parentId: number, snapshot: Snapshot, stageMapping: StageMapping): Promise<ParentPlanView> {
     try {
-      const parent = await this.getTask(parentId, "Parent epic");
+      const parent = await this.getTask(parentId, "Parent");
       const parsed: ParsedDescription = parseDescription(parent.description);
       const placement = snapshot.byTask.get(parentId);
       return {
@@ -1187,7 +1270,7 @@ export class VikunjaProvider implements BoardProvider {
       return {
         status: "unavailable",
         parentKey: this.keyFor(parentId),
-        warning: `Parent epic "${this.keyFor(parentId)}" could not be read: ${getErrorMessage(err)}`,
+        warning: `Parent "${this.keyFor(parentId)}" could not be read: ${getErrorMessage(err)}`,
       };
     }
   }

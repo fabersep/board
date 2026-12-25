@@ -9,6 +9,13 @@ import {
   summarizeCheckpoint,
 } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
+import {
+  MAX_CARDS_ABOVE_PARENT,
+  ownParentError,
+  parentCycleError,
+  tooManyCardsAboveError,
+  uncheckedParentError,
+} from "../../domain/parents.js";
 import { blockedMoveText, openBlockerOnDoneText, type DependencyGate } from "../../domain/dependencies.js";
 import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
@@ -265,7 +272,7 @@ function loadCardRelationsBatch(
   return { labelsByCard, depsByCard };
 }
 
-const MAX_EPIC_CHILDREN = 200;
+const MAX_LISTED_CHILDREN = 200;
 
 function buildHandoff(commentRows: readonly CommentRow[]): CardHandoff {
   const history: CheckpointRecord[] = [];
@@ -297,50 +304,44 @@ function buildHandoff(commentRows: readonly CommentRow[]): CardHandoff {
 }
 
 /**
- * Enforce one-level, same-project epic membership (FR-09, AC-56).
+ * Any card of the same project can be a parent, as long as no cycle results (FR-09).
+ * Runs inside the write transaction, so a competing change cannot slip in between.
  * Grouping never creates a dependency.
  */
 function assertValidParent(
   db: DatabaseSync,
   parentKey: string,
-  child: { readonly key: string | null; readonly projectKey: string; readonly type: CardType },
+  child: { readonly key: string | null; readonly projectKey: string },
 ): void {
-  if (child.key !== null && parentKey === child.key) {
-    throw new BoardError({
-      code: "INVALID_ARGUMENT",
-      message: `Card "${parentKey}" cannot be its own parent.`,
-    });
-  }
-  if (child.type === "epic") {
-    throw new BoardError({
-      code: "INVALID_ARGUMENT",
-      message: "An epic cannot belong to another epic. Epics are one level deep.",
-    });
-  }
+  if (parentKey === child.key) throw ownParentError(parentKey);
 
-  const parentRow = db
-    .prepare("SELECT key, project_key, type, parent_key FROM cards WHERE key = ?")
-    .get(parentKey) as
-    | { key: string; project_key: string; type: string; parent_key: string | null }
-    | undefined;
+  const readParent = db.prepare("SELECT project_key, parent_key FROM cards WHERE key = ?");
+  const read = (key: string) =>
+    readParent.get(key) as { project_key: string; parent_key: string | null } | undefined;
 
+  const parentRow = read(parentKey);
   if (parentRow === undefined) {
     throw new BoardError({
       code: "NOT_FOUND",
-      message: `Parent epic "${parentKey}" was not found.`,
+      message: `Parent "${parentKey}" was not found.`,
     });
   }
   if (parentRow.project_key !== child.projectKey) {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
-      message: `Parent epic "${parentKey}" belongs to project "${parentRow.project_key}", not "${child.projectKey}".`,
+      message: `Parent "${parentKey}" belongs to project "${parentRow.project_key}", not "${child.projectKey}".`,
     });
   }
-  if (parentRow.type !== "epic") {
-    throw new BoardError({
-      code: "INVALID_ARGUMENT",
-      message: `Parent "${parentKey}" is a task, not an epic. Only epics can group tasks.`,
-    });
+
+  const above = new Set<string>();
+  let next = parentRow.parent_key;
+  while (next !== null && next !== parentKey && !above.has(next)) {
+    if (next === child.key) throw parentCycleError(child.key, parentKey);
+    above.add(next);
+    if (above.size > MAX_CARDS_ABOVE_PARENT) throw tooManyCardsAboveError(parentKey);
+    const row = read(next);
+    if (row === undefined) throw uncheckedParentError(parentKey, `"${next}" could not be read.`);
+    next = row.parent_key;
   }
 }
 
@@ -688,7 +689,7 @@ export class LocalSqliteProvider implements BoardProvider {
       links: this.loadLinks(db, row.key),
       handoff: buildHandoff(commentRows),
       parentPlan: row.parent_key !== null ? this.loadParentPlan(db, row.parent_key, stageMapping) : null,
-      epicProgress: base.type === "epic" ? this.loadEpicProgress(db, row.key, stageMapping) : null,
+      epicProgress: this.loadEpicProgress(db, base, stageMapping),
     };
   }
 
@@ -704,7 +705,7 @@ export class LocalSqliteProvider implements BoardProvider {
     return linkRows.map(toCardLink);
   }
 
-  /** Read the current parent epic as separate guidance; warn instead of failing the child read (FR-09, AC-54, AC-79). */
+  /** Read the direct parent as separate guidance; warn instead of failing the child read (FR-09, AC-54, AC-79). */
   private loadParentPlan(
     db: DatabaseSync,
     parentKey: string,
@@ -720,7 +721,7 @@ export class LocalSqliteProvider implements BoardProvider {
         return {
           status: "unavailable",
           parentKey,
-          warning: `Parent epic "${parentKey}" could not be read; the task's own instructions are shown without its plan.`,
+          warning: `Parent "${parentKey}" could not be read; the task's own instructions are shown without its plan.`,
         };
       }
       return {
@@ -738,16 +739,17 @@ export class LocalSqliteProvider implements BoardProvider {
       return {
         status: "unavailable",
         parentKey,
-        warning: `Parent epic "${parentKey}" could not be read: ${getErrorMessage(err)}`,
+        warning: `Parent "${parentKey}" could not be read: ${getErrorMessage(err)}`,
       };
     }
   }
 
+  /** Progress of the direct children; an epic also shows it while it has none (FR-09). */
   private loadEpicProgress(
     db: DatabaseSync,
-    epicKey: string,
+    card: CardRecord,
     stageMapping: StageMapping,
-  ): EpicProgress {
+  ): EpicProgress | null {
     const rows = db
       .prepare(
         `SELECT key, title, native_column
@@ -756,14 +758,16 @@ export class LocalSqliteProvider implements BoardProvider {
          ORDER BY key ASC
          LIMIT ?`,
       )
-      .all(epicKey, MAX_EPIC_CHILDREN + 1) as unknown as {
+      .all(card.key, MAX_LISTED_CHILDREN + 1) as unknown as {
       key: string;
       title: string;
       native_column: string;
     }[];
 
-    const listComplete = rows.length <= MAX_EPIC_CHILDREN;
-    const children = rows.slice(0, MAX_EPIC_CHILDREN).map((child) => ({
+    if (rows.length === 0 && card.type !== "epic") return null;
+
+    const listComplete = rows.length <= MAX_LISTED_CHILDREN;
+    const children = rows.slice(0, MAX_LISTED_CHILDREN).map((child) => ({
       key: child.key,
       title: child.title,
       stage: resolveStageForColumn(child.native_column, stageMapping),
@@ -812,7 +816,6 @@ export class LocalSqliteProvider implements BoardProvider {
         assertValidParent(db, parentKey, {
           key: null,
           projectKey: input.projectKey,
-          type: cardType,
         });
       }
 
@@ -930,7 +933,6 @@ export class LocalSqliteProvider implements BoardProvider {
         assertValidParent(db, nextParentKey, {
           key: existing.key,
           projectKey: existing.project_key,
-          type: existing.type === "epic" ? "epic" : "task",
         });
       }
 
