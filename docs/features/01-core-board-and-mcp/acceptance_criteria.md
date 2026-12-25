@@ -283,6 +283,8 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-313` | `FR-09` | Use neutral headings on a card | Verified: [test](../../../tests/shared-card-suite.test.ts) |
 | `AC-314` | `FR-09` | Refuse to remove several parents | Verified: [test](../../../tests/card-parents.test.ts) |
 | `AC-315` | `FR-09` | Edit another field of a card with several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-316` | `FR-03` | Explain an old Node.js version | Verified: [test](../../../tests/cli.test.ts) |
+| `AC-317` | `FR-03` | Report an old Node.js version as JSON | Verified: [test](../../../tests/cli.test.ts) |
 
 ### Deprecated scenarios
 
@@ -876,6 +878,16 @@ Automated checks for resuming a slow native first start (AC-263–AC-265) are in
 Automated checks for agent signatures (AC-251–AC-258) are in the [agent signature suite](../../../tests/agent-signature.test.ts). They run on SQLite and on an in-process Vikunja stand-in.
 
 Automated checks for short list rows (AC-266–AC-275) are in the [list rows suite](../../../tests/list-rows.test.ts), on SQLite and an in-process Vikunja stand-in, and in the [shared card suite](../../../tests/shared-card-suite.test.ts), on SQLite and a disposable Vikunja.
+
+#### Scenario AC-316: Explain an old Node.js version
+- **GIVEN:** Board runs with a Node.js version below the minimum
+- **WHEN:** The user runs any command
+- **THEN:** The only output is a message with the required version, the running version and how to install a newer one
+
+#### Scenario AC-317: Report an old Node.js version as JSON
+- **GIVEN:** Board runs with a Node.js version below the minimum
+- **WHEN:** A script runs a command with `--json`
+- **THEN:** Standard error holds one JSON error with that message
 
 ### FR-12 — Managed local installation
 
