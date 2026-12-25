@@ -37,9 +37,9 @@ Access defaults to read-only unless the profile or `--access` grants write acces
 
 | Tool | Purpose |
 | --- | --- |
-| `board_list` | List cards by project, stage (or `unmapped`), active state, parent epic, assignee, priority, label or update time; continue a cut-off list with `offset` |
-| `board_show` | Show a card with dependencies, comments, links, epic plan and latest checkpoint |
-| `board_add` | Create a task or epic |
+| `board_list` | List cards by project, stage (or `unmapped`), active state, parent, assignee, priority, label or update time; continue a cut-off list with `offset` |
+| `board_show` | Show a card with dependencies, comments, links, the plan of its parent, the progress of its children and latest checkpoint |
+| `board_add` | Create a task or epic. Any card of the same project can be its parent |
 | `board_edit` | Edit card fields, with an optional stale-edit check |
 | `board_move` | Move a card between stages; `in_progress` starts work under your identity. Refused for `in_progress` and `done` while a dependency is open |
 | `board_comment` | Add a comment, or save a structured checkpoint with `checkpoint` |

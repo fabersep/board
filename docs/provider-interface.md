@@ -34,7 +34,7 @@ Every backend implements `BoardProvider` (`src/providers/contract.ts`):
 - `checkHealth(stageMapping)` — non-mutating diagnostics used by `faber-board doctor`.
 - `close()` — releases database handles or network clients.
 
-`showCard` also returns the current parent epic plan as separate guidance (or a warning when it cannot be read) and, for epics, direct-children progress. Subsequent milestones extend this contract with local stdio MCP and managed Vikunja installation without leaking provider-specific types into CLI or MCP layers.
+`showCard` also returns the text of the direct parent as separate guidance (or a warning when it cannot be read) and, for epics and every card with children, direct-children progress. Any card of the same project can be a parent. A provider refuses a parent that would create a cycle and reports a partial or competing parent change instead of success. Subsequent milestones extend this contract with local stdio MCP and managed Vikunja installation without leaking provider-specific types into CLI or MCP layers.
 
 ## 3. Enforcing Access & Audit on Every Write
 

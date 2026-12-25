@@ -122,7 +122,7 @@ faber-board init --provider github --repo owner/name --access write --yes
 | `cancelled` | Closed as not planned or as a duplicate |
 | Priority | One label from `priority:1` to `priority:5` |
 | Owner | Assignee: the account of the token |
-| Dependencies and epics | "Blocked by" relations and parent issues |
+| Dependencies and parents | "Blocked by" relations and parent issues |
 | Dates, model, effort, epic type, links | The `faber-board` block at the end of the description |
 
 An open issue without a stage label is unmapped. List such issues with `faber-board list --stage unmapped`, and move one to give it a stage. Pull requests are never cards.
@@ -210,7 +210,7 @@ Claude Code reads `CLAUDE.md`. If that file does not import `AGENTS.md`, the com
 | `faber-board add "<title>"` | Create a task, or an epic with `--type epic` |
 | `faber-board list` | List cards; filter with `--active`, `--stage`, `--project`, `--label` and more |
 | `faber-board show <key>` | Show one card with its comments, links and latest checkpoint |
-| `faber-board edit <key>` | Change fields; `--version <n>` refuses the edit if the card changed |
+| `faber-board edit <key>` | Change fields; `--version <n>` refuses the edit if the card changed. `--parent <key>` puts the card under any other card of the project, `--clear-parent` takes it out |
 | `faber-board move <key> <stage>` | Move a card; `in_progress` also assigns it to you |
 | `faber-board comment <key> "<text>"` | Add a comment, or a checkpoint with `--checkpoint` |
 | `faber-board link <key> <url> --kind pr` | Attach a pull request, spec, issue, commit, document or evidence |

@@ -3,14 +3,14 @@ id: feature.github-issues-provider.acceptance_criteria
 type: acceptance_criteria
 feature: github-issues-provider
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 ---
 
 # GitHub Issues provider — Acceptance Criteria (BDD)
 
 > **Purpose:** Defines the testable behavior of the GitHub Issues provider. Discussions and approvals are recorded in the [PRD](prd.md).
 
-> The general card, epic, handoff, access and list scenarios of [feature 01](../01-core-board-and-mcp/acceptance_criteria.md) also apply, through GH-100. Failures that GitHub cannot produce on request are tested with a stand-in server. The guide scenarios of Group H are read in the guides.
+> The general card, parent, handoff, access and list scenarios of [feature 01](../01-core-board-and-mcp/acceptance_criteria.md) also apply, through GH-100. Failures that GitHub cannot produce on request are tested with a stand-in server. The guide scenarios of Group H are read in the guides.
 
 ---
 
@@ -88,8 +88,8 @@ last_updated: 2026-12-24
 | `GH-68` | `FR-05` | Happy Path | Remove a dependency | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-69` | `FR-05` | Error Handling | Refuse a blocked start | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-70` | `FR-05` | Edge Case | A cancelled dependency still blocks | `Verified` | [provider](../../../tests/github-provider.test.ts) |
-| `GH-71` | `FR-05` | Happy Path | Attach a task to an epic | `Verified` | [provider](../../../tests/github-provider.test.ts) |
-| `GH-72` | `FR-05` | Edge Case | A parent that is not an epic | `Verified` | [provider](../../../tests/github-provider.test.ts) |
+| `GH-71` | `FR-05` | Happy Path | Attach a card to a parent | `Verified` | [provider](../../../tests/github-provider.test.ts) |
+| `GH-72` | `FR-05` | Edge Case | An ordinary parent set on GitHub | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-73` | `FR-05` | Error Handling | A blocker in another repository | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-74` | `FR-05` | Error Handling | A cancelled blocker in another repository | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-75` | `FR-05` | Error Handling | A blocker the token cannot read | `Verified` | [provider](../../../tests/github-provider.test.ts) |
@@ -97,6 +97,9 @@ last_updated: 2026-12-24
 | `GH-77` | `FR-05` | Edge Case | Warn about a hidden blocker | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-78` | `FR-05` | Edge Case | Never mistake another repository's issue for a card | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-79` | `FR-05` | Edge Case | A parent in another repository | `Verified` | [provider](../../../tests/github-provider.test.ts) |
+| `GH-103` | `FR-05` | Error Handling | Refuse a cycle made on GitHub | `Verified` | [provider](../../../tests/github-provider.test.ts) |
+| `GH-104` | `FR-05` | Error Handling | A card above the parent is in another repository | `Verified` | [provider](../../../tests/github-provider.test.ts) |
+| `GH-105` | `FR-05` | Error Handling | A card above the parent cannot be read | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-80` | `FR-06` | Happy Path | Resume from a checkpoint | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-81` | `FR-06` | Edge Case | Read a checkpoint saved in the web editor | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-82` | `FR-06` | Happy Path | Sign a comment | `Verified` | [provider](../../../tests/github-provider.test.ts) |
@@ -113,11 +116,12 @@ last_updated: 2026-12-24
 | `GH-93` | `FR-07` | Error Handling | Report an uncertain write | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-94` | `FR-07` | Error Handling | Report a partly created card | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-95` | `FR-07` | Error Handling | Token cannot write | `Verified` | [provider](../../../tests/github-provider.test.ts) |
+| `GH-106` | `FR-07` | Error Handling | A saved change cannot be read back | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-96` | `FR-08` | Happy Path | List one project | `Verified` | [provider](../../../tests/github-provider.test.ts) |
 | `GH-97` | `FR-08` | Happy Path | Find the recommended layout | `Verified` | [guide](../../guide.md#connect-github-issues) |
 | `GH-98` | `FR-08` | Happy Path | Find how to separate a project | `Verified` | [guide](../../guide.md#several-projects-in-one-repository) |
 | `GH-99` | `FR-08` | Happy Path | Find out how to back up | `Verified` | [backups](../../backups.md#github-issues) |
-| `GH-100` | `FR-09` | Happy Path | Pass the shared suite | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts), run on a real private repository on 2026-12-24 |
+| `GH-100` | `FR-09` | Happy Path | Pass the shared suite | `Verified` | [shared suite](../../../tests/shared-card-suite.test.ts), run on a real private repository on 2026-12-25 |
 | `GH-101` | `FR-09` | Happy Path | Keep the same tools | `Verified` | [MCP](../../../tests/mcp-providers.test.ts) |
 | `GH-102` | `FR-09` | Happy Path | Keep the same commands | `Verified` | [connect](../../../tests/github-connect.test.ts) |
 
@@ -458,7 +462,7 @@ last_updated: 2026-12-24
 - **WHEN:** The developer repeats the setup and confirms
 - **THEN:** Every label exists once
 
-### Group E: Dependencies and epics
+### Group E: Dependencies and parents
 
 #### Scenario GH-66: Add a dependency
 - **GIVEN:** Two cards without a relation
@@ -485,15 +489,15 @@ last_updated: 2026-12-24
 - **WHEN:** A caller moves card 5 to `in_progress`
 - **THEN:** The move is refused and names card 4
 
-#### Scenario GH-71: Attach a task to an epic
-- **GIVEN:** An epic and a task
-- **WHEN:** A caller sets the epic as the task's parent
-- **THEN:** GitHub shows the task as a sub-issue of the epic
+#### Scenario GH-71: Attach a card to a parent
+- **GIVEN:** Two ordinary cards without a relation
+- **WHEN:** A caller sets the first as the parent of the second
+- **THEN:** GitHub shows the second issue as a sub-issue of the first
 
-#### Scenario GH-72: A parent that is not an epic
-- **GIVEN:** A person made issue 5 a sub-issue of a normal task on GitHub
+#### Scenario GH-72: An ordinary parent set on GitHub
+- **GIVEN:** A person made issue 5 a sub-issue of the ordinary issue 4 on GitHub
 - **WHEN:** A caller shows card 5
-- **THEN:** A warning says that the parent is not an epic
+- **THEN:** Card 4 is its parent and there is no warning
 
 #### Scenario GH-73: A blocker in another repository
 - **GIVEN:** Card 5 is blocked by an open issue of another repository
@@ -529,6 +533,21 @@ last_updated: 2026-12-24
 - **GIVEN:** The parent of issue 5 is in another repository
 - **WHEN:** A caller shows card 5
 - **THEN:** It has no parent and a warning names the other issue
+
+#### Scenario GH-103: Refuse a cycle made on GitHub
+- **GIVEN:** A person made issue 5 a sub-issue of issue 4 on GitHub
+- **WHEN:** A caller sets card 5 as the parent of card 4
+- **THEN:** The change is refused, names both cards and nothing is written
+
+#### Scenario GH-104: A card above the parent is in another repository
+- **GIVEN:** The parent of issue 5 is in another repository
+- **WHEN:** A caller sets card 5 as the parent of the existing card 6
+- **THEN:** The change is refused, names the other issue and nothing is written
+
+#### Scenario GH-105: A card above the parent cannot be read
+- **GIVEN:** Issue 5 is a sub-issue of issue 4, and GitHub does not return issue 4
+- **WHEN:** A caller sets card 5 as the parent of card 6
+- **THEN:** The change is refused, names card 4 and nothing is written
 
 ### Group F: Comments and ownership
 
@@ -606,13 +625,18 @@ last_updated: 2026-12-24
 
 #### Scenario GH-94: Report a partly created card
 - **GIVEN:** GitHub creates the issue and then rejects its parent relation
-- **WHEN:** A caller creates a task in an epic
+- **WHEN:** A caller creates a card with a parent
 - **THEN:** The message gives the key of the new card and says that the parent is missing
 
 #### Scenario GH-95: Token cannot write
 - **GIVEN:** A write profile whose token can only read issues
 - **WHEN:** A caller edits a card
 - **THEN:** The message names the missing permission and the card is unchanged
+
+#### Scenario GH-106: A saved change cannot be read back
+- **GIVEN:** GitHub saved a change and then fails to return the card
+- **WHEN:** The call ends
+- **THEN:** The message says that the change was saved and asks to read the card before trying again
 
 ### Group H: Guides and qualification
 

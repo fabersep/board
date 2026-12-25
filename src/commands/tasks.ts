@@ -970,11 +970,11 @@ export function formatShowHuman(result: ShowCardResult): string {
 
 function formatParentPlanLines(view: ParentPlanView): string[] {
   if (view.status === "unavailable") {
-    return [`Epic plan (${view.parentKey}): unavailable`, `  Warning: ${view.warning}`];
+    return [`Parent plan (${view.parentKey}): unavailable`, `  Warning: ${view.warning}`];
   }
   const { plan } = view;
   const lines = [
-    `Epic plan (guidance from ${plan.key}, updated ${plan.updatedAt}):`,
+    `Parent plan (guidance from ${plan.key}, updated ${plan.updatedAt}):`,
     `  ${plan.title}`,
   ];
   if (plan.plan.length > 0) {
@@ -993,7 +993,7 @@ function formatEpicProgressLines(progress: EpicProgress): string[] {
     (progress.listComplete
       ? "no ratio (no non-cancelled tasks)"
       : "no ratio (child list incomplete or contains unmapped stages)");
-  const lines = [`Epic progress: ${summary}`];
+  const lines = [`Progress of child cards: ${summary}`];
   if (progress.cancelled > 0 && progress.summary === null) {
     lines.push(`  Cancelled: ${progress.cancelled}`);
   }

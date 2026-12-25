@@ -1,11 +1,11 @@
 import type { EpicChildSummary, EpicProgress } from "./types.js";
 
 /**
- * Epic progress rules (FR-09, AC-55).
+ * Progress rules of a parent card (FR-09, AC-55).
  *
  * Completed tasks are counted against non-cancelled tasks; cancellations are counted
  * separately. No ratio is shown for zero non-cancelled tasks or an incomplete list.
- * Progress never closes an epic.
+ * Progress never closes a parent.
  */
 
 export function summarizeEpicProgress(

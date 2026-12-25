@@ -3,7 +3,7 @@ id: feature.github-issues-provider.prd
 type: prd
 feature: github-issues-provider
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 ---
 
 # GitHub Issues provider — Product Requirements Document (PRD)
@@ -17,7 +17,7 @@ last_updated: 2026-12-24
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **Connect one existing private repository** | After `v0.1` | `P0 (Must Have)` | Developer using the CLI | `Implemented` |
-| **Everyday cards, epics and handoff on GitHub Issues** | After `v0.1` | `P0 (Must Have)` | Developer and connected agents | `Implemented` |
+| **Everyday cards, parents and handoff on GitHub Issues** | After `v0.1` | `P0 (Must Have)` | Developer and connected agents | `Implemented` |
 | **Keep the board private** | After `v0.1` | `P0 (Must Have)` | Developer | `Implemented` |
 | **Cards of several projects in one repository** | After `v0.1` | `P1 (Should Have)` | Developer | `Implemented` |
 
@@ -92,10 +92,11 @@ The developer connects one private repository. "Work on card 13" then works as i
 - A move sets the stage label, the open or closed state and the ownership of the card together, and is checked afterwards. When Board closes a card, it removes the stage label. When it reopens a card, it sets the label of the new stage.
 - Setup with write access creates the missing stage and priority labels after the developer confirms them. In a script, `--yes` is the confirmation. Without it, a setup that needs new labels stops and changes nothing. A preview or a setup with read access creates none and names the missing ones. Existing labels keep their color and description. If a label is missing later, Board never reports a stage or priority as set unless the card has it.
 
-### FR-05: Dependencies and epics
+### FR-05: Dependencies and parents
 
-- Dependencies are GitHub's own "blocked by" relations. The parent of a task is GitHub's own parent issue. Both can be seen and changed on GitHub.
-- The rules of feature 01 for missing cards, self-links, cycles, nested epics and epic progress apply. If someone creates a parent relation on GitHub that Board would refuse, for example to a normal task, reads show the card with a warning and Board does not change the relation.
+- Dependencies are GitHub's own "blocked by" relations. The parent of a card is GitHub's own parent issue. Both can be seen and changed on GitHub.
+- The rules of feature 01 FR-09 for parents, cycles and progress apply: any card of the board can be the parent of other cards. An issue has at most one parent on GitHub, so the rules for several parents do not arise. GitHub has its own limits for the depth and the number of sub-issues. When it refuses a relation, Board reports that and does not claim success.
+- When an existing card gets a parent and an issue above that parent is in another repository, Board cannot rule out a cycle and refuses the change.
 - An issue of another repository is never shown as a card of this board. As a blocker it counts as resolved only when it was closed as completed or without a reason. Until then it blocks the start and the move to `done`, and the message names it. As a parent or child it only causes a warning.
 - When GitHub reports more blockers than the token can read, reads carry a warning. The start and the move to `done` are refused, and the message asks the developer to resolve or remove the hidden blocker on GitHub.
 - If the live test (OQ-01) shows that the recommended token cannot use these relations or cannot detect hidden blockers, this requirement and its scenarios are revised, reviewed and approved again before any code is written. The planned alternative keeps the relations in the `faber-board` block. A classic token is not an alternative.

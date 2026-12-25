@@ -4,6 +4,13 @@ import { blockedMoveText, openBlockerOnDoneText, type DependencyGate } from "../
 import { summarizeEpicProgress } from "../../domain/epics.js";
 import { BoardError, getErrorMessage, isBoardError, unownedInProgressMessage } from "../../domain/errors.js";
 import {
+  MAX_CARDS_ABOVE_PARENT,
+  ownParentError,
+  parentCycleError,
+  tooManyCardsAboveError,
+  uncheckedParentError,
+} from "../../domain/parents.js";
+import {
   ACTIVE_STAGES,
   type AccessMode,
   type AddCheckpointInput,
@@ -274,7 +281,6 @@ export class GitHubProvider implements BoardProvider {
     const query = new URLSearchParams({ state: openOnly ? "open" : closedOnly ? "closed" : "all" });
     if (since !== undefined) query.set("since", new Date(since).toISOString());
     const issues = await this.loadIssues(query.toString());
-    const byNumber = new Map(issues.map((issue) => [issue.number, issue]));
     const matches = issues
       .map((issue) => ({ issue, card: this.toRecord(issue, null) }))
       .filter(({ issue, card }) => {
@@ -287,12 +293,8 @@ export class GitHubProvider implements BoardProvider {
         return since === undefined || Date.parse(card.updatedAt) >= since;
       })
       .sort((a, b) => Date.parse(b.card.updatedAt) - Date.parse(a.card.updatedAt) || a.issue.number - b.issue.number);
-    const cards = await mapLimited(matches.slice(offset, offset + limit), async ({ issue, card }) => {
-      const parent = byNumber.get(this.parentOf(issue)?.number ?? 0);
-      const parentWarnings = parent === undefined ? [] : this.parentTypeWarnings(parent);
-      if ((issue.issue_dependencies_summary?.total_blocked_by ?? 0) === 0) return withWarnings(card, parentWarnings);
-      return withWarnings(this.toRecord(issue, await this.loadBlockers(issue, 0)), parentWarnings);
-    });
+    const cards = await mapLimited(matches.slice(offset, offset + limit), async ({ issue, card }) =>
+      (issue.issue_dependencies_summary?.total_blocked_by ?? 0) === 0 ? card : this.toRecord(issue, await this.loadBlockers(issue, 0)));
     return { cards, total: matches.length, ...(warnings.length > 0 ? { warnings } : {}) };
   }
 
@@ -308,21 +310,21 @@ export class GitHubProvider implements BoardProvider {
     }
     const parsed = parseBody(issue.body);
     const metadata = parsed.status === "valid" ? parsed.metadata : EMPTY_ISSUE_METADATA;
-    const [blockers, rawComments, parent, progress] = await Promise.all([
+    const [blockers, rawComments, parentPlan, progress] = await Promise.all([
       this.loadBlockers(issue),
       this.issuePages<GComment>(number, "comments", MAX_COMMENT_PAGES),
-      this.loadParent(issue),
-      metadata.type === "epic" ? this.loadEpicProgress(number) : null,
+      this.loadParentPlan(issue),
+      this.loadProgress(number, metadata.type),
     ]);
-    const base = withWarnings(this.toRecord(issue, blockers), [...boardWarnings, ...parent.warnings, ...(progress?.warnings ?? [])]);
+    const base = withWarnings(this.toRecord(issue, blockers), [...boardWarnings, ...progress.warnings]);
     const comments = rawComments.sort((a, b) => a.id - b.id).map((comment) => this.toStored(comment));
     return {
       ...base,
       comments: comments.map((comment) => toCardComment(base.key, comment)),
       links: this.toLinks(base.key, metadata),
       handoff: buildHandoff(base.key, comments),
-      parentPlan: parent.plan,
-      epicProgress: progress?.progress ?? null,
+      parentPlan,
+      epicProgress: progress.progress,
     };
   }
 
@@ -353,7 +355,7 @@ export class GitHubProvider implements BoardProvider {
     const parentNumber = input.parentKey != null ? this.parseKey(validateCardKey(input.parentKey)) : null;
 
     await this.openForWrite();
-    if (parentNumber !== null) await this.assertValidParent(parentNumber, { number: null, type });
+    if (parentNumber !== null) await this.assertValidParent(parentNumber, null);
 
     const reason = closeReasonFor(stage);
     const wanted = [...labels, priorityLabel(priority), ...(reason === null ? [stageLabel(stage as OpenStage)] : [])];
@@ -408,6 +410,8 @@ export class GitHubProvider implements BoardProvider {
     const parentNumber = input.parentKey == null ? input.parentKey : this.parseKey(validateCardKey(input.parentKey));
 
     await this.openForWrite();
+    // This check may read many cards, so the card itself is read after it and not edited from old data.
+    if (parentNumber != null) await this.assertValidParent(parentNumber, number);
     const issue = await this.getIssue(number);
     this.assertVersion(issue, input.expectedVersion);
     this.assertOwner(issue, input.actorIdentity);
@@ -423,10 +427,7 @@ export class GitHubProvider implements BoardProvider {
           ...(Object.keys(fields).length > 0 ? { metadata: (previous) => ({ ...previous, ...fields }) } : {}),
         });
     const oldParent = this.parentOf(issue);
-    if (parentNumber != null) {
-      const parsed = parseBody(issue.body);
-      await this.assertValidParent(parentNumber, { number, type: parsed.status === "valid" ? parsed.metadata.type : "task" });
-    } else if (parentNumber === null && oldParent !== null && oldParent.number === null) {
+    if (parentNumber === null && oldParent !== null && oldParent.number === null) {
       throw conflict(`The parent of ${this.keyFor(number)} is ${oldParent.name}, in another repository. Remove it on GitHub.`);
     }
 
@@ -454,7 +455,7 @@ export class GitHubProvider implements BoardProvider {
       });
     }
 
-    const after = await this.getIssue(number);
+    const after = await this.readBack(number, () => this.getIssue(number));
     const differs = [
       ...("title" in changes && after.title !== title ? ["title"] : []),
       ...("body" in changes && normalizeText(after.body) !== body ? ["description or fields"] : []),
@@ -462,7 +463,7 @@ export class GitHubProvider implements BoardProvider {
       ...(parentNumber !== undefined && (this.parentOf(after)?.number ?? null) !== parentNumber ? ["parent"] : []),
     ];
     if (differs.length > 0) throw this.unsettled(number, `its ${differs.join(", ")} differ from the request`);
-    return this.toRecord(after, await this.loadBlockers(after));
+    return this.toRecord(after, await this.readBack(number, () => this.loadBlockers(after)));
   }
 
   public async moveCard(input: MoveCardInput): Promise<CardRecord> {
@@ -505,10 +506,10 @@ export class GitHubProvider implements BoardProvider {
     };
     if (Object.keys(changes).length > 0) await (await this.client()).write("PATCH", this.issuePath(number), changes);
 
-    const after = await this.getIssue(number);
+    const after = await this.readBack(number, () => this.getIssue(number));
     const settled = stageOf(after);
     if (settled.stage !== toStage) throw this.unsettled(number, `it is now "${settled.column}" instead of ${toStage}`);
-    const blockers = await this.loadBlockers(after);
+    const blockers = await this.readBack(number, () => this.loadBlockers(after));
     const warnings: BoardWarning[] = [];
     const owners = logins(after);
     if (toStage === "in_progress" && (owners.length !== 1 || !sameLogin(owners[0]!, me))) {
@@ -570,8 +571,8 @@ export class GitHubProvider implements BoardProvider {
       }
       await http.write("POST", path, { issue_id: blocker.id });
     }
-    const after = await this.getIssue(number);
-    const blockers = await this.loadBlockers(after);
+    const after = await this.readBack(number, () => this.getIssue(number));
+    const blockers = await this.readBack(number, () => this.loadBlockers(after));
     if (blockers.issues.some((entry) => this.localNumber(entry) === blockerNumber) !== (input.action === "add")) {
       throw this.unsettled(number, `its dependency on ${this.keyFor(blockerNumber)} was not ${input.action === "add" ? "added" : "removed"}`);
     }
@@ -619,12 +620,12 @@ export class GitHubProvider implements BoardProvider {
       throw new BoardError({ code: "NOT_FOUND", message: `GitHub does not accept "${input.targetOwner}" as an assignee in ${this.options.repository}. The owner is unchanged.`, cause: err });
     }
     await http.write("PATCH", this.issuePath(number), { assignees: [input.targetOwner] });
-    const after = await this.getIssue(number);
+    const after = await this.readBack(number, () => this.getIssue(number));
     const owners = logins(after);
     if (owners.length !== 1 || !sameLogin(owners[0]!, input.targetOwner)) {
       throw this.unsettled(number, `it is assigned to ${owners.join(", ") || "nobody"} instead of ${input.targetOwner}`);
     }
-    return this.toRecord(after, await this.loadBlockers(after));
+    return this.toRecord(after, await this.readBack(number, () => this.loadBlockers(after)));
   }
 
   public async checkHealth(): Promise<ProviderHealthReport> {
@@ -796,6 +797,21 @@ export class GitHubProvider implements BoardProvider {
     );
   }
 
+  /** Read after a confirmed write; a failure here must not look like a refused change (FR-07). */
+  private async readBack<T>(number: number, read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (err: unknown) {
+      const cardKey = this.keyFor(number);
+      throw new BoardError({
+        code: "WRITE_UNCERTAIN",
+        message: `The change to ${cardKey} was saved, but reading it back failed: ${getErrorMessage(err)} Read ${cardKey} before retrying.`,
+        details: { cardKey },
+        cause: err,
+      });
+    }
+  }
+
   private unsettled(number: number, what: string): BoardError {
     const cardKey = this.keyFor(number);
     return conflict(`${cardKey} was changed, but a check afterwards found that ${what}. Someone may have changed it at the same time. Read the card before retrying.`, { cardKey });
@@ -882,57 +898,64 @@ export class GitHubProvider implements BoardProvider {
     return { number: local ? Number(match[2]) : null, name: `${match[1]}#${match[2]}` };
   }
 
-  private parentTypeWarnings(parent: GIssue): BoardWarning[] {
-    const parsed = parseBody(parent.body);
-    if (parsed.status === "valid" && parsed.metadata.type === "epic") return [];
-    return [{ code: "PARENT_NOT_EPIC", message: `The parent ${this.keyFor(parent.number)} is not an epic. Correct the relation on GitHub, or attach the card to an epic.` }];
-  }
-
-  private async loadParent(issue: GIssue): Promise<{ readonly plan: ParentPlanView | null; readonly warnings: readonly BoardWarning[] }> {
+  private async loadParentPlan(issue: GIssue): Promise<ParentPlanView | null> {
     const number = this.parentOf(issue)?.number;
-    if (number == null) return { plan: null, warnings: [] };
+    if (number == null) return null;
     const key = this.keyFor(number);
     try {
-      const parent = await this.getIssue(number, "Parent epic");
+      const parent = await this.getIssue(number, "Parent");
       const parsed = parseBody(parent.body);
       return {
-        warnings: this.parentTypeWarnings(parent),
+        status: "available",
         plan: {
-          status: "available",
-          plan: {
-            key,
-            title: parent.title,
-            plan: parsed.prose,
-            stage: stageOf(parent).stage,
-            references: parsed.status === "valid" ? this.toLinks(key, parsed.metadata) : [],
-            updatedAt: parent.updated_at,
-          },
+          key,
+          title: parent.title,
+          plan: parsed.prose,
+          stage: stageOf(parent).stage,
+          references: parsed.status === "valid" ? this.toLinks(key, parsed.metadata) : [],
+          updatedAt: parent.updated_at,
         },
       };
     } catch (err: unknown) {
-      return { warnings: [], plan: { status: "unavailable", parentKey: key, warning: `Parent epic "${key}" could not be read: ${getErrorMessage(err)}` } };
+      return { status: "unavailable", parentKey: key, warning: `Parent "${key}" could not be read: ${getErrorMessage(err)}` };
     }
   }
 
-  private async loadEpicProgress(number: number): Promise<{ readonly progress: EpicProgress; readonly warnings: readonly BoardWarning[] }> {
-    const children = await this.issuePages<GIssue>(number, "sub_issues", MAX_RELATION_PAGES);
-    const foreign = children.filter((child) => this.localNumber(child) === null).map((child) => this.nameOf(child));
+  /** Progress of the direct children; an epic also shows it while it has none (feature 01, FR-09). */
+  private async loadProgress(number: number, type: CardType): Promise<{ readonly progress: EpicProgress | null; readonly warnings: readonly BoardWarning[] }> {
+    const issues = await this.issuePages<GIssue>(number, "sub_issues", MAX_RELATION_PAGES);
+    const children = issues.filter((child) => this.localNumber(child) !== null);
+    const foreign = issues.filter((child) => this.localNumber(child) === null).map((child) => this.nameOf(child));
     return {
-      progress: summarizeEpicProgress(
-        children.filter((child) => this.localNumber(child) !== null)
-          .map((child) => ({ key: this.keyFor(child.number), title: child.title, stage: stageOf(child).stage })),
+      progress: children.length === 0 && type !== "epic" ? null : summarizeEpicProgress(
+        children.map((child) => ({ key: this.keyFor(child.number), title: child.title, stage: stageOf(child).stage })),
         true,
       ),
       warnings: foreign.length === 0 ? [] : [{ code: "EXTERNAL_CHILD", message: `Not counted, because they are in another repository: ${foreign.join(", ")}.` }],
     };
   }
 
-  private async assertValidParent(parentNumber: number, child: { readonly number: number | null; readonly type: CardType }): Promise<void> {
+  /** Any card of the board can be a parent, as long as no cycle results (feature 01, FR-09). */
+  private async assertValidParent(parentNumber: number, childNumber: number | null): Promise<void> {
     const parentKey = this.keyFor(parentNumber);
-    if (child.number === parentNumber) throw new BoardError({ code: "INVALID_ARGUMENT", message: `Card "${parentKey}" cannot be its own parent.` });
-    if (child.type === "epic") throw new BoardError({ code: "INVALID_ARGUMENT", message: "An epic cannot belong to another epic. Epics are one level deep." });
-    if (this.parentTypeWarnings(await this.getIssue(parentNumber, "Parent epic")).length > 0) {
-      throw new BoardError({ code: "INVALID_ARGUMENT", message: `Parent "${parentKey}" is a task, not an epic. Only epics can group tasks.` });
+    if (childNumber === parentNumber) throw ownParentError(parentKey);
+    let above = this.parentOf(await this.getIssue(parentNumber, "Parent"));
+    if (childNumber === null) return; // A new card has no children, so it cannot close a cycle.
+
+    // An issue has at most one parent on GitHub, so this is a single line upwards.
+    const seen = new Set<number>();
+    while (above !== null) {
+      const { number, name } = above;
+      if (number === null) throw uncheckedParentError(parentKey, `${name} above it is in another repository.`);
+      if (number === childNumber) throw parentCycleError(this.keyFor(childNumber), parentKey);
+      if (number === parentNumber || seen.has(number)) return;
+      seen.add(number);
+      if (seen.size > MAX_CARDS_ABOVE_PARENT) throw tooManyCardsAboveError(parentKey);
+      try {
+        above = this.parentOf(await this.getIssue(number));
+      } catch (err: unknown) {
+        throw uncheckedParentError(parentKey, `"${this.keyFor(number)}" could not be read (${getErrorMessage(err)})`, err);
+      }
     }
   }
 

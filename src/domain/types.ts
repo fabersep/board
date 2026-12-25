@@ -325,9 +325,9 @@ export interface CardDetail extends CardRecord {
   readonly comments: readonly CardComment[];
   readonly links: readonly CardLink[];
   readonly handoff: CardHandoff;
-  /** Current parent epic guidance, shown separately from the task's own instructions. */
+  /** Text of the direct parent, shown separately from the task's own instructions. */
   readonly parentPlan: ParentPlanView | null;
-  /** Direct-children progress, present on epics only. */
+  /** Direct-children progress, present on every card with children and on epics. */
   readonly epicProgress: EpicProgress | null;
 }
 
@@ -391,7 +391,7 @@ export interface EditCardInput {
   readonly dueDate?: string | null;
   readonly modelHint?: string | null;
   readonly effortHint?: string | null;
-  /** Attach to (string) or detach from (null) a same-project epic. */
+  /** Attach to (string) or detach from (null) a parent card of the same project. */
   readonly parentKey?: string | null;
 }
 

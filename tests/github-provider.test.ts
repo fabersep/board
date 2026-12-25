@@ -284,7 +284,7 @@ it("GH-57, GH-58: a move repairs several stage labels, but not on another accoun
   });
 });
 
-// ---------------------------------------------------------------- dependencies and epics
+// ---------------------------------------------------------------- dependencies and parents
 
 it("GH-66 to GH-70: dependencies are GitHub's own and gate the start", async () => {
   await withFakeBoard(async ({ pathOptions, issue }) => {
@@ -304,24 +304,80 @@ it("GH-66 to GH-70: dependencies are GitHub's own and gate the start", async () 
   });
 });
 
-it("GH-71, GH-72, GH-79: parents are GitHub's own, and an unusable one is reported", async () => {
+it("GH-71, GH-72, GH-79: any card can be a parent, and one in another repository is reported", async () => {
   await withFakeBoard(async ({ github, repository, pathOptions, issue }) => {
-    const epic = (await runAddCommand({ title: "Epic", type: "epic", pathOptions })).card;
-    const task = (await runAddCommand({ title: "Task", pathOptions })).card;
-    await runEditCommand({ cardKey: task.key, parentKey: epic.key, pathOptions });
+    const parent = (await runAddCommand({ title: "Parent", pathOptions })).card;
+    const child = (await runAddCommand({ title: "Child", pathOptions })).card;
+    await runEditCommand({ cardKey: child.key, parentKey: parent.key, pathOptions });
     assert.equal(repository.issues[1]!.parent, repository.issues[0]);
-    await runEditCommand({ cardKey: task.key, parentKey: null, pathOptions });
+    await runEditCommand({ cardKey: child.key, parentKey: null, pathOptions });
     assert.equal(repository.issues[1]!.parent, null);
 
     issue({ parent: repository.issues[1]! });
-    const child = (await runShowCommand({ cardKey: "BOARD-3", pathOptions })).card;
-    assert.ok(child.providerWarnings?.some((entry) => entry.code === "PARENT_NOT_EPIC"));
+    const byHand = (await runShowCommand({ cardKey: "BOARD-3", pathOptions })).card;
+    assert.deepEqual([byHand.parentKey, byHand.providerWarnings], [child.key, undefined]);
+    assert.ok((await runListCommand({ pathOptions })).cards.every((card) => card.providerWarnings === undefined));
 
     const other = github.addIssue(github.addRepository("octo/other"));
     issue({ parent: other });
     const external = (await runShowCommand({ cardKey: "BOARD-4", pathOptions })).card;
     assert.equal(external.parentKey, null);
     assert.match(external.providerWarnings![0]!.message, /octo\/other#1/);
+  });
+});
+
+it("GH-103, GH-104, GH-105: a parent is refused when a cycle results or cannot be ruled out", async () => {
+  await withFakeBoard(async ({ github, pathOptions, issue }) => {
+    const top = issue();
+    const low = issue({ parent: top });
+    const card = issue();
+    const setParent = (number: number, parent: number) => runEditCommand({ cardKey: `BOARD-${number}`, parentKey: `BOARD-${parent}`, pathOptions });
+    await assert.rejects(() => setParent(1, 2), fails("CONFLICT", '"BOARD-2" is already below "BOARD-1"'));
+
+    github.intercept = (method, path) => (method === "GET" && path.endsWith("/issues/1") ? { status: 404, body: { message: "Not Found" } } : undefined);
+    await assert.rejects(() => setParent(3, 2), fails("CONFLICT", "Could not rule out a cycle", "BOARD-1"));
+    github.intercept = () => undefined;
+
+    top.parent = github.addIssue(github.addRepository("octo/other"));
+    await assert.rejects(() => setParent(3, 2), fails("CONFLICT", "Could not rule out a cycle", "octo/other#1"));
+    assert.deepEqual([github.writes(), card.parent], [[], null]);
+
+    // A new card has nothing below it, so the same parent is safe for it.
+    assert.equal((await runAddCommand({ title: "New", parentKey: "BOARD-2", pathOptions })).card.parentKey, "BOARD-2");
+
+    // A cycle made elsewhere that does not include the card ends the check instead of repeating it.
+    top.parent = low;
+    assert.equal((await setParent(3, 2)).card.parentKey, "BOARD-2");
+  });
+});
+
+it("a parent check keeps a change that another agent makes meanwhile", async () => {
+  await withFakeBoard(async ({ github, pathOptions, issue }) => {
+    const top = issue();
+    issue({ parent: top });
+    const card = issue({ body: "Before" });
+    github.intercept = (method, path) => {
+      if (method === "GET" && path.endsWith("/issues/1")) card.body = "Changed by another agent";
+      return undefined;
+    };
+    const edited = (await runEditCommand({ cardKey: "BOARD-3", parentKey: "BOARD-2", dueDate: "2027-01-15", pathOptions })).card;
+    assert.deepEqual([edited.description, edited.parentKey], ["Changed by another agent", "BOARD-2"]);
+  });
+});
+
+it("GH-106: a saved change that cannot be read back is reported as saved", async () => {
+  await withFakeBoard(async ({ github, pathOptions, issue }) => {
+    const card = issue({ labels: ["stage:ready"] });
+    issue();
+    let written = false;
+    github.afterWrite = () => { written = true; };
+    github.intercept = (method) => (written && method === "GET" ? { status: 404, body: { message: "Not Found" } } : undefined);
+    const saved = fails("WRITE_UNCERTAIN", "The change to BOARD-1 was saved", "Read BOARD-1 before retrying");
+    await assert.rejects(() => runEditCommand({ cardKey: "BOARD-1", parentKey: "BOARD-2", pathOptions }), saved);
+    assert.equal(card.parent?.number, 2);
+    written = false;
+    await assert.rejects(() => runMoveCommand({ cardKey: "BOARD-1", toStage: "in_review", pathOptions }), saved);
+    assert.deepEqual(card.labels, ["stage:in_review"]);
   });
 });
 

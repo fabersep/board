@@ -95,14 +95,14 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   tool(
     "board_list",
     "List cards",
-    "List cards on the active board as short rows; board_show returns the full card. Filter by project, stage, active state, parent epic, assignee, priority, label or updates since a timestamp.",
+    "List cards on the active board as short rows; board_show returns the full card. Filter by project, stage, active state, parent, assignee, priority, label or updates since a timestamp.",
     true,
     true,
     schema({
       project: { type: "string" },
       stage: { type: "string", enum: [...CANONICAL_STAGES, "unmapped"], description: "A stage, or unmapped for cards whose column has none." },
       active: { type: "boolean", description: "Only ready, in progress, in review or waiting for a person." },
-      parent: { type: "string", description: "Epic key." },
+      parent: { type: "string", description: "Key of the parent card." },
       assignee: { type: "string" },
       priority: { type: "integer", minimum: 1, maximum: 5 },
       label: { type: "string" },
@@ -114,7 +114,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   tool(
     "board_show",
     "Show a card",
-    "Show one card by key, including dependencies, comments, links, the epic plan and the latest checkpoint.",
+    "Show one card by key, including dependencies, comments, links, the plan of its parent, the progress of its children and the latest checkpoint.",
     true,
     true,
     schema({ key: KEY }, ["key"]),
@@ -122,7 +122,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   tool(
     "board_add",
     "Add a card",
-    "Create a task or epic. A project and a nonblank title create a backlog task. Dependencies between cards are set with board_needs. Model and effort hints never start an agent.",
+    "Create a task or epic. Any card of the same project can be its parent. A project and a nonblank title create a backlog task. Dependencies between cards are set with board_needs. Model and effort hints never start an agent.",
     false,
     false,
     schema(

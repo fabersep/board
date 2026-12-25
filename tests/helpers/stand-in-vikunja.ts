@@ -18,6 +18,12 @@ export interface Board {
   readonly comments: { id: number; comment: string; author: { id: number; username: string }; created: string }[];
   readonly writes: string[];
   readonly pathOptions: { env: DisposableHome["env"] };
+  /** Add a task as another tool would. */
+  readonly addTask: () => StoredTask;
+  /** Make one task the parent of another, as a person can do in Vikunja. */
+  readonly relate: (child: number, parent: number) => void;
+  /** Runs before each request; a returned status is sent instead of the answer. */
+  readonly hooks: { before?: (request: string) => number | undefined };
   /** Show every task in the column mapped to In Progress. */
   readonly inProgress: () => void;
 }
@@ -36,6 +42,30 @@ export async function withBoard(description: string, run: (board: Board) => Prom
     const stored = { id: comments.length + 1, comment, author: { id: 1, username: "owner" }, created: CREATED };
     comments.push(stored);
     return stored;
+  };
+  const hooks: Board["hooks"] = {};
+  const related = (id: number, kind: string): { id: number }[] => {
+    const found = tasks.find((entry) => entry.id === id);
+    if (found === undefined) return [];
+    const all = (found["related_tasks"] ??= {}) as Record<string, { id: number }[]>;
+    return (all[kind] ??= []);
+  };
+  const relate = (child: number, parent: number): void => {
+    related(child, "parenttask").push({ id: parent });
+    related(parent, "subtask").push({ id: child });
+  };
+  const unrelate = (child: number, parent: number): void => {
+    const drop = (list: { id: number }[], id: number) => {
+      const index = list.findIndex((entry) => entry.id === id);
+      if (index !== -1) list.splice(index, 1);
+    };
+    drop(related(child, "parenttask"), parent);
+    drop(related(parent, "subtask"), child);
+  };
+  const addTask = (): StoredTask => {
+    const added = task(tasks.length + 1, "");
+    tasks.push(added);
+    return added;
   };
   const view = { id: 2, title: "Kanban", view_kind: "kanban", done_bucket_id: 11 };
   const project = { id: 1, title: "Work", identifier: "WORK" };
@@ -60,6 +90,9 @@ export async function withBoard(description: string, run: (board: Board) => Prom
       if (found !== undefined && method === "POST") Object.assign(found, body);
       return found;
     }
+    const relation = /^\/api\/v1\/tasks\/(\d+)\/relations(?:\/parenttask\/(\d+))?$/.exec(pathname);
+    if (relation !== null && method === "PUT") relate(Number(relation[1]), Number(body["other_task_id"]));
+    if (relation !== null && method === "DELETE") unrelate(Number(relation[1]), Number(relation[2]));
     if (method !== "GET") return {};
     return {
       "/api/v1/user": { id: 1, username: "owner" },
@@ -77,6 +110,12 @@ export async function withBoard(description: string, run: (board: Board) => Prom
     request.on("data", (chunk) => { raw += String(chunk); });
     request.on("end", () => {
       const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1");
+      const failure = hooks.before?.(`${request.method} ${pathname}`);
+      if (failure !== undefined) {
+        response.writeHead(failure, { "content-type": "application/json" });
+        response.end('{"message":"stand-in failure"}');
+        return;
+      }
       const json = respond(request.method ?? "", pathname, raw === "" ? {} : (JSON.parse(raw) as Record<string, unknown>));
       response.writeHead(json === undefined ? 404 : 200, { "content-type": "application/json" });
       response.end(JSON.stringify(json ?? {}));
@@ -92,7 +131,7 @@ export async function withBoard(description: string, run: (board: Board) => Prom
       mappings: { backlog: "10", in_progress: "12" }, pathOptions,
     });
     writes.length = 0;
-    await run({ tasks, comments, writes, pathOptions, inProgress: () => { doing = true; } });
+    await run({ tasks, comments, writes, pathOptions, addTask, relate, hooks, inProgress: () => { doing = true; } });
   } finally {
     await home.cleanup();
     server.closeAllConnections();
