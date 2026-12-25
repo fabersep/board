@@ -1,9 +1,5 @@
 import * as crypto from "node:crypto";
-import {
-  CODE_AVAILABILITY_NOTE,
-  assertNoReservedMarkers,
-  parseStoredCheckpoint,
-} from "../../domain/checkpoint.js";
+import { assertNoReservedMarkers } from "../../domain/checkpoint.js";
 import { summarizeEpicProgress } from "../../domain/epics.js";
 import {
   MAX_CARDS_ABOVE_PARENT,
@@ -25,7 +21,6 @@ import {
   type CardComment,
   type CardDetail,
   type CardPage,
-  type CardHandoff,
   type CardLink,
   type CardRecord,
   type CardType,
@@ -63,14 +58,9 @@ import {
 import type { BoardProvider } from "../contract.js";
 import { BACKUP_GUIDE_URL } from "../registry.js";
 import { VikunjaHttp } from "./http.js";
-import {
-  assertProseHasNoBlock,
-  changesProse,
-  parseDescription,
-  updateDescription,
-  type FallbackMetadata,
-  type ParsedDescription,
-} from "./metadata.js";
+import { assertProseHasNoBlock, type FallbackMetadata } from "../fallback-block.js";
+import { buildHandoff, CHECKPOINT_COMMENT_MARKER, checkpointText, toCardComment, type StoredComment } from "../stored-comments.js";
+import { changesProse, parseDescription, updateDescription, type ParsedDescription } from "./metadata.js";
 import { lostFormatting } from "./rich-text.js";
 import { readSigned, signedHtml } from "./signed-text.js";
 
@@ -91,7 +81,7 @@ function withWarnings(record: CardRecord, warnings: readonly BoardWarning[]): Ca
  * - Board never creates projects, views, buckets, users or sample cards (AC-90).
  */
 
-export const CHECKPOINT_COMMENT_MARKER = "faber-board:checkpoint";
+export { CHECKPOINT_COMMENT_MARKER };
 const NULL_DATE = "0001-01-01T00:00:00Z";
 const PAGE_SIZE = 50;
 const MAX_PAGES = 40;
@@ -358,9 +348,9 @@ export class VikunjaProvider implements BoardProvider {
     return {
       ...base,
       ...(warnings.length > 0 ? { providerWarnings: warnings } : {}),
-      comments: comments.map((c) => this.toComment(base.key, c)),
+      comments: comments.map((c) => toCardComment(base.key, this.toStored(c))),
       links,
-      handoff: this.buildHandoff(base.key, comments),
+      handoff: buildHandoff(base.key, comments.map((c) => this.toStored(c))),
       parentPlan,
       epicProgress,
     };
@@ -606,7 +596,7 @@ export class VikunjaProvider implements BoardProvider {
     const task = await this.getTask(id);
     await this.assertActiveOwner(task, input.actorIdentity);
     const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, { comment: signedHtml(input.signature, body) });
-    return this.toComment(this.keyFor(id), created);
+    return toCardComment(this.keyFor(id), this.toStored(created));
   }
 
   public async addCheckpoint(input: AddCheckpointInput): Promise<CheckpointRecord> {
@@ -615,7 +605,7 @@ export class VikunjaProvider implements BoardProvider {
     const task = await this.getTask(id);
     await this.assertActiveOwner(task, input.actorIdentity);
     const created = await (await this.client()).write<VComment>("PUT", `/tasks/${id}/comments`, {
-      comment: signedHtml(input.signature, `${CHECKPOINT_COMMENT_MARKER}\n${JSON.stringify(input.content)}`),
+      comment: signedHtml(input.signature, checkpointText(input.content)),
     });
     return {
       ...input.content,
@@ -1204,45 +1194,12 @@ export class VikunjaProvider implements BoardProvider {
     return all.sort((a, b) => a.id - b.id);
   }
 
-  private toComment(cardKey: string, comment: VComment): CardComment {
-    const { signature, text } = readSigned(comment.comment);
-    const isCheckpoint = text.startsWith(CHECKPOINT_COMMENT_MARKER);
+  private toStored(comment: VComment): StoredComment {
     return {
       id: String(comment.id),
-      cardKey,
       author: comment.author?.username ?? "unknown",
-      kind: isCheckpoint ? "checkpoint" : "comment",
-      body: isCheckpoint ? "Checkpoint (structured handoff)" : text,
-      signature,
       createdAt: comment.created,
-    };
-  }
-
-  private buildHandoff(cardKey: string, comments: readonly VComment[]): CardHandoff {
-    const history: CheckpointRecord[] = [];
-    let invalidCount = 0;
-    for (const comment of comments) {
-      const { signature, text } = readSigned(comment.comment);
-      if (!text.startsWith(CHECKPOINT_COMMENT_MARKER)) continue;
-      const content = parseStoredCheckpoint(text.slice(CHECKPOINT_COMMENT_MARKER.length).trim());
-      if (content === null) {
-        invalidCount += 1;
-        continue;
-      }
-      history.push({
-        ...content,
-        id: String(comment.id),
-        cardKey,
-        author: comment.author?.username ?? "unknown",
-        signature,
-        createdAt: comment.created,
-      });
-    }
-    return {
-      latest: history[history.length - 1] ?? null,
-      history,
-      invalidCount,
-      note: CODE_AVAILABILITY_NOTE,
+      ...readSigned(comment.comment),
     };
   }
 

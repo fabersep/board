@@ -26,7 +26,7 @@ npm run check:privacy
 ```
 
 - **Specs come first.** Behavior is defined in the [feature PRD and acceptance criteria](docs/features/README.md). For a change in behavior, open an issue before you write code. The same pull request updates the spec.
-- **Both providers behave the same.** A card operation needs a test in the shared suite that runs on SQLite and Vikunja. CI has no Vikunja, so those tests are skipped there; say in the pull request if you ran them.
+- **All providers behave the same.** A card operation needs a test in the shared suite that runs on SQLite, Vikunja and GitHub Issues. CI has no Vikunja and uses a stand-in for GitHub, so the tests on the real services are skipped there; say in the pull request if you ran them.
 - **No deletion and no wider access.** Board has no tools that delete cards or raise an agent's access.
 - **Keep private data out.** The privacy check reads files and Git history. Commit with your GitHub noreply address.
 - **Titles.** Write pull request titles as [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `test:` or `chore:`.

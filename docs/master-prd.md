@@ -2,7 +2,7 @@
 id: project.master_prd
 type: master_prd
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-22
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Board — Master PRD
@@ -56,7 +56,8 @@ Setup and diagnostics identify where data lives and point to [backup guidance](b
 | First usable slice | Local SQLite, card operations, CLI and local MCP. Complete a real handoff without running a server. |
 | v0.1 release | [Feature 01](features/01-core-board-and-mcp/prd.md) adds the same daily flow on Vikunja, existing connections, local provisioning, diagnostics, epics and simple conflict handling. Prove the existing connection independently. Require at least one working automatic Vikunja method on a tested platform for the release. If none qualifies, bring the release scope back to the owner. |
 | v0.1 release | [Feature 06](features/06-workflow-pins/prd.md) gives agents the rules for moving cards, as pins that the user can turn off. |
-| Next candidates | Kanboard first, then WeKan if suitable. Test each connection and installation separately. See the [provider assessment](research/2026-12-19-provider-selection.md). |
+| After v0.1 | [Feature 07](features/07-github-issues-provider/prd.md) connects one existing private GitHub repository as a board. Approved for implementation on 2026-12-24. |
+| Next candidates | WeKan, if suitable. Test each connection and installation separately. See the [provider assessment](research/2026-12-19-provider-selection.md). |
 
 ## 6. Constraints & Operating Boundaries
 

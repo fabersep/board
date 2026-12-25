@@ -9,7 +9,8 @@ import { isBoardError } from "../src/domain/errors.js";
 import type { BoardProvider } from "../src/providers/contract.js";
 import { LocalSqliteProvider } from "../src/providers/sqlite/provider.js";
 import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork, VikunjaHttp } from "../src/providers/vikunja/http.js";
-import { EMPTY_METADATA, parseDescription, updateDescription } from "../src/providers/vikunja/metadata.js";
+import { EMPTY_METADATA } from "../src/providers/fallback-block.js";
+import { parseDescription, updateDescription } from "../src/providers/vikunja/metadata.js";
 import { createDisposableHome } from "./helpers/disposable.js";
 
 interface FakeServer {

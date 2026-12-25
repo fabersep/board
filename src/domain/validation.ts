@@ -33,6 +33,13 @@ export function validateCardKey(raw: string): string {
   return trimmed;
 }
 
+const REPOSITORY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
+
+/** A GitHub repository as `owner/name`. Accounts managed by a company have an underscore in their name. */
+export function isRepositoryName(value: string): boolean {
+  return REPOSITORY_RE.test(value);
+}
+
 export function validateTitle(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {

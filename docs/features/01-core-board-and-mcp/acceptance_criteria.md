@@ -164,7 +164,7 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-191` | `FR-03` | Show MCP registration help | Pending |
 | `AC-192` | `FR-03` | Choose with the arrow keys | Pending |
 | `AC-193` | `FR-03` | Choose several clients with Space | Pending |
-| `AC-194` | `FR-03` | Offer two providers first | Pending |
+| `AC-194` | `FR-03` | Offer three providers first | Pending |
 | `AC-195` | `FR-03` | Choose how to use Vikunja | Pending |
 | `AC-196` | `FR-03` | Skip an unavailable option | Pending |
 | `AC-197` | `FR-03` | Go back to the previous screen | Pending |
@@ -645,10 +645,10 @@ Automated guided setup checks are in the [terminal setup suite](../../../tests/i
 - **WHEN:** The user presses Space on two clients and then Enter
 - **THEN:** The plan includes exactly those two clients
 
-#### Scenario AC-194: Offer two providers first
-- **GIVEN:** A terminal is interactive, no provider flag is supplied and no Vikunja connection is saved
+#### Scenario AC-194: Offer three providers first
+- **GIVEN:** A terminal is interactive, no provider flag is supplied and no connection is saved
 - **WHEN:** The user runs `faber-board init`
-- **THEN:** The first screen offers only Local SQLite and Vikunja
+- **THEN:** The first screen offers only Local SQLite, Vikunja and GitHub Issues
 
 #### Scenario AC-195: Choose how to use Vikunja
 - **GIVEN:** The first guide screen is open

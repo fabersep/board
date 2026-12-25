@@ -5,6 +5,7 @@ Every command, setup choice and file. For the short version, start with the [REA
 - [Supported platforms](#supported-platforms)
 - [Set up](#set-up)
 - [Connect an existing Vikunja](#connect-an-existing-vikunja)
+- [Connect GitHub Issues](#connect-github-issues)
 - [Connect your agents](#connect-your-agents)
 - [Workflow pins](#workflow-pins)
 - [Work with cards](#work-with-cards)
@@ -18,7 +19,7 @@ Every command, setup choice and file. For the short version, start with the [REA
 
 Board needs Node.js 24 or newer.
 
-| Platform | Local SQLite | Existing Vikunja | Automatic Vikunja install |
+| Platform | Local SQLite | Existing Vikunja or GitHub Issues | Automatic Vikunja install |
 | --- | --- | --- | --- |
 | macOS arm64 | Yes | Yes | Native and Docker Compose |
 | macOS x64 | Untested | Untested | Not offered |
@@ -31,13 +32,14 @@ MCP clients tried: Claude Code, Codex CLI and Antigravity CLI, all on macOS. No 
 
 ## Set up
 
-Install with `npm install -g @fabersep/board`, then run `faber-board init` from any directory. Move with the arrow keys and press Enter to choose. The first screen offers Local SQLite and Vikunja.
+Install with `npm install -g @fabersep/board`, then run `faber-board init` from any directory. Move with the arrow keys and press Enter to choose. The first screen offers Local SQLite, Vikunja and GitHub Issues.
 
 | Choice | Good for | Details |
 | --- | --- | --- |
 | Local SQLite | Starting now, without a server | One private database file |
 | Vikunja, existing server | A visual board you already run | [Connect an existing Vikunja](#connect-an-existing-vikunja) |
 | Vikunja, installed locally | A visual board on this computer | [Native](local-vikunja.md) or [Docker Compose](local-vikunja-compose.md) |
+| GitHub Issues | Cards in the browser and on several computers, without a server | [Connect GitHub Issues](#connect-github-issues) |
 
 You review the full plan before anything is written. A new profile can only read unless you choose write access.
 
@@ -92,6 +94,52 @@ Vikunja groups API token permissions. Tick these entries for the access you want
 - Plain HTTP works on this computer and on private network addresses: `10.x`, `172.16.x` to `172.31.x`, `192.168.x`, link-local addresses, their IPv6 counterparts and names ending in `.local`. On a private network, setup reminds you that the token travels unencrypted.
 - Any other plain HTTP address counts as remote, including names that resolve to a private address. The guide warns and asks first. Scripts need `--allow-insecure-http`. Board saves your consent for that exact address only.
 - Without `http://` or `https://`, Board uses HTTP for local and private addresses and HTTPS for the rest.
+
+## Connect GitHub Issues
+
+Board uses the issues of one private repository on github.com as cards. Public and organization-wide visible repositories are refused, because cards and agent notes can hold personal information. Everyone with access to the repository can read the cards.
+
+1. Choose a repository. We recommend a new private one without code, used for all your projects. See [several projects](#several-projects-in-one-repository).
+2. On GitHub, open your profile picture, then **Settings > Developer settings > Personal access tokens > Fine-grained tokens**, or [this page](https://github.com/settings/personal-access-tokens/new). Under **Repository access**, choose **Only select repositories** and pick only this one. Under **Permissions**, add only **Issues**: **Read-only**, or **Read and write** to let agents change cards.
+3. Run `faber-board init` and choose **GitHub Issues**. Enter `owner/name` and paste the token at the hidden prompt. Choose a profile, access and project key, and review the plan.
+4. With write access, setup lists the stage and priority labels that are missing and creates them after you confirm.
+
+To change the token, repository, access or key later, run `faber-board init` and choose **Update** next to the connection. After you rename the repository on GitHub, update the connection the same way.
+
+In a script, the token comes from `FABER_BOARD_GITHUB_TOKEN`. Board never uses `GITHUB_TOKEN` or another GitHub sign-in it finds. `--yes` confirms creating missing labels.
+
+```sh
+faber-board init --provider github --repo owner/name --access write --yes
+```
+
+### How cards look on GitHub
+
+| Card | On GitHub |
+| --- | --- |
+| `BOARD-13` | Issue 13 |
+| Stage of open work | One label, such as `stage:ready` or `stage:in_progress` |
+| `done` | Closed as completed, also when a merged pull request closes it |
+| `cancelled` | Closed as not planned or as a duplicate |
+| Priority | One label from `priority:1` to `priority:5` |
+| Owner | Assignee: the account of the token |
+| Dependencies and parents | "Blocked by" relations and parent issues |
+| Dates, model, effort, epic type, links | The `faber-board` block at the end of the description |
+
+An open issue without a stage label is unmapped. List such issues with `faber-board list --stage unmapped`, and move one to give it a stage. Pull requests are never cards.
+
+### Several projects in one repository
+
+Give each card a label for its project, such as `project:alpha`, and list one project with `faber-board list --label project:alpha`. These are ordinary labels.
+
+A project that other people may see, or that needs separate access, gets its own private repository. Connect it as a second profile: `faber-board init --provider github --repo owner/other --profile other`.
+
+### Limits
+
+- GitHub cannot refuse a write because of a simultaneous change. Board reads the card before and after each write and reports a difference, but a label or assignee that someone changes at the same moment can be lost.
+- Lists on GitHub can show a change a few seconds late. `faber-board show` is current at once.
+- When GitHub's request limit is reached, Board says when to try again.
+- A blocker in a repository that the token cannot read still blocks the card. Resolve or remove it on GitHub.
+- Cloning the repository does not copy its issues. See [Backups](backups.md#github-issues).
 
 ## Connect your agents
 

@@ -1,11 +1,11 @@
 import * as assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as path from "node:path";
 import { it } from "node:test";
-import { promisify, stripVTControlCharacters } from "node:util";
+import { promisify } from "node:util";
 import { runVikunjaConnectCommand } from "../src/commands/connect-vikunja.js";
 import { runListCommand } from "../src/commands/tasks.js";
 import { loadCredential } from "../src/config/credentials.js";
@@ -13,85 +13,10 @@ import { resolveBoardPaths } from "../src/config/paths.js";
 import { loadBoardConfig, saveBoardConfig } from "../src/config/store.js";
 import { createVikunjaProject, startRecordingProxy } from "./helpers/boards.js";
 import { createDisposableHome, type DisposableHome } from "./helpers/disposable.js";
+import { DOWN, ESC, noPty, runGuide, UP, type Step } from "./helpers/guide.js";
 import { resolveVikunjaArchive, startDisposableVikunja } from "./helpers/vikunja.js";
 
-const PTY_DRIVER = String.raw`
-import errno, fcntl, json, os, pty, select, struct, subprocess, sys, termios, time
-
-request = json.load(sys.stdin)
-steps = request["steps"]
-master, slave = pty.openpty()
-fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", request["rows"], request["columns"], 0, 0))
-child = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave)
-os.close(slave)
-output = b""
-start = 0
-deadline = time.monotonic() + 25
-try:
-    while time.monotonic() < deadline:
-        ready, _, _ = select.select([master], [], [], 0.1)
-        if not ready:
-            continue
-        try:
-            data = os.read(master, 8192)
-        except OSError as error:
-            if error.errno != errno.EIO:
-                raise
-            break
-        if not data:
-            break
-        output += data
-        while steps and steps[0][0].encode() in output[start:]:
-            prompt, answer, *write = steps.pop(0)
-            if write:
-                with open(write[0], "w") as file:
-                    file.write(write[1])
-            # A step that only waits must not skip a prompt that arrived in the same read.
-            start = len(output) if answer else output.index(prompt.encode(), start) + len(prompt.encode())
-            os.write(master, answer.encode())
-    if steps or child.poll() is None and time.monotonic() >= deadline:
-        missing = steps[0][0] if steps else "process exit"
-        raise RuntimeError("CLI did not reach " + missing)
-    print(json.dumps({"status": child.wait(timeout=3), "output": output.decode(errors="replace")}))
-finally:
-    if child.poll() is None:
-        child.kill()
-        child.wait()
-    os.close(master)
-`;
-
-const DOWN = "\u001b[B";
-const UP = "\u001b[A";
-const ESC = "\u001b";
-
-/** A step answers a prompt, optionally rewriting a file just before the answer is sent. */
-type Step = readonly [prompt: string, answer: string, file?: string, content?: string];
-
-function runGuide(home: DisposableHome, steps: readonly Step[], flags: readonly string[] = [], size = { rows: 60, columns: 200 }) {
-  return new Promise<{ status: number; output: string; raw: string }>((resolve, reject) => {
-    const cli = path.resolve("dist/cli.js");
-    const child = spawn("python3", ["-c", PTY_DRIVER, process.execPath, cli, "init", ...flags], {
-      cwd: home.rootDir, env: home.env, stdio: ["pipe", "pipe", "pipe"],
-    });
-    let output = "";
-    let error = "";
-    child.stdout.setEncoding("utf8").on("data", (value: string) => { output += value; });
-    child.stderr.setEncoding("utf8").on("data", (value: string) => { error += value; });
-    child.once("error", reject);
-    child.once("close", (status) => {
-      if (status !== 0) reject(new Error(error));
-      else {
-        const result = JSON.parse(output) as { status: number; output: string };
-        resolve({ ...result, raw: result.output, output: stripVTControlCharacters(result.output) });
-      }
-    });
-    child.stdin.on("error", reject);
-    child.stdin.end(JSON.stringify({ ...size, steps: steps.map((step) => step.filter((part) => part !== undefined)) }));
-  });
-}
-
 const APPLY: Step = ["Apply this setup?", `${DOWN}\r`];
-const noPty = process.platform === "win32" ? "POSIX PTY required" : false;
 
 it("AC-139, AC-155: bare terminal init defaults to a persistent SQLite board", { skip: noPty }, async () => {
   const home = await createDisposableHome();
@@ -665,7 +590,8 @@ it("AC-192, AC-193, AC-194: keys choose the provider and toggle clients", { skip
     ]);
     assert.equal(result.status, 1, result.output);
     const first = result.output.slice(result.output.indexOf("Where should"), result.output.indexOf("↑↓"));
-    assert.equal(first.trim().split("\n").length, 3, "the first screen has a title and two entries");
+    assert.equal(first.trim().split("\n").length, 4, "the first screen has a title and three entries");
+    assert.match(first, /GitHub Issues/);
     assert.match(result.output, /local-sqlite, write access/);
     assert.match(result.output, /MCP client +Claude Code/);
     assert.match(result.output, /MCP client +Antigravity/);

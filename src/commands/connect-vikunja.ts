@@ -1,12 +1,9 @@
 import { assertUnmanagedProfileName } from "../provisioning/state.js";
-import { unlink } from "node:fs/promises";
-import { withFileLock } from "../audit/lock.js";
 import { randomUUID } from "node:crypto";
-import { assertCredentialStorageSupported, credentialFile, saveCredential } from "../config/credentials.js";
-import { resolveBoardPaths, type BoardPaths, type PathResolverOptions } from "../config/paths.js";
-import { ensurePrivateDir, ensurePrivateFile } from "../config/permissions.js";
-import { loadBoardConfig, activateProfile } from "../config/store.js";
-import { BoardError, getErrorMessage } from "../domain/errors.js";
+import { assertCredentialStorageSupported } from "../config/credentials.js";
+import { resolveBoardPaths, type PathResolverOptions } from "../config/paths.js";
+import { loadBoardConfig } from "../config/store.js";
+import { BoardError } from "../domain/errors.js";
 import {
   CANONICAL_STAGES,
   type AccessMode,
@@ -15,6 +12,7 @@ import {
   type StageMapping,
 } from "../domain/types.js";
 import { getOwnershipBoundaryText, validateStage } from "../domain/validation.js";
+import { activateConnection } from "./activate-connection.js";
 import { BACKUP_GUIDE_URL } from "../providers/registry.js";
 import { normalizeVikunjaBaseUrl, parseVikunjaAddress, unencryptedNetwork, VikunjaHttp } from "../providers/vikunja/http.js";
 
@@ -328,30 +326,11 @@ export async function runVikunjaConnectCommand(
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
-  await ensurePrivateDir(paths.configDir);
-  await ensurePrivateDir(paths.stateDir);
-  await ensurePrivateFile(paths.auditLogFile);
-  await saveCredential(paths.credentialsDir, credentialRef, token);
-  try {
-    await activateProfile(paths.configFile, profile, previous, options.expectedActiveProfile);
-  } catch (error) {
-    if (options.verifyPlan !== undefined) {
-      await withFileLock(paths.configFile, async () => {
-        const current = await loadBoardConfig(paths.configFile);
-        if (!Object.values(current?.profiles ?? {}).some((saved) => saved.credentialRef === credentialRef)) {
-          await unlink(credentialFile(paths.credentialsDir, credentialRef));
-        }
-      }).catch(() => {
-        throw new BoardError({
-          code: "CONFIG_INVALID",
-          message: "Activation failed and Board could not confirm safe cleanup of the staged token. Review the profile before retrying.",
-          cause: error,
-        });
-      });
-    }
-    throw error;
-  }
-  const warning = await removeReplacedToken(paths, previous?.credentialRef);
+  const warning = await activateConnection({
+    paths, profile, previous, credentialRef, token,
+    cleanupOnFailure: options.verifyPlan !== undefined,
+    ...(options.expectedActiveProfile !== undefined ? { expectedActiveProfile: options.expectedActiveProfile } : {}),
+  });
 
   return {
     ...(warning === undefined ? {} : { warnings: [warning] }),
@@ -377,25 +356,6 @@ export async function runVikunjaConnectCommand(
     ownershipBoundary: getOwnershipBoundaryText("vikunja", me.username),
     boardUrl: `${baseUrl}/projects/${project.id}/${view.id}`,
   };
-}
-
-/**
- * Delete the token file a reconnected profile used before, unless a saved profile still
- * refers to it. The activation stands when this fails.
- */
-async function removeReplacedToken(paths: BoardPaths, ref: string | undefined): Promise<string | undefined> {
-  if (ref === undefined) return undefined;
-  try {
-    await withFileLock(paths.configFile, async () => {
-      const current = await loadBoardConfig(paths.configFile);
-      if (current === null || Object.values(current.profiles).some((saved) => saved.credentialRef?.toLowerCase() === ref.toLowerCase())) return;
-      await unlink(credentialFile(paths.credentialsDir, ref));
-    });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    return `The replaced token file in ${paths.credentialsDir} could not be removed: ${getErrorMessage(error)}`;
-  }
-  return undefined;
 }
 
 export function formatVikunjaConnectHuman(result: VikunjaConnectPreview | VikunjaConnectResult): string {
