@@ -5,6 +5,7 @@ import {
   runAddCommand,
   runCheckpointCommand,
   runCommentCommand,
+  runEditCommand,
   runLinkCommand,
   runListCommand,
   runMoveCommand,
@@ -224,7 +225,7 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
     }
   });
 
-  it(`${label}: epics show the parent plan, count progress and reject task parents`, async () => {
+  it(`${label}: epics show the parent plan and count progress`, async () => {
     const board = await create();
     const env = { env: board.home.env };
     try {
@@ -247,15 +248,98 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
       assert.equal(child.card.parentPlan.plan.plan, "Objective: ship.");
       assert.equal(child.card.parentPlan.plan.references[0]?.kind, "spec");
       assert.deepEqual(child.card.dependencies, []);
+    } finally {
+      await board.cleanup();
+    }
+  });
 
-      await assert.rejects(
-        () => runAddCommand({ title: "Bad parent", parentKey: open.card.key, pathOptions: env }),
-        rejectsWith("INVALID_ARGUMENT", "not an epic"),
-      );
-      await assert.rejects(
-        () => runAddCommand({ title: "Nested", type: "epic", parentKey: epic.card.key, pathOptions: env }),
-        rejectsWith("INVALID_ARGUMENT", "one level"),
-      );
+  it(`${label}: AC-276–AC-280, AC-290, AC-291, AC-302, AC-304, AC-305, AC-310, AC-311, AC-313 any card can be a parent at any depth`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    const add = async (title: string, more: { type?: "epic"; parentKey?: string; description?: string } = {}) =>
+      (await runAddCommand({ title, ...more, pathOptions: env })).card.key;
+    const show = async (cardKey: string) => (await runShowCommand({ cardKey, pathOptions: env })).card;
+    const cli = async (...args: string[]) => {
+      const result = await runCli(args, board.home);
+      assert.equal(result.exitCode, 0, result.stderr);
+      return result.stdout;
+    };
+    try {
+      const top = await add("Top", { description: "Text of the top card." });
+      const middle = await add("Middle", { description: "Text of the middle card." });
+      assert.equal((await show(top)).epicProgress, null, "AC-290");
+
+      await cli("edit", middle, "--parent", top);
+      assert.ok((await cli("show", middle)).includes(`guidance from ${top}`), "AC-276");
+      const low = await add("Low", { parentKey: middle });
+      assert.equal((await show(low)).parentKey, middle, "AC-277, AC-279");
+      const epic = await add("Plan", { type: "epic", parentKey: low });
+      assert.equal((await show(epic)).parentKey, low, "AC-280");
+      assert.deepEqual([...(await show(middle)).dependencies, ...(await show(top)).dependencies], [], "AC-302");
+
+      const text = await cli("show", low);
+      assert.match(text, /Text of the middle card\./, "AC-291");
+      assert.doesNotMatch(text, /Text of the top card\./, "AC-291");
+      assert.match(text, /Progress of child cards: 0 of 1 completed/, "AC-313");
+      assert.doesNotMatch(text.replaceAll(epic, ""), /epic/i, "AC-313");
+
+      const fields = (card: Record<string, any>) => [card.parentPlan.status, Object.keys(card.parentPlan.plan).sort(), Object.keys(card.epicProgress).sort()];
+      const expected = ["available", ["key", "plan", "references", "stage", "title", "updatedAt"], ["cancelled", "children", "completed", "listComplete", "nonCancelled", "summary"]];
+      assert.deepEqual(fields(JSON.parse(await cli("show", low, "--json")).card), expected, "AC-310");
+
+      const mcp = await McpTestClient.start(["--access", "write"], board.home.env);
+      try {
+        const loose = await add("Loose");
+        const edited = await mcp.call("board_edit", { key: loose, parent: top });
+        assert.notEqual(edited.isError, true, edited.content[0]?.text);
+        assert.equal(((await mcp.call("board_show", { key: loose })).structuredContent["card"] as { parentKey: string }).parentKey, top, "AC-278");
+        assert.deepEqual(fields((await mcp.call("board_show", { key: low })).structuredContent["card"] as Record<string, any>), expected, "AC-311");
+
+        await cli("edit", loose, "--parent", low);
+        assert.equal((await show(loose)).parentKey, low, "AC-304");
+        assert.deepEqual((await show(top)).epicProgress?.children.map((child) => child.key), [middle], "AC-304");
+        await cli("edit", loose, "--clear-parent");
+        assert.equal((await show(loose)).parentKey, null, "AC-305");
+      } finally {
+        await mcp.close();
+      }
+    } finally {
+      await board.cleanup();
+    }
+  });
+
+  it(`${label}: AC-281–AC-284, AC-288, AC-289, AC-303, AC-308 refuses cycles and counts direct children only`, async () => {
+    const board = await create();
+    const env = { env: board.home.env };
+    const add = async (title: string, parentKey?: string, type?: "epic") =>
+      (await runAddCommand({ title, ...(parentKey ? { parentKey } : {}), ...(type ? { type } : {}), pathOptions: env })).card.key;
+    const show = async (cardKey: string) => (await runShowCommand({ cardKey, pathOptions: env })).card;
+    const setParent = (cardKey: string, parentKey: string) => runEditCommand({ cardKey, parentKey, pathOptions: env });
+    const move = (cardKey: string, toStage: "done" | "in_progress") => runMoveCommand({ cardKey, toStage, pathOptions: env });
+    const names = (...keys: string[]) => (err: unknown) =>
+      isBoardError(err) && err.code === "CONFLICT" && keys.every((key) => err.message.includes(`"${key}"`));
+    try {
+      const p = await add("P");
+      const a = await add("A", p);
+      const b = await add("B", a);
+      const c = await add("C", b);
+      await assert.rejects(() => setParent(p, p), rejectsWith("INVALID_ARGUMENT", "own parent"), "AC-281");
+      await assert.rejects(() => setParent(a, b), names(a, b), "AC-282");
+      await assert.rejects(() => setParent(a, c), names(a, c), "AC-283");
+      assert.equal((await show(a)).parentKey, p, "AC-284");
+
+      const d = await add("D", b);
+      await move(c, "done");
+      assert.equal((await show(b)).epicProgress?.summary, "1 of 2 completed", "AC-288");
+      await move(d, "done");
+      assert.equal((await show(a)).epicProgress?.summary, "0 of 1 completed", "AC-289");
+
+      await move(a, "in_progress");
+      await move(b, "done");
+      assert.equal((await show(a)).stage, "in_progress", "AC-303");
+
+      const empty = (await show(await add("Empty plan", undefined, "epic"))).epicProgress;
+      assert.deepEqual(empty, { children: [], completed: 0, nonCancelled: 0, cancelled: 0, listComplete: true, summary: null }, "AC-308");
     } finally {
       await board.cleanup();
     }

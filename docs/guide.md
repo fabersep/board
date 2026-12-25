@@ -162,7 +162,7 @@ Claude Code reads `CLAUDE.md`. If that file does not import `AGENTS.md`, the com
 | `faber-board add "<title>"` | Create a task, or an epic with `--type epic` |
 | `faber-board list` | List cards; filter with `--active`, `--stage`, `--project`, `--label` and more |
 | `faber-board show <key>` | Show one card with its comments, links and latest checkpoint |
-| `faber-board edit <key>` | Change fields; `--version <n>` refuses the edit if the card changed |
+| `faber-board edit <key>` | Change fields; `--version <n>` refuses the edit if the card changed. `--parent <key>` puts the card under any other card of the project, `--clear-parent` takes it out |
 | `faber-board move <key> <stage>` | Move a card; `in_progress` also assigns it to you |
 | `faber-board comment <key> "<text>"` | Add a comment, or a checkpoint with `--checkpoint` |
 | `faber-board link <key> <url> --kind pr` | Attach a pull request, spec, issue, commit, document or evidence |

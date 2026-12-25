@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.prd
 type: prd
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 ---
 
 # Board setup, everyday tasks and handoff — Feature 01
@@ -26,7 +26,7 @@ last_updated: 2026-12-24
 
 > The short list rows revision (FR-04, OQ-30–OQ-32, AC-266–AC-275 and the changed AC-01 and AC-02) was approved for implementation on 2026-12-22.
 
-> The card parents revision (FR-09, NG-09, §6, OQ-33–OQ-37, AC-276–AC-315 and the changed AC-56) is proposed and not yet approved for implementation.
+> The card parents revision (FR-09, NG-09, §6, OQ-33–OQ-37, AC-276–AC-315 and the changed AC-56) was approved for implementation on 2026-12-25.
 
 ## 1. Capability Scope Matrix
 
@@ -279,3 +279,4 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-22 | discussion | Short list rows revision: FR-04, OQ-30–OQ-32, AC-266–AC-275 and changed AC-01 and AC-02 | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
 | 2026-12-22 | approval | Short list rows revision: FR-04, OQ-30–OQ-32, AC-266–AC-275 and changed AC-01 and AC-02 | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-24 | discussion | Card parents revision: FR-09, NG-09, the four new rows of §6, OQ-33–OQ-37, AC-276–AC-315 and changed AC-56 | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
+| 2026-12-25 | approval | Card parents revision: FR-09, NG-09, the four new rows of §6, OQ-33–OQ-37, AC-276–AC-315 and changed AC-56 | Claude Opus 5.6 | — | Project owner | private |

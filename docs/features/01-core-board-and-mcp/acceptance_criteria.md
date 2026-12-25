@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-24
+last_updated: 2026-12-25
 ---
 
 # Board setup, everyday tasks and handoff — Acceptance Criteria
@@ -42,7 +42,7 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-53` | `FR-09` | Change effort independently | Pending |
 | `AC-54` | `FR-09` | Read the plan from a child | Pending |
 | `AC-55` | `FR-09` | Count cancelled tasks separately | Pending |
-| `AC-56` | `FR-09` | Reject a parent outside the project | Pending |
+| `AC-56` | `FR-09` | Reject a parent outside the project | Verified: [test](../../../tests/epics-handoff.test.ts) |
 | `AC-58` | `FR-10` | Resume from another client | Pending |
 | `AC-59` | `FR-10` | Keep local fixes visible beside a PR | Pending |
 | `AC-60` | `FR-10` | Preserve a checkpoint across ordinary comments | Pending |
@@ -243,46 +243,46 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-273` | `FR-04` | Keep a provider warning in the list | Pending |
 | `AC-274` | `FR-04` | Keep the text list unchanged | Pending |
 | `AC-275` | `FR-04` | Write a full card without indentation in MCP | Pending |
-| `AC-276` | `FR-09` | Make an ordinary task a parent | Pending |
-| `AC-277` | `FR-09` | Create a card under an ordinary task | Pending |
-| `AC-278` | `FR-09` | Make an ordinary task a parent through MCP | Pending |
-| `AC-279` | `FR-09` | Put a card under a card that has a parent | Pending |
-| `AC-280` | `FR-09` | Put an epic under another card | Pending |
-| `AC-281` | `FR-09` | Reject a card as its own parent | Pending |
-| `AC-282` | `FR-09` | Reject a direct child as the parent | Pending |
-| `AC-283` | `FR-09` | Reject a card further below as the parent | Pending |
-| `AC-284` | `FR-09` | Keep the current parent after a refusal | Pending |
-| `AC-285` | `FR-09` | Refuse a parent when the check reaches its limit | Pending |
-| `AC-286` | `FR-09` | Refuse a parent when a card above it cannot be read | Pending |
-| `AC-287` | `FR-09` | Follow every parent made outside Board | Pending |
-| `AC-288` | `FR-09` | Show progress on an ordinary parent | Pending |
-| `AC-289` | `FR-09` | Count direct children only | Pending |
-| `AC-290` | `FR-09` | Show no progress without children | Pending |
-| `AC-291` | `FR-09` | Show only the direct parent as guidance | Pending |
-| `AC-292` | `FR-09` | Read a cycle made outside Board | Pending |
-| `AC-293` | `FR-09` | Describe a parent as any card in the help | Pending |
-| `AC-294` | `FR-09` | Report a parent change that was saved in part | Pending |
-| `AC-295` | `FR-09` | Report a second parent added at the same moment | Pending |
-| `AC-296` | `FR-09` | Allow only one of two opposite changes | Pending |
-| `AC-297` | `FR-09` | Warn about several parents | Pending |
-| `AC-298` | `FR-09` | Refuse to change several parents | Pending |
-| `AC-299` | `FR-09` | Accept a parent below a foreign cycle | Pending |
-| `AC-300` | `FR-09` | Repair a cycle | Pending |
-| `AC-301` | `FR-09` | Reject a missing parent | Pending |
-| `AC-302` | `FR-09` | Create no dependency by grouping | Pending |
-| `AC-303` | `FR-09` | Keep a parent open | Pending |
-| `AC-304` | `FR-09` | Replace a parent | Pending |
-| `AC-305` | `FR-09` | Remove a parent | Pending |
-| `AC-306` | `FR-09` | Warn about an unreadable parent | Pending |
-| `AC-307` | `FR-09` | Accept a parent at the limit | Pending |
-| `AC-308` | `FR-09` | Keep the empty progress of an epic | Pending |
-| `AC-309` | `FR-09` | Show no ratio for an incomplete list | Pending |
-| `AC-310` | `FR-09` | Keep the JSON fields in the CLI | Pending |
-| `AC-311` | `FR-09` | Keep the JSON fields in MCP | Pending |
-| `AC-312` | `FR-09` | Describe a parent as any card in MCP | Pending |
-| `AC-313` | `FR-09` | Use neutral headings on a card | Pending |
-| `AC-314` | `FR-09` | Refuse to remove several parents | Pending |
-| `AC-315` | `FR-09` | Edit another field of a card with several parents | Pending |
+| `AC-276` | `FR-09` | Make an ordinary task a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-277` | `FR-09` | Create a card under an ordinary task | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-278` | `FR-09` | Make an ordinary task a parent through MCP | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-279` | `FR-09` | Put a card under a card that has a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-280` | `FR-09` | Put an epic under another card | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-281` | `FR-09` | Reject a card as its own parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-282` | `FR-09` | Reject a direct child as the parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-283` | `FR-09` | Reject a card further below as the parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-284` | `FR-09` | Keep the current parent after a refusal | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-285` | `FR-09` | Refuse a parent when the check reaches its limit | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-286` | `FR-09` | Refuse a parent when a card above it cannot be read | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-287` | `FR-09` | Follow every parent made outside Board | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-288` | `FR-09` | Show progress on an ordinary parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-289` | `FR-09` | Count direct children only | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-290` | `FR-09` | Show no progress without children | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-291` | `FR-09` | Show only the direct parent as guidance | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-292` | `FR-09` | Read a cycle made outside Board | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-293` | `FR-09` | Describe a parent as any card in the help | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-294` | `FR-09` | Report a parent change that was saved in part | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-295` | `FR-09` | Report a second parent added at the same moment | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-296` | `FR-09` | Allow only one of two opposite changes | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-297` | `FR-09` | Warn about several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-298` | `FR-09` | Refuse to change several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-299` | `FR-09` | Accept a parent below a foreign cycle | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-300` | `FR-09` | Repair a cycle | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-301` | `FR-09` | Reject a missing parent | Verified: [test](../../../tests/epics-handoff.test.ts) |
+| `AC-302` | `FR-09` | Create no dependency by grouping | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-303` | `FR-09` | Keep a parent open | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-304` | `FR-09` | Replace a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-305` | `FR-09` | Remove a parent | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-306` | `FR-09` | Warn about an unreadable parent | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-307` | `FR-09` | Accept a parent at the limit | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-308` | `FR-09` | Keep the empty progress of an epic | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-309` | `FR-09` | Show no ratio for an incomplete list | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-310` | `FR-09` | Keep the JSON fields in the CLI | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-311` | `FR-09` | Keep the JSON fields in MCP | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-312` | `FR-09` | Describe a parent as any card in MCP | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-313` | `FR-09` | Use neutral headings on a card | Verified: [test](../../../tests/shared-card-suite.test.ts) |
+| `AC-314` | `FR-09` | Refuse to remove several parents | Verified: [test](../../../tests/card-parents.test.ts) |
+| `AC-315` | `FR-09` | Edit another field of a card with several parents | Verified: [test](../../../tests/card-parents.test.ts) |
 
 ### Deprecated scenarios
 
