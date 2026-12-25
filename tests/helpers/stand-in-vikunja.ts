@@ -55,7 +55,10 @@ export async function withBoard(description: string, run: (board: Board) => Prom
     related(parent, "subtask").push({ id: child });
   };
   const unrelate = (child: number, parent: number): void => {
-    const drop = (list: { id: number }[], id: number) => list.splice(list.findIndex((entry) => entry.id === id), 1);
+    const drop = (list: { id: number }[], id: number) => {
+      const index = list.findIndex((entry) => entry.id === id);
+      if (index !== -1) list.splice(index, 1);
+    };
     drop(related(child, "parenttask"), parent);
     drop(related(parent, "subtask"), child);
   };

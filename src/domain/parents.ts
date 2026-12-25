@@ -10,7 +10,7 @@ export function ownParentError(cardKey: string): BoardError {
 export function parentCycleError(cardKey: string, parentKey: string): BoardError {
   return new BoardError({
     code: "CONFLICT",
-    message: `"${parentKey}" is already below "${cardKey}", so it cannot be its parent. The current parent was kept.`,
+    message: `"${parentKey}" is already below "${cardKey}", so it cannot be its parent. Nothing was changed.`,
     details: { cardKey, parentKey },
   });
 }
@@ -19,7 +19,7 @@ export function parentCycleError(cardKey: string, parentKey: string): BoardError
 export function uncheckedParentError(parentKey: string, reason: string, cause?: unknown): BoardError {
   return new BoardError({
     code: "CONFLICT",
-    message: `Could not rule out a cycle above "${parentKey}": ${reason} The current parent was kept.`,
+    message: `Could not rule out a cycle above "${parentKey}": ${reason} Nothing was changed.`,
     details: { parentKey },
     ...(cause !== undefined ? { cause } : {}),
   });

@@ -272,8 +272,13 @@ function registerSharedScenarios(label: string, create: () => Promise<BoardUnder
       await cli("edit", middle, "--parent", top);
       assert.ok((await cli("show", middle)).includes(`guidance from ${top}`), "AC-276");
       const low = await add("Low", { parentKey: middle });
-      assert.equal((await show(low)).parentKey, middle, "AC-277, AC-279");
-      const epic = await add("Plan", { type: "epic", parentKey: low });
+      assert.equal((await show(low)).parentKey, middle, "AC-277");
+      const under = await add("Under");
+      await cli("edit", under, "--parent", middle);
+      assert.equal((await show(under)).parentKey, middle, "AC-279");
+      await cli("edit", under, "--clear-parent");
+      const epic = await add("Plan", { type: "epic" });
+      await cli("edit", epic, "--parent", low);
       assert.equal((await show(epic)).parentKey, low, "AC-280");
       assert.deepEqual([...(await show(middle)).dependencies, ...(await show(top)).dependencies], [], "AC-302");
 

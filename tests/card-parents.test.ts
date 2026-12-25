@@ -1,16 +1,18 @@
 import * as assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
-import { runAddCommand, runEditCommand, runShowCommand } from "../src/commands/tasks.js";
+import { runAddCommand, runEditCommand, runListCommand, runShowCommand } from "../src/commands/tasks.js";
 import { resolveBoardPaths } from "../src/config/paths.js";
 import { loadBoardConfig } from "../src/config/store.js";
 import { isBoardError } from "../src/domain/errors.js";
-import { MAX_CARDS_ABOVE_PARENT } from "../src/domain/parents.js";
 import { createSqliteBoard, runCli, type BoardUnderTest } from "./helpers/boards.js";
 import { McpTestClient } from "./helpers/mcp-client.js";
 import { withBoard, type Board } from "./helpers/stand-in-vikunja.js";
 
 /** Card parents (FR-09): limits, competing changes and relations made outside Board. */
+
+/** Written out on purpose: the limit is part of the specification. */
+const LIMIT = 200;
 
 function rejectsWith(code: string, ...fragments: string[]): (err: unknown) => boolean {
   return (err: unknown) => isBoardError(err) && err.code === code && fragments.every((text) => err.message.includes(text));
@@ -44,12 +46,12 @@ describe("Card parents on Local SQLite (FR-09)", () => {
       const base = (await runAddCommand({ title: "Base", pathOptions })).card.key;
       const card = (await runAddCommand({ title: "Card", pathOptions })).card.key;
       // Copy 1 is the top; copy n has n - 1 cards above it.
-      await withDatabase(board, (db) => copyCards(db, base, MAX_CARDS_ABOVE_PARENT + 2, (n) => (n === 1 ? null : `${base}00${n - 1}`)));
+      await withDatabase(board, (db) => copyCards(db, base, LIMIT + 2, (n) => (n === 1 ? null : `${base}00${n - 1}`)));
 
-      const allowed = `${base}00${MAX_CARDS_ABOVE_PARENT + 1}`;
+      const allowed = `${base}00${LIMIT + 1}`;
       assert.equal((await runEditCommand({ cardKey: card, parentKey: allowed, pathOptions })).card.parentKey, allowed);
       await assert.rejects(
-        () => runEditCommand({ cardKey: card, parentKey: `${base}00${MAX_CARDS_ABOVE_PARENT + 2}`, pathOptions }),
+        () => runEditCommand({ cardKey: card, parentKey: `${base}00${LIMIT + 2}`, pathOptions }),
         rejectsWith("CONFLICT", "Could not rule out a cycle"),
       );
       assert.equal((await runShowCommand({ cardKey: card, pathOptions })).card.parentKey, allowed);
@@ -108,13 +110,13 @@ describe("Card parents on Vikunja relations made outside Board (FR-09)", () => {
     ((board.tasks[card - 1]!["related_tasks"] as Record<string, { id: number }[]> | undefined)?.["parenttask"] ?? []).map(({ id }) => id);
 
   it("AC-285, AC-307: accepts 200 different cards above the parent and refuses 201", async () => {
-    await withTasks(MAX_CARDS_ABOVE_PARENT + 3, async (board) => {
-      for (let id = 3; id <= MAX_CARDS_ABOVE_PARENT + 3; id += 1) board.relate(id, id - 1);
+    await withTasks(LIMIT + 3, async (board) => {
+      for (let id = 3; id <= LIMIT + 3; id += 1) board.relate(id, id - 1);
       board.relate(5, 2); // A second way to a card that is already counted.
-      await setParent(board, 1, MAX_CARDS_ABOVE_PARENT + 2);
-      assert.deepEqual(parentsOf(board, 1), [MAX_CARDS_ABOVE_PARENT + 2]);
-      await assert.rejects(() => setParent(board, 1, MAX_CARDS_ABOVE_PARENT + 3), rejectsWith("CONFLICT", "Could not rule out a cycle"));
-      assert.deepEqual(parentsOf(board, 1), [MAX_CARDS_ABOVE_PARENT + 2]);
+      await setParent(board, 1, LIMIT + 2);
+      assert.deepEqual(parentsOf(board, 1), [LIMIT + 2]);
+      await assert.rejects(() => setParent(board, 1, LIMIT + 3), rejectsWith("CONFLICT", "Could not rule out a cycle"));
+      assert.deepEqual(parentsOf(board, 1), [LIMIT + 2]);
     });
   });
 
@@ -181,6 +183,20 @@ describe("Card parents on Vikunja relations made outside Board (FR-09)", () => {
     });
   });
 
+  it("AC-295: reports a second parent also when the board cannot be read afterwards", async () => {
+    await withTasks(3, async (board) => {
+      let written = false;
+      board.hooks.before = (request) => {
+        if (request === "PUT /api/v1/tasks/1/relations") {
+          written = true;
+          board.relate(1, 3);
+        }
+        return written && request === "GET /api/v1/projects/1/views/2/tasks" ? 403 : undefined;
+      };
+      await assert.rejects(() => setParent(board, 1, 2), rejectsWith("CONFLICT", "WORK-2", "WORK-3"));
+    });
+  });
+
   it("AC-297, AC-298, AC-314, AC-315: warns about several parents, keeps them and still edits other fields", async () => {
     await withTasks(4, async (board) => {
       board.relate(1, 2);
@@ -197,6 +213,49 @@ describe("Card parents on Vikunja relations made outside Board (FR-09)", () => {
       await runEditCommand({ cardKey: "WORK-1", title: "Renamed", pathOptions: board.pathOptions });
       assert.equal(board.tasks[0]!.title, "Renamed");
       assert.deepEqual(parentsOf(board, 1), [2, 3]);
+    });
+  });
+
+  it("lists a card with several parents under each of them", async () => {
+    await withTasks(3, async (board) => {
+      board.relate(1, 2);
+      board.relate(1, 3);
+      for (const parentKey of ["WORK-2", "WORK-3"]) {
+        const { cards } = await runListCommand({ parentKey, pathOptions: board.pathOptions });
+        assert.deepEqual(cards.map(({ key }) => key), ["WORK-1"], parentKey);
+      }
+    });
+  });
+
+  it("keeps a change that another agent makes during the parent check", async () => {
+    await withTasks(3, async (board) => {
+      board.relate(2, 3);
+      board.hooks.before = (request) => {
+        if (request === "GET /api/v1/tasks/3") board.tasks[0]!.title = "Changed by another agent";
+        return undefined;
+      };
+      const { card } = await setParent(board, 1, 2);
+      assert.deepEqual([card.title, card.parentKey], ["Changed by another agent", "WORK-2"]);
+    });
+  });
+
+  it("says that an add or edit was saved when the card cannot be read back", async () => {
+    await withTasks(2, async (board) => {
+      const failReadsAfterParentWrite = () => {
+        let written = false;
+        board.hooks.before = (request) => {
+          if (request.endsWith("/relations")) written = true;
+          return written && request.startsWith("GET ") ? 403 : undefined;
+        };
+      };
+      failReadsAfterParentWrite();
+      await assert.rejects(() => setParent(board, 1, 2), rejectsWith("WRITE_UNCERTAIN", "WORK-1 was saved", "Read WORK-1 before retrying"));
+      failReadsAfterParentWrite();
+      await assert.rejects(
+        () => runAddCommand({ title: "New", parentKey: "WORK-2", pathOptions: board.pathOptions }),
+        rejectsWith("WRITE_UNCERTAIN", "WORK-3 was saved", "Read WORK-3 before retrying"),
+      );
+      assert.deepEqual([parentsOf(board, 1), parentsOf(board, 3)], [[2], [2]]);
     });
   });
 

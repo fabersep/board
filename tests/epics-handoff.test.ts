@@ -253,7 +253,7 @@ describe("Lightweight cards and epic plans (FR-09)", () => {
 
       await assert.rejects(
         () => runEditCommand({ cardKey: task.card.key, parentKey: "EPIC-404", pathOptions: env }),
-        rejectsWith("NOT_FOUND"),
+        rejectsWith("NOT_FOUND", '"EPIC-404" was not found'),
       );
 
       // Valid attach and detach through the CLI

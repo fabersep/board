@@ -300,11 +300,11 @@ export class VikunjaProvider implements BoardProvider {
 
     if (!snapshot.complete) this.incompleteView();
     const cards = [...snapshot.byTask.values()]
+      .filter(({ task }) => parentId === undefined || relatedIds(task, "parenttask").includes(parentId))
       .map((placement) => this.toRecord(placement.task, placement, stageMapping))
       .filter((card) => {
         if (stage !== undefined && card.stage !== (stage === "unmapped" ? null : stage)) return false;
         if (filter.active === true && (card.stage === null || !ACTIVE_STAGES.includes(card.stage))) return false;
-        if (parentId !== undefined && card.parentKey !== this.keyFor(parentId)) return false;
         if (filter.assignee !== undefined && !(card.assignee ?? "").split(", ").includes(filter.assignee.trim())) return false;
         if (priority !== undefined && card.priority !== priority) return false;
         if (filter.label !== undefined && filter.label.trim().length > 0 && !card.labels.includes(filter.label.trim())) return false;
@@ -431,7 +431,7 @@ export class VikunjaProvider implements BoardProvider {
         cause: err,
       });
     }
-    return this.readRecord(created.id, stageMapping, parentId ?? undefined);
+    return this.readSaved(created.id, stageMapping, parentId ?? undefined);
   }
 
   public async editCard(input: EditCardInput, stageMapping: StageMapping): Promise<CardRecord> {
@@ -450,6 +450,10 @@ export class VikunjaProvider implements BoardProvider {
     const nextParent = input.parentKey === undefined ? undefined
       : input.parentKey === null ? null : this.parseKey(validateCardKey(input.parentKey));
 
+    // This check may read many cards, so the card itself is read after it and not edited from old data.
+    if (nextParent !== undefined && nextParent !== null) {
+      await this.assertValidParent(nextParent, id);
+    }
     const task = await this.getTask(id);
     this.assertVersion(task, input.expectedVersion);
     await this.assertActiveOwner(task, input.actorIdentity, stageMapping);
@@ -475,10 +479,6 @@ export class VikunjaProvider implements BoardProvider {
         details: { cardKey: this.keyFor(id) },
       });
     }
-    if (nextParent !== undefined && nextParent !== null) {
-      await this.assertValidParent(nextParent, id);
-    }
-
     const http = await this.client();
     await http.write("POST", `/tasks/${id}`, {
       ...task,
@@ -507,7 +507,7 @@ export class VikunjaProvider implements BoardProvider {
     if (nextParent !== undefined) {
       await this.writeParent(id, currentParents[0], nextParent);
     }
-    const record = await this.readRecord(id, stageMapping, nextParent);
+    const record = await this.readSaved(id, stageMapping, nextParent);
     const lost = input.description !== undefined && changesProse(parsed, input.description)
       ? lostFormatting(parsed.stored)
       : [];
@@ -644,7 +644,7 @@ export class VikunjaProvider implements BoardProvider {
         return { card: await this.readRecord(id, stageMapping), changed: false };
       }
       await http.write("DELETE", `/tasks/${id}/relations/blocked/${blockerId}`);
-      return { card: await this.readRecord(id, stageMapping), changed: true };
+      return { card: await this.readSaved(id, stageMapping), changed: true };
     }
 
     // getTask enforces the same project: blockers from other projects read as not found.
@@ -723,7 +723,7 @@ export class VikunjaProvider implements BoardProvider {
         });
       }
     }
-    return this.readRecord(id, stageMapping);
+    return this.readSaved(id, stageMapping);
   }
 
   public async checkHealth(stageMapping: StageMapping): Promise<ProviderHealthReport> {
@@ -952,12 +952,30 @@ export class VikunjaProvider implements BoardProvider {
     };
   }
 
-  /** Read a card after a write; pass the parent that was written to verify it. */
-  private async readRecord(id: number, stageMapping: StageMapping, writtenParent?: number | null): Promise<CardRecord> {
-    const task = await this.getTask(id);
+  private async readRecord(id: number, stageMapping: StageMapping): Promise<CardRecord> {
+    return this.toRecord(await this.getTask(id), (await this.loadSnapshot()).byTask.get(id) ?? null, stageMapping);
+  }
+
+  /** Read a card after its write was confirmed; pass the parent that was written to verify it (FR-08, FR-09). */
+  private async readSaved(id: number, stageMapping: StageMapping, writtenParent?: number | null): Promise<CardRecord> {
+    const readBack = async <T>(read: () => Promise<T>): Promise<T> => {
+      try {
+        return await read();
+      } catch (err: unknown) {
+        const key = this.keyFor(id);
+        throw new BoardError({
+          code: "WRITE_UNCERTAIN",
+          message: `The change to ${key} was saved, but reading it back failed: ${getErrorMessage(err)} Read ${key} before retrying.`,
+          details: { cardKey: key },
+          cause: err,
+        });
+      }
+    };
+    const task = await readBack(() => this.getTask(id));
+    // A parent conflict that is already known must not be lost to a failing board read.
     if (writtenParent !== undefined) this.assertParentSaved(task, writtenParent);
-    const placement = (await this.loadSnapshot()).byTask.get(id) ?? null;
-    return this.toRecord(task, placement, stageMapping);
+    const snapshot = await readBack(() => this.loadSnapshot());
+    return this.toRecord(task, snapshot.byTask.get(id) ?? null, stageMapping);
   }
 
   private assertVersion(task: VTask, expected: number | undefined): void {
