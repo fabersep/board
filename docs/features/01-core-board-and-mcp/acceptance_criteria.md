@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.acceptance_criteria
 type: acceptance_criteria
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Board setup, everyday tasks and handoff — Acceptance Criteria
@@ -285,6 +285,14 @@ The active suite covers the approved Board-only scope. Historical IDs are reserv
 | `AC-315` | `FR-09` | Edit another field of a card with several parents | Verified: [test](../../../tests/card-parents.test.ts) |
 | `AC-316` | `FR-03` | Explain an old Node.js version | Verified: [test](../../../tests/cli.test.ts) |
 | `AC-317` | `FR-03` | Report an old Node.js version as JSON | Verified: [test](../../../tests/cli.test.ts) |
+| `AC-318` | `FR-05` | Saved read profile caps `--access write` and `FABER_BOARD_ACCESS=write` | Pending |
+| `AC-319` | `FR-05` | Saved read profile caps an older registered write MCP entry | Pending |
+| `AC-320` | `FR-05` | Narrow a write profile to read-only at startup | Pending |
+| `AC-321` | `FR-05` | Refuse registering write access for a read-only profile | Pending |
+| `AC-322` | `FR-05` | Reject invalid `FABER_BOARD_ACCESS` on a read-only profile | Pending |
+| `AC-323` | `FR-03` | Reject invalid SQLite project keys in setup and preview | Pending |
+| `AC-324` | `FR-03` | Keep existing SQLite profiles working when `--project` is omitted | Pending |
+| `AC-325` | `FR-01` | Reject card keys with surrounding spaces | Pending |
 
 ### Deprecated scenarios
 
@@ -889,6 +897,16 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **WHEN:** A script runs a command with `--json`
 - **THEN:** Standard error holds one JSON error with that message
 
+#### Scenario AC-323: Reject invalid SQLite project keys in setup and preview
+- **GIVEN:** Scripted SQLite setup is invoked with `--project` set to `"My App"`, `" DEMO"`, an empty value or a key longer than 64 characters, with or without `--preview`
+- **WHEN:** `faber-board init` runs
+- **THEN:** Board refuses the key with an example before writing any file, while valid keys such as `my-app`, `app.v2` and `2026` succeed
+
+#### Scenario AC-324: Keep existing SQLite profiles working when `--project` is omitted
+- **GIVEN:** A saved SQLite profile already holds a legacy project key
+- **WHEN:** The developer runs `faber-board init` for that profile without `--project`
+- **THEN:** Board loads and updates the profile without renaming the project
+
 ### FR-12 — Managed local installation
 
 #### Scenario AC-152: Show unavailable installation methods in the guide
@@ -1082,6 +1100,11 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **GIVEN:** A Vikunja card without a priority
 - **WHEN:** The caller reads it and then filters by priority 3
 - **THEN:** The card shows an unset priority and the filtered list does not include it
+
+#### Scenario AC-325: Reject card keys with surrounding spaces
+- **GIVEN:** A board holds card `DEMO-1`
+- **WHEN:** A caller runs `show` or `edit` through the CLI or MCP with `" DEMO-1"`
+- **THEN:** Board rejects the key as invalid and leaves `DEMO-1` unchanged
 
 ### FR-02 — Provider behavior
 
@@ -1328,6 +1351,31 @@ Automated checks for short list rows (AC-266–AC-275) are in the [list rows sui
 - **GIVEN:** A write profile owns a task
 - **WHEN:** A noninteractive process invokes `faber-board transfer`
 - **THEN:** Board refuses the transfer
+
+#### Scenario AC-318: Saved read profile caps `--access write` and `FABER_BOARD_ACCESS=write`
+- **GIVEN:** An active profile is saved with read access
+- **WHEN:** A caller tries to add a card with `--access write` or `FABER_BOARD_ACCESS=write`
+- **THEN:** Board denies the write, creates no card and explains how to change the profile's access with `faber-board init` and restart the client
+
+#### Scenario AC-319: Saved read profile caps an older registered write MCP entry
+- **GIVEN:** An MCP client was registered with write access while the profile had write access, and the profile was later changed to read without replacing the client entry
+- **WHEN:** A fresh MCP session starts from that client entry and tries to add a card
+- **THEN:** Board denies the write, creates no card and explains how to change the profile's access with `faber-board init` and restart the client
+
+#### Scenario AC-320: Narrow a write profile to read-only at startup
+- **GIVEN:** An active profile is saved with write access
+- **WHEN:** A caller starts a CLI command or MCP session with `--access read` and tries to add a card
+- **THEN:** Board denies the write and creates no card, while a session without `--access read` still writes
+
+#### Scenario AC-321: Refuse registering write access for a read-only profile
+- **GIVEN:** A profile is saved with read access
+- **WHEN:** The developer runs `faber-board mcp register --access write` with or without `--preview`
+- **THEN:** Board refuses before writing any client file and explains how to change the profile's access with `faber-board init`
+
+#### Scenario AC-322: Reject invalid `FABER_BOARD_ACCESS` on a read-only profile
+- **GIVEN:** An active profile is saved with read access
+- **WHEN:** A caller runs a command with an invalid `FABER_BOARD_ACCESS` value
+- **THEN:** Board rejects the value with an argument error
 
 ### FR-06 — Coordination
 

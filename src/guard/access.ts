@@ -65,8 +65,10 @@ export function resolveAccessProfile(
   }
 
   const explicitAccess = options.access ?? parseAccessEnv(env["FABER_BOARD_ACCESS"]);
-  // Default to read-only unless explicitly granted write by startup option or profile config.
-  const access: AccessMode = explicitAccess ?? profile.access ?? "read";
+  // Saved profile access is a ceiling: a read profile can never write,
+  // while a write profile can still be narrowed to read-only.
+  const access: AccessMode =
+    profile.access === "write" && explicitAccess !== "read" ? "write" : "read";
 
   const caller =
     options.caller ??
@@ -132,7 +134,7 @@ export class AccessGuard {
       throw new BoardError({
         code: "ACCESS_DENIED",
         message:
-          "Write denied: active profile is read-only. Start with an explicit write profile to modify cards.",
+          "Write denied: active session is read-only. Change the profile's access to write with `faber-board init`, then restart the client.",
       });
     }
 

@@ -294,6 +294,6 @@ Start with `faber-board doctor`.
 | An older Board version after an update | See [several Node.js versions](#update) |
 | `No configuration found` | Run `faber-board init` |
 | The agent does not show the Board tools | Restart the client, then check the entry with `claude mcp list`, `codex mcp list` or `agy mcp list` |
-| The agent can read but not change cards | Register again with `--access write`; the profile and the Vikunja token must allow it too |
+| The agent can read but not change cards | Change the profile's access to write with `faber-board init`, register with `--access write` if the client entry is read-only, and restart the client; the Vikunja or GitHub token must allow writes too |
 | `unresolved dependencies` | Finish the card it names, or remove the dependency with `faber-board needs <key> <blocker> --remove` |
 | Cards in an unmapped column | Run `faber-board init`, choose **Update** and map the column |

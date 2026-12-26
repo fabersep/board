@@ -57,7 +57,7 @@ We gave 100 tasks to a chain of nine new agent sessions, then checked whether th
 
 This was one small model and few runs, and Board does not promise to save tokens. [Method, limits and raw numbers](docs/benchmark.md)
 
-Claude Code, Codex CLI and Antigravity CLI each read a real card on macOS, and one shared test suite passes on every available provider. [Readiness report](docs/release/v0.1-readiness.md)
+Claude Code, Codex CLI and Antigravity CLI each read a real card on macOS, and one shared test suite passes on every available provider. [v0.1 readiness report](docs/release/v0.1-readiness.md)
 
 ## Get started
 
@@ -97,7 +97,7 @@ Next action: Push the branch
 
 `faber-board show DEMO-1` shows you the same.
 
-**What setup changes:** Board's own private folders, and one `faber-board` entry in each AI tool you ticked. You see the plan before anything is written. To take it back, follow [Undo and uninstall](docs/guide.md#undo-and-uninstall).
+**What setup changes:** Board's own private folders, one `faber-board` entry in each AI tool you ticked, and—if you keep the workflow pins selected—one marked block in the global instruction file of each ticked tool (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`). You see the plan before anything is written. Run `faber-board pins off all` to remove the rules, or follow [Undo and uninstall](docs/guide.md#undo-and-uninstall) to take everything back.
 
 ## Everyday commands
 

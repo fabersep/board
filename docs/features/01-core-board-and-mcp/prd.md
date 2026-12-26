@@ -3,7 +3,7 @@ id: feature.core-board-and-mcp.prd
 type: prd
 feature: core-board-and-mcp
 status: in_review # draft | in_review | verified | stale | deprecated
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Board setup, everyday tasks and handoff — Feature 01
@@ -27,6 +27,8 @@ last_updated: 2026-12-25
 > The short list rows revision (FR-04, OQ-30–OQ-32, AC-266–AC-275 and the changed AC-01 and AC-02) was approved for implementation on 2026-12-22.
 
 > The card parents revision (FR-09, NG-09, §6, OQ-33–OQ-37, AC-276–AC-315 and the changed AC-56) was approved for implementation on 2026-12-25.
+
+> The profile access ceiling and SQLite key validation revision (FR-01, FR-03, FR-05, OQ-38, OQ-39 and AC-318–AC-325) was approved for implementation on 2026-12-26.
 
 ## 1. Capability Scope Matrix
 
@@ -57,7 +59,7 @@ A developer who just wants a personal board should not need a server. A develope
 
 ### FR-01: Cards and stages
 
-- The selected board is the source of truth. A stable card key resolves within its configured board. Reject ambiguous keys and identify the active board on reads. Never search another provider silently.
+- The selected board is the source of truth. A stable card key resolves within its configured board. Reject ambiguous keys — including card keys with leading or trailing spaces — before lookup or mutation, and identify the active board on reads. Never search another provider silently.
 - A card has a project, key, title, description, stage, task or epic type, optional assignment, priority (1–5, or unset when the native board has none for the card), labels, optional start and due dates, dependencies, comments, links and optional parent. Dates are informational. CLI and MCP preserve the same values.
 - Map native columns to ideas, backlog, ready, in progress, in review, waiting for a person, waiting for release, done and cancelled. The public stage names are `ideas`, `backlog`, `ready`, `in_progress`, `in_review`, `waiting_human`, `waiting_release`, `done` and `cancelled`. Active means ready, in progress, in review or waiting for a person.
 - A Vikunja list must surface a retrieval failure when bucket totals cannot be reconciled. Card reads warn when the configured view is incomplete.
@@ -101,7 +103,7 @@ A developer who just wants a personal board should not need a server. A develope
 - **After confirmation.** Check that the proposed changes are still valid. Stop before activation if the confirmed project, view, relevant bucket mapping or existing profile changed materially. Preserve the previous active board on verification or activation failure. If a guided existing-server connection fails to activate, clean up only the token newly staged for that attempt once it is confirmed to be unused by every saved profile. For managed setup, preserve credentials and follow FR-12 recovery. If selected client registration fails after activation, keep the verified board active, preserve client files that cannot be safely updated, report the client outcomes and how to retry, and exit with nonzero status.
 - **Help and follow-up.** `faber-board init --help` lists every accepted init option, what it does and when it applies. After successful guided setup, suggest `faber-board doctor`, `faber-board list` and `faber-board mcp register`. `faber-board mcp register --help` lists the registration options without reading or changing configuration. The README explains where to create a Vikunja API token and how to connect with a project, view, stage mapping, project key and access mode. Document the explicit-provider form for scripts and agents running in a terminal, including client registration at setup time.
 - `faber-board init --preview` shows the proposed resources, ports, paths and client changes without writing files, downloading binaries or images, starting a service, changing a provider or revealing credentials.
-- **Local SQLite.** Create a private persistent database and starter project on first use. Reopen the same database on repeat setup. No server, account or network dependency after package installation.
+- **Local SQLite.** Create a private persistent database and starter project on first use. Reopen the same database on repeat setup. No server, account or network dependency after package installation. Validate an explicit `--project` key before preview and before any write: 1 to 64 characters starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. Keep existing profiles with older keys working when `--project` is omitted, without automatic renaming.
 - **Existing Vikunja.** Request the address and credential securely under the address rule below. Validate access, let the user select an existing project and Kanban view, and map its buckets. If there is no usable view, explain that the operator must configure one before connecting. Never guess between views. Do not create an account, project, sample card, service or column during connection. Show missing permissions and keep read-only connections usable. Do not silently grant write access.
 - **Address rule.** HTTPS is always accepted with a verified certificate. Plain HTTP depends on the address as written:
   - Loopback is accepted.
@@ -137,7 +139,7 @@ A developer who just wants a personal board should not need a server. A develope
 
 ### FR-05: Basic access
 
-- An explicit startup profile selects the board, caller identity and read-only or write access. Default to read-only. Neither tool arguments nor card content may change it. If the selected profile or its binding changes, the running MCP session requires a restart before it can use the board. Effective rights are always limited by provider permissions.
+- An explicit startup profile selects the board, caller identity and read-only or write access. Default to read-only. The saved profile access is a ceiling across all providers: a profile saved as read can never write, whatever `--access`, `FABER_BOARD_ACCESS` or a registered client entry says, while a write profile can still be narrowed with `--access read` or `FABER_BOARD_ACCESS=read`. An invalid `FABER_BOARD_ACCESS` value is rejected even on a read profile. A write denial explains how to change the profile's access with `faber-board init` and restart the client. `faber-board mcp register --access write` on a read profile is refused before any file is written, including with `--preview`, with the same fix. Neither tool arguments nor card content may change access. If the selected profile or its binding changes, the running MCP session requires a restart before it can use the board. Effective rights are always limited by provider permissions.
 - A writer can manage cards and record completion subject to ownership checks. The developer uses `faber-board transfer` with a write profile to transfer an active task. Require an interactive terminal confirmation naming the task and current and proposed owners. Recheck the current owner before transfer. Reject noninteractive requests and unresolvable targets. Do not expose this action via MCP. An agent cannot take over another assignment by editing a field. Board records status, never grants external approvals. No specialist roles or workflow gates.
 - Keep credentials and logs outside repositories in user-only storage. Never include credentials in process arguments, generated project files, previews, errors or logs. These controls govern Board operations, not arbitrary code running as the operating system user.
 
@@ -251,6 +253,8 @@ In a terminal, choose Local SQLite or Vikunja → for Vikunja, choose an existin
 | OQ-35 | Show only the direct parent's text on a card | What an agent reads does not grow with the depth. |
 | OQ-36 | Refuse a parent when the cycle check cannot finish | A refused change can be repeated; a cycle has to be found and repaired by hand. |
 | OQ-37 | Refuse a parent change on a card with several parents | Replacing them all was rejected: it would delete parents that the user may not have seen. |
+| OQ-38 | Saved profile access is a ceiling | A read profile can never write, even with `--access write`, `FABER_BOARD_ACCESS=write` or a stale client entry. Explicit `--access read` still narrows a write profile. Revoking write access happens in one place. |
+| OQ-39 | Validate explicit SQLite `--project` keys and stop trimming card keys | Rejects spaces and overlong keys at setup and lookup without renaming legacy SQLite projects or tightening valid punctuation. |
 
 ## 8. Review & Approval Record
 
@@ -282,3 +286,5 @@ The first discussion covers the earlier combined design. The second discussion a
 | 2026-12-24 | discussion | Card parents revision: FR-09, NG-09, the four new rows of §6, OQ-33–OQ-37, AC-276–AC-315 and changed AC-56 | Claude Opus 5.6 | gpt-6.3-astra (medium) | done | private |
 | 2026-12-25 | approval | Card parents revision: FR-09, NG-09, the four new rows of §6, OQ-33–OQ-37, AC-276–AC-315 and changed AC-56 | Claude Opus 5.6 | — | Project owner | private |
 | 2026-12-25 | waiver | Spec approval before code for the old Node.js message revision: FR-03, AC-316 and AC-317 | Claude Opus 5.6 | — | Project owner | private |
+| 2026-12-26 | discussion | Pre-launch review of profile access ceiling and SQLite key validation: FR-01, FR-03, FR-05, OQ-38, OQ-39 and AC-318–AC-325 | GPT-6 | gemini-4-neon-high | done | private |
+| 2026-12-26 | approval | Profile access ceiling and SQLite key validation revision: FR-01, FR-03, FR-05, OQ-38, OQ-39 and AC-318–AC-325 | Claude Opus 5.6 | — | Project owner | private |

@@ -29,6 +29,7 @@ In a file only your user can read, under `~/.config/faber-board/credentials/`. I
 | Install the package | The global npm package and the `faber-board` command |
 | `faber-board init` | Board's own [folders](guide.md#where-files-live), after you confirm the plan in the guided setup |
 | Registering a client | One `faber-board` entry in that client's configuration file; other entries stay |
+| Keeping workflow pins selected | One marked block in the global instruction file of each ticked tool (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `$CODEX_HOME/AGENTS.md`, `~/.gemini/GEMINI.md`), leaving the rest untouched; `faber-board pins off all` removes the rules |
 | Connecting GitHub Issues with write access | Missing `stage:` and `priority:` labels in the repository, after you confirm them |
 | Installing Vikunja locally | Its program, data and sign-in file in Board's data folder; with Compose, also a container and network |
 

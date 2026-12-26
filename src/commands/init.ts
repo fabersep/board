@@ -11,6 +11,7 @@ import {
   activateProfile,
 } from "../config/store.js";
 import { BoardError } from "../domain/errors.js";
+import { validateSqliteProjectKey } from "../domain/validation.js";
 import type {
   AccessMode,
   ConnectionProfile,
@@ -128,7 +129,9 @@ export async function runInitCommand(options: InitCommandOptions = {}): Promise<
   }
 
   const projectKey =
-    options.projectKey ?? existingProfile?.projectKey ?? DEFAULT_PROJECT_KEY;
+    options.projectKey !== undefined
+      ? validateSqliteProjectKey(options.projectKey)
+      : (existingProfile?.projectKey ?? DEFAULT_PROJECT_KEY);
   const identity =
     options.identity ?? existingProfile?.identity ?? DEFAULT_IDENTITY;
   const access: AccessMode =
