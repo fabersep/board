@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/fabersep/board/compare/v0.2.1...v0.2.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* make the profile's access a ceiling and check project keys ([#55](https://github.com/fabersep/board/issues/55)) ([35ed553](https://github.com/fabersep/board/commit/35ed553198b73d6332951b4e46f89ad4830eee44))
+
 ## [0.2.1](https://github.com/fabersep/board/compare/v0.2.0...v0.2.1) (2026-12-25)
 
 
