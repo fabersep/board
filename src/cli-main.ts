@@ -116,7 +116,7 @@ function usage(): string {
     "",
     "Common options:",
     "  --profile <name>       Select a configured profile",
-    "  --access <read|write>  Explicit startup access level",
+    "  --access <read|write>  Startup access (cannot exceed the profile's saved access)",
     "  --json                 Output structured JSON",
     "  -h, --help             Show this help message",
     "  -v, --version          Show CLI version",
@@ -145,7 +145,7 @@ function cliSignature(flag: string | undefined): { readonly signature?: string }
 }
 
 const PROFILE_OPTION = "  --profile <name>       Select a configured profile";
-const ACCESS_OPTION = "  --access <read|write>  Explicit startup access level";
+const ACCESS_OPTION = "  --access <read|write>  Startup access (cannot exceed the profile's saved access)";
 const WRITE_OPTIONS: readonly string[] = [PROFILE_OPTION, ACCESS_OPTION];
 
 const CARD_OPTIONS: readonly string[] = [
@@ -266,7 +266,7 @@ function mcpRegisterUsage(): string {
     "",
     `  --client <${MCP_CLIENTS.join("|")}>  Client to register (repeatable, required)`,
     "  --profile <name>               Select a configured profile (default: active)",
-    "  --access <read|write>          Access for the registered server (default: read)",
+    "  --access <read|write>          Access for the registered server (default: read; write requires a write profile)",
     "  --preview                      Show the changes without writing them",
     "  --json                         Output structured JSON",
     "  -h, --help                     Show registration help",
@@ -1235,13 +1235,20 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       }
       const config = await loadBoardConfig(resolveBoardPaths().configFile);
       const profileName = parsed.values.profile ?? config?.activeProfile;
-      if (config === null || profileName === undefined || config.profiles[profileName] === undefined) {
+      const profile = profileName !== undefined ? config?.profiles[profileName] : undefined;
+      if (config === null || profileName === undefined || profile === undefined) {
         throw new BoardError({
           code: "CONFIG_MISSING",
           message: "Set up a board with `faber-board init` before registering MCP clients. Nothing was changed.",
         });
       }
       const access = parseAccess(parsed.values.access) ?? "read";
+      if (access === "write" && profile.access !== "write") {
+        throw new BoardError({
+          code: "ACCESS_DENIED",
+          message: `Cannot register write access for read-only profile "${profileName}". Change the profile's access to write with \`faber-board init\`, then register again and restart the client. Nothing was changed.`,
+        });
+      }
       const registrations = await registerMcpClients({ clients, profileName, access, preview: parsed.values.preview });
       const human = [
         parsed.values.preview ? "FaberSEP Board — MCP Registration Preview (nothing is written)" : "FaberSEP Board — MCP Registration",

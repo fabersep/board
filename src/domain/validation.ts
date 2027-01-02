@@ -21,16 +21,26 @@ const STAGE_SET = new Set<string>(CANONICAL_STAGES);
 const LINK_KIND_SET = new Set<string>(LINK_KINDS);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 const SAFE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const SQLITE_PROJECT_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+export function validateSqliteProjectKey(raw: string): string {
+  if (raw.length === 0 || !SQLITE_PROJECT_KEY_RE.test(raw)) {
+    throw new BoardError({
+      code: "INVALID_ARGUMENT",
+      message: `Invalid project key "${raw}". Use 1 to 64 characters starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens (for example, DEMO or my-app).`,
+    });
+  }
+  return raw;
+}
 
 export function validateCardKey(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || !SAFE_KEY_RE.test(trimmed)) {
+  if (raw.length === 0 || !SAFE_KEY_RE.test(raw)) {
     throw new BoardError({
       code: "INVALID_ARGUMENT",
       message: `Invalid card key "${raw}".`,
     });
   }
-  return trimmed;
+  return raw;
 }
 
 const REPOSITORY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;

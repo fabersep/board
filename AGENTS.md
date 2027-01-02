@@ -4,7 +4,7 @@ Entry file for AI coding agents working on `@fabersep/board` (`fabersep/board`, 
 
 ## Project
 
-FaberSEP Board is a standalone personal task board for developers and their chosen agents. The v0.1 specification covers a CLI and local stdio MCP, built-in SQLite, an existing Vikunja connection and automatic local Vikunja setup via a verified native executable or Docker Compose. Scout and Loop are separate projects. Status: Board v0.1 is implemented as a release candidate; release readiness awaits the project owner's review ([report](docs/release/v0.1-readiness.md)).
+FaberSEP Board is a standalone personal task board for developers and their chosen agents. It provides a CLI and local stdio MCP over built-in SQLite, an existing Vikunja server, automatic local Vikunja setup (verified native executable or Docker Compose), and GitHub Issues. Scout and Loop are separate projects. Status: Board 0.2 is published on npm ([v0.1 readiness report](docs/release/v0.1-readiness.md)).
 
 ## Map
 
