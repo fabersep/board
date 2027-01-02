@@ -134,7 +134,7 @@ export class AccessGuard {
       throw new BoardError({
         code: "ACCESS_DENIED",
         message:
-          "Write denied: active session is read-only. Change the profile's access to write with `faber-board init`, then restart the client.",
+          "Write denied: this session is read-only. If the profile is read-only, change its access to write with `faber-board init`. If only this session or client entry is, use `--access write` (`faber-board mcp register --access write` for a client). Then restart the client.",
       });
     }
 

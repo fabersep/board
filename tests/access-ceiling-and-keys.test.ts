@@ -166,6 +166,8 @@ describe("Profile access ceiling (FR-05, AC-318–AC-322)", () => {
         "ACCESS_DENIED",
       );
 
+      assert.match(deniedCli.stderr, /mcp register --access write/);
+
       const deniedEnv = await cli(home, ["add", "Narrowed env", "--json"], {
         FABER_BOARD_ACCESS: "read",
       });
